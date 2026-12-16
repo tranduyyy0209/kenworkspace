@@ -5,20 +5,6 @@ import { VNEXPRESS_READ_COUNTER_KEY, VNEXPRESS_READ_TASK_ID } from "@/lib/daily-
 import { FOOTBALL_READ_COUNTER_KEY, FOOTBALL_READ_TASK_ID } from "@/lib/daily-football-read";
 import { YOUTUBE_WATCH_COUNTER_KEY, YOUTUBE_WATCH_TASK_ID } from "@/lib/daily-youtube-watch";
 import {
-  IELTS_READING_DAILY_TASK_ID,
-  IELTS_READING_QUESTIONS_COUNTER_KEY,
-} from "@/lib/daily-ielts-reading-task";
-import {
-  IELTS_LISTENING_DAILY_TASK_ID,
-  IELTS_LISTENING_QUESTIONS_COUNTER_KEY,
-} from "@/lib/daily-ielts-listening-task";
-import {
-  IELTS_WRITING_DAILY_TARGET_WORDS,
-  IELTS_WRITING_DAILY_TASK_ID,
-  IELTS_WRITING_WORDS_COUNTER_KEY,
-} from "@/lib/daily-ielts-writing-task";
-
-import {
   CHESS_ANALYSIS_DAILY_COUNTER_KEY,
   CHESS_ANALYSIS_DAILY_TASK_ID,
 } from "@/lib/daily-task-defaults";
@@ -59,14 +45,11 @@ export const COUNTER_TASKS: Record<string, CounterTaskConfig> = {
   [VNEXPRESS_READ_TASK_ID]: { counterKey: VNEXPRESS_READ_COUNTER_KEY },
   [FOOTBALL_READ_TASK_ID]: { counterKey: FOOTBALL_READ_COUNTER_KEY },
   [YOUTUBE_WATCH_TASK_ID]: { counterKey: YOUTUBE_WATCH_COUNTER_KEY },
-  [IELTS_READING_DAILY_TASK_ID]: { counterKey: IELTS_READING_QUESTIONS_COUNTER_KEY },
-  [IELTS_LISTENING_DAILY_TASK_ID]: { counterKey: IELTS_LISTENING_QUESTIONS_COUNTER_KEY },
   vocab_10: { counterKey: "vocab_ai" },
   vocab_practice_daily: { counterKey: "vocab_practice" },
   chess_puzzles_15: { counterKey: "chess" },
   [CHESS_ANALYSIS_DAILY_TASK_ID]: { counterKey: CHESS_ANALYSIS_DAILY_COUNTER_KEY },
   diary_write: { counterKey: "diary_words" },
-  [IELTS_WRITING_DAILY_TASK_ID]: { counterKey: IELTS_WRITING_WORDS_COUNTER_KEY },
 };
 
 async function postCounter(
@@ -128,24 +111,6 @@ export function addYoutubeWatchMinute(): void {
   void incrementDailyCounter(YOUTUBE_WATCH_COUNTER_KEY, YOUTUBE_WATCH_TASK_ID);
 }
 
-/** Publish Task 1 word total after writing autosave (server already set counter). */
-export function publishIeltsWritingWordsCounter(
-  value: number,
-  completed: boolean,
-): void {
-  const key = `${localDate()}:${IELTS_WRITING_DAILY_TASK_ID}`;
-  const metGoal = value >= IELTS_WRITING_DAILY_TARGET_WORDS;
-  const completedNow = completed && metGoal;
-  if (completedNow) marked.add(key);
-  else marked.delete(key);
-  broadcastDailyCounterUpdate({
-    counterKey: IELTS_WRITING_WORDS_COUNTER_KEY,
-    value,
-    taskKey: IELTS_WRITING_DAILY_TASK_ID,
-    completed: completedNow,
-  });
-}
-
 const FOOTBALL_READ_COUNT_STORAGE_PREFIX = "football_read_counted_v1_";
 
 /** +1 toward the Football daily read (distinct bongda.com.vn stories per day). */
@@ -159,28 +124,6 @@ export function tryIncrementFootballReadCounter(articleUrl: string): void {
   void incrementDailyCounter(FOOTBALL_READ_COUNTER_KEY, FOOTBALL_READ_TASK_ID);
 }
 
-
-/** +N toward IELTS Reading daily task (13 questions, any passages). */
-export async function addIeltsReadingQuestionCounter(
-  delta: number,
-): Promise<{ value: number; completed: boolean } | null> {
-  if (delta <= 0) return null;
-  return postCounter(IELTS_READING_QUESTIONS_COUNTER_KEY, IELTS_READING_DAILY_TASK_ID, {
-    mode: "add",
-    delta: Math.floor(delta),
-  });
-}
-
-/** +N toward IELTS Listening daily task (10 questions, any parts). */
-export async function addIeltsListeningQuestionCounter(
-  delta: number,
-): Promise<{ value: number; completed: boolean } | null> {
-  if (delta <= 0) return null;
-  return postCounter(IELTS_LISTENING_QUESTIONS_COUNTER_KEY, IELTS_LISTENING_DAILY_TASK_ID, {
-    mode: "add",
-    delta: Math.floor(delta),
-  });
-}
 
 /** +1 after discussing one word with the vocab AI tutor. */
 export async function incrementVocabAiCounter(): Promise<{

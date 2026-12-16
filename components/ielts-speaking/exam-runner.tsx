@@ -1,7 +1,5 @@
 "use client";
 
-import { markSpeakingPracticeDailyTask } from "@/lib/daily-ielts-speaking-task";
-import { tryMarkSpeakingDailyTaskIfExamPartComplete } from "@/lib/daily-ielts-speaking-part-mark";
 import { useI18n } from "@/components/i18n-provider";
 import {
   examinerConvoText,
@@ -673,18 +671,6 @@ export function SpeakingExamRunner({
 
           if (ctx.mockResult) {
             setMockResult(ctx.mockResult);
-          }
-
-          // Daily task: a finished run covers every part in it. If ended early,
-          // only tick when some part was fully recorded.
-          if (ctx.phase === "results" && prevPhaseRef.current !== "results") {
-            if (examControlsRef.current.finishExamEarly) {
-              for (const part of ["1", "2", "3"] as const) {
-                void tryMarkSpeakingDailyTaskIfExamPartComplete(exam, part);
-              }
-            } else if (exam.part1.length && exam.part2.length && exam.part3.length) {
-              markSpeakingPracticeDailyTask();
-            }
           }
 
           prevPhaseRef.current = ctx.phase;

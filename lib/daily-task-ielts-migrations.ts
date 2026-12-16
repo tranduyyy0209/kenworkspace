@@ -4,6 +4,11 @@ import {
   type DailyTaskDefaultSeed,
 } from "@/lib/daily-task-defaults";
 import { IELTS_SPEAKING_DAILY_TASK_ID } from "@/lib/daily-ielts-speaking-task";
+import {
+  IELTS_MISTAKE_LOG_DAILY_LABEL,
+  IELTS_MISTAKE_LOG_DAILY_TASK_ID,
+  IELTS_MISTAKE_LOG_HREF,
+} from "@/lib/daily-ielts-mistake-log-task";
 
 type TemplateRow = {
   id: string;
@@ -21,8 +26,8 @@ const IELTS_PART_LABELS: Record<string, string> = {
   [IELTS_SPEAKING_DAILY_TASK_ID]: "IELTS Speaking",
 };
 
-/** Sync labels/hrefs for IELTS tasks. target_count is never touched here:
- *  the user edits Reading/Listening targets themselves. */
+/** Sync labels/hrefs for IELTS tasks, and target_count to 1: since 2026-12-16 each
+ *  IELTS task is a single tick, done from IELTS → Progress. */
 export async function migrateIeltsDailyTaskLabels(
   db: SupabaseClient,
   userId: string,
@@ -36,9 +41,11 @@ export async function migrateIeltsDailyTaskLabels(
     const needsHref =
       row.id === IELTS_SPEAKING_DAILY_TASK_ID && row.href !== "/ielts/speaking";
     const needsWritingHref = row.id === "ielts_watch" && row.href !== "/ielts/writing";
-    if (!needsLabel && !needsHref && !needsWritingHref) continue;
+    const needsSingleTick = row.target_count !== 1;
+    if (!needsLabel && !needsHref && !needsWritingHref && !needsSingleTick) continue;
 
     const patch: Partial<TemplateRow> = {};
+    if (needsSingleTick) patch.target_count = 1;
     if (needsLabel) patch.label = label;
     if (needsHref) patch.href = "/ielts/speaking";
     if (needsWritingHref) patch.href = "/ielts/writing";
@@ -54,12 +61,48 @@ export async function migrateIeltsDailyTaskLabels(
   return next;
 }
 
-/** Insert speaking practice task for users who only have R/L/W. */
-export async function ensureIeltsSpeakingPracticeTemplate(
+/** Insert the Mistake log task right before IELTS Reading for existing users (2026-12-16). */
+async function ensureIeltsMistakeLogTemplate(
   db: SupabaseClient,
   userId: string,
   rows: TemplateRow[],
 ): Promise<TemplateRow[]> {
+  if (rows.some((r) => r.id === IELTS_MISTAKE_LOG_DAILY_TASK_ID)) return rows;
+  const anchor =
+    rows.find((r) => r.id === "ielts_reading_passage") ??
+    rows.find((r) => r.id === "ielts_listening_part");
+  const insertAt = anchor?.sort_order ?? 2;
+  for (const r of rows.filter((row) => row.sort_order >= insertAt)) {
+    await db
+      .from("daily_task_templates")
+      .update({ sort_order: r.sort_order + 1 })
+      .eq("user_id", userId)
+      .eq("id", r.id);
+  }
+  await db.from("daily_task_templates").insert({
+    user_id: userId,
+    id: IELTS_MISTAKE_LOG_DAILY_TASK_ID,
+    label: IELTS_MISTAKE_LOG_DAILY_LABEL,
+    href: IELTS_MISTAKE_LOG_HREF,
+    sort_order: insertAt,
+    target_count: 1,
+    is_default: true,
+  });
+  const refreshed = await db
+    .from("daily_task_templates")
+    .select("*")
+    .eq("user_id", userId)
+    .order("sort_order", { ascending: true });
+  return (refreshed.data ?? []) as TemplateRow[];
+}
+
+/** Insert speaking practice (and the Mistake log) for users who only have R/L/W. */
+export async function ensureIeltsSpeakingPracticeTemplate(
+  db: SupabaseClient,
+  userId: string,
+  inputRows: TemplateRow[],
+): Promise<TemplateRow[]> {
+  const rows = await ensureIeltsMistakeLogTemplate(db, userId, inputRows);
   if (rows.some((r) => r.id === IELTS_SPEAKING_DAILY_TASK_ID)) {
     return migrateIeltsDailyTaskLabels(db, userId, rows);
   }

@@ -11,6 +11,11 @@ import {
 } from "@/lib/daily-vnexpress-read";
 import { DIARY_PATH } from "@/lib/diary-route";
 import { VOCAB_AI_DAILY_HREF, VOCAB_AI_DAILY_LABEL } from "@/lib/vocab-ai-daily";
+import {
+  IELTS_MISTAKE_LOG_DAILY_LABEL,
+  IELTS_MISTAKE_LOG_DAILY_TASK_ID,
+  IELTS_MISTAKE_LOG_HREF,
+} from "@/lib/daily-ielts-mistake-log-task";
 
 /** Lichess library + game (`gp_*`) puzzles share one daily counter. */
 export const CHESS_PUZZLES_DAILY_TARGET = 10;
@@ -30,7 +35,7 @@ export type DailyTaskDefaultSeed = {
   is_default: true;
 };
 
-export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
+const DEFAULT_DAILY_TASK_TEMPLATE_LIST: DailyTaskDefaultSeed[] = [
   {
     id: VNEXPRESS_READ_TASK_ID,
     label: VNEXPRESS_READ_DAILY_LABEL,
@@ -48,11 +53,20 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
     is_default: true,
   },
   {
+    // Before Reading: clear yesterday's mistakes first, then take on new questions.
+    id: IELTS_MISTAKE_LOG_DAILY_TASK_ID,
+    label: IELTS_MISTAKE_LOG_DAILY_LABEL,
+    href: IELTS_MISTAKE_LOG_HREF,
+    sort_order: 2,
+    target_count: 1,
+    is_default: true,
+  },
+  {
     id: "ielts_reading_passage",
     label: "IELTS Reading",
     href: "/reading",
     sort_order: 2,
-    target_count: 13,
+    target_count: 1,
     is_default: true,
   },
   {
@@ -60,7 +74,7 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
     label: "IELTS Listening",
     href: "/listening",
     sort_order: 3,
-    target_count: 10,
+    target_count: 1,
     is_default: true,
   },
   {
@@ -124,10 +138,15 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
     label: "IELTS Writing",
     href: "/ielts/writing",
     sort_order: 13,
-    target_count: 150,
+    target_count: 1,
     is_default: true,
   },
 ];
+
+/** sort_order follows list order, so inserting a task never leaves two at the same place. */
+export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = DEFAULT_DAILY_TASK_TEMPLATE_LIST.map(
+  (t, i) => ({ ...t, sort_order: i }),
+);
 
 export const DEFAULT_DAILY_TASK_TEMPLATE_IDS = DEFAULT_DAILY_TASK_TEMPLATES.map((t) => t.id);
 

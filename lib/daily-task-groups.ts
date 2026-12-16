@@ -9,6 +9,7 @@ import { isDailyTaskScheduledToday } from "@/lib/daily-task-schedule";
 export const READING_TASK_IDS = ["read_vnexpress", "read_football"] as const;
 
 export const IELTS_TASK_IDS = [
+  "ielts_mistake_log",
   "ielts_reading_passage",
   "ielts_listening_part",
   "ielts_speaking_practice",
@@ -17,6 +18,10 @@ export const IELTS_TASK_IDS = [
 
 /** Tick-once tasks — sidebar shows 0/1 until completed (no counter progress). */
 export const ONE_SHOT_DAILY_TASK_IDS = new Set<string>([
+  "ielts_mistake_log",
+  "ielts_reading_passage",
+  "ielts_listening_part",
+  "ielts_watch",
   "ielts_speaking_practice",
 ]);
 

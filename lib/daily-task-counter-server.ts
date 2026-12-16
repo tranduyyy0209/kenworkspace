@@ -2,7 +2,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { dailyTaskLocalDate } from "@/lib/daily-task-date";
 import { syncCounterTaskCompletion } from "@/lib/daily-task-counter-completion";
 import { DEFAULT_DAILY_TASK_TEMPLATES } from "@/lib/daily-task-defaults";
-import { IELTS_WRITING_DAILY_TARGET_WORDS } from "@/lib/daily-ielts-writing-task";
 
 function todayIso(): string {
   return dailyTaskLocalDate();
@@ -21,15 +20,7 @@ async function resolveThreshold(
     .maybeSingle();
 
   const fromDb = tmpl?.target_count;
-  if (typeof fromDb === "number" && fromDb > 0) {
-    if (
-      taskKey === "ielts_watch" &&
-      fromDb > IELTS_WRITING_DAILY_TARGET_WORDS
-    ) {
-      return IELTS_WRITING_DAILY_TARGET_WORDS;
-    }
-    return fromDb;
-  }
+  if (typeof fromDb === "number" && fromDb > 0) return fromDb;
 
   const seed = DEFAULT_DAILY_TASK_TEMPLATES.find((t) => t.id === taskKey);
   if (typeof seed?.target_count === "number" && seed.target_count > 0) {

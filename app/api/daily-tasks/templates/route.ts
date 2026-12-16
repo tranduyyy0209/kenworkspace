@@ -522,9 +522,9 @@ export async function GET(req: Request) {
       user_id: user.id,
       id: "ielts_watch",
       label: "IELTS Writing",
-      href: "/ielts-writing",
+      href: "/ielts/writing",
       sort_order: insertAt,
-      target_count: 150,
+      target_count: 1,
       is_default: true,
     });
     rows = await purgeRetiredTemplates(
@@ -575,22 +575,22 @@ export async function GET(req: Request) {
   const ieltsWritingRow = rows.find((r) => r.id === "ielts_watch");
   if (
     ieltsWritingRow &&
-    (ieltsWritingRow.target_count !== 150 ||
-      ieltsWritingRow.href !== "/ielts-writing" ||
-      ieltsWritingRow.label === "IELTS lesson (1h watch)")
+    (ieltsWritingRow.target_count !== 1 ||
+      ieltsWritingRow.href !== "/ielts/writing" ||
+      ieltsWritingRow.label !== "IELTS Writing")
   ) {
     await db
       .from("daily_task_templates")
       .update({
         label: "IELTS Writing",
-        href: "/ielts-writing",
-        target_count: 150,
+        href: "/ielts/writing",
+        target_count: 1,
       })
       .eq("user_id", user.id)
       .eq("id", "ielts_watch");
     ieltsWritingRow.label = "IELTS Writing";
-    ieltsWritingRow.href = "/ielts-writing";
-    ieltsWritingRow.target_count = 150;
+    ieltsWritingRow.href = "/ielts/writing";
+    ieltsWritingRow.target_count = 1;
   }
 
   // Football reading (bongda.com.vn in English): add once, after VnExpress.

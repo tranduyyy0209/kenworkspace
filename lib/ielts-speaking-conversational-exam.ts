@@ -1,5 +1,4 @@
 import { playBeep } from "@/lib/beep";
-import { tryMarkSpeakingDailyTaskIfExamPartComplete } from "@/lib/daily-ielts-speaking-part-mark";
 import {
   buildSpeakingExamSegments,
   formatPart2CueCardText,
@@ -195,7 +194,6 @@ export async function runConversationalSpeakingExam(
             transcript: uploaded.transcript,
             audioPath: uploaded.audioPath ?? "",
           });
-          void tryMarkSpeakingDailyTaskIfExamPartComplete(exam, seg.question.part);
           uploadedCount += 1;
         } catch (e) {
           console.error("conv exam upload", e);

@@ -300,15 +300,6 @@ export default function WritingTestPage() {
             }).then((result) => {
                 if (!result.ok) return;
                 setSaveHint("saved");
-                if (result.dailyWritingWords != null) {
-                    void import("@/components/daily-tasks/daily-tasks-auto-detect").then(
-                        ({ publishIeltsWritingWordsCounter }) =>
-                            publishIeltsWritingWordsCounter(
-                                result.dailyWritingWords!,
-                                result.dailyWritingCompleted,
-                            ),
-                    );
-                }
             });
         }, AUTOSAVE_MS);
         return () => window.clearTimeout(timer);

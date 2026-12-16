@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getAuthUser } from "@/lib/get-auth-user";
-import { syncIeltsWritingWordsDailyCounter } from "@/lib/daily-ielts-writing-task";
 import { resolvePublicAuthor } from "@/lib/ensure-ielts-public-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import { countWordsFromHtml } from "@/lib/diary-stats";
@@ -209,13 +208,10 @@ export async function PUT(req: Request) {
     );
     if (error) throw error;
 
-    const daily = await syncIeltsWritingWordsDailyCounter(db, author.id);
 
     return NextResponse.json({
       ok: true,
       updatedAt: now,
-      dailyWritingWords: daily?.value ?? null,
-      dailyWritingCompleted: daily?.completed ?? false,
     });
   } catch (e) {
     console.error("writing public PUT", e);

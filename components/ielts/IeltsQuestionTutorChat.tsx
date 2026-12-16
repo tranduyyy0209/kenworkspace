@@ -21,6 +21,7 @@ import {
   type IeltsQuestionTutorChatMsg,
 } from "@/lib/ielts-question-tutor-types";
 import type { ParsedExplanation } from "@/lib/ielts-explanation/types";
+import { LogMistakeButton } from "@/components/ielts/mistakes/LogMistakeButton";
 
 const TUTOR_OPEN_EVENT = "ielts-question-tutor-open";
 
@@ -331,6 +332,11 @@ export function IeltsQuestionTutorChat({
         <MessageSquareText className="h-3.5 w-3.5 shrink-0" aria-hidden />
         {askLabel}
       </button>
+      {isCorrect !== true ? (
+        <span className="ml-1.5 inline-block">
+          <LogMistakeButton context={tutorContext} />
+        </span>
+      ) : null}
       {panel}
     </div>
   );

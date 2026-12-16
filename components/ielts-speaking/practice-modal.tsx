@@ -8,7 +8,6 @@ import { IeltsExamLookupStack, type IeltsExamToolbarState } from "@/components/i
 import { InlineReviewPopup } from "@/components/ielts/InlineReviewPopup";
 import type { SpeakingFeedbackResult } from "@/lib/ielts-speaking-feedback";
 import type { SpeakingFluencyMetrics } from "@/lib/ielts-speaking-fluency";
-import { tryMarkSpeakingDailyTaskIfPartComplete } from "@/lib/daily-ielts-speaking-part-mark";
 import { isWeakBrowserTranscript } from "@/lib/ielts-speaking-browser-transcript";
 import { openAiCloudAllowed } from "@/lib/openai-budget-client";
 import { useBrowserSpeechInput } from "@/lib/use-browser-speech-input";
@@ -857,11 +856,6 @@ export function PracticeModal({
                 }
             }
             setSelectionSaved(true);
-            void tryMarkSpeakingDailyTaskIfPartComplete({
-                questionId: question.id,
-                topicId: question.topicId,
-                topicName,
-            });
             const mergedTakes = [
                 take,
                 ...takes.filter((x) => x.id !== take.id),

@@ -25,7 +25,6 @@ import {
   getChooseTwoBlocksForPart,
   hasListeningPartContent,
 } from "@/lib/listening-part-content-utils";
-import { markListeningPartDailyTaskIfComplete } from "@/lib/daily-task-ielts-mark";
 import {
   computeListeningBandFromAnswers,
   getPublicListening,
@@ -269,7 +268,6 @@ export default function ListeningTestPage() {
     context?: string;
   } | null>(null);
   const [showQuestionBoard, setShowQuestionBoard] = useState(false);
-  const previousAnswersRef = useRef<Record<number, string>>({});
   const progressReadyRef = useRef(false);
   const skipAutosaveRef = useRef(true);
   const AUTOSAVE_MS = 1400;
@@ -514,9 +512,6 @@ export default function ListeningTestPage() {
     setCurrentPart(focusRange?.part ?? 1);
     setShowResultModal(true);
     setHighlights([]);
-    const previous = previousAnswersRef.current;
-    void markListeningPartDailyTaskIfComplete(previous, answers);
-    previousAnswersRef.current = answers;
     if (!setId || !testId || !canEditAnswers) return;
     clearIeltsExamLocalDraft("listening", setId, testId);
     const sectionKey = focusRange
@@ -652,7 +647,6 @@ export default function ListeningTestPage() {
         if (best) {
           setAnswers(best.answers);
           setCurrentPart(resolvePart(best.currentPart));
-          previousAnswersRef.current = best.answers;
         }
       } catch {
         /* guest or offline */
@@ -681,9 +675,6 @@ export default function ListeningTestPage() {
     if (!progressReadyRef.current || skipAutosaveRef.current) return;
     if (!setId || !testId || submitted || !canEditAnswers) return;
     const timer = window.setTimeout(() => {
-      const previous = previousAnswersRef.current;
-      void markListeningPartDailyTaskIfComplete(previous, answers);
-      previousAnswersRef.current = answers;
       void saveListeningExamProgress({
         user,
         username: ownUsername,
@@ -1376,7 +1367,6 @@ export default function ListeningTestPage() {
                       setShowResultModal(false);
                       setCurrentPart(focusRange?.part ?? 1);
                       setHighlights([]);
-                      previousAnswersRef.current = {};
                       skipAutosaveRef.current = true;
                       clearIeltsExamLocalDraft("listening", setId, testId);
                       if (setId && testId) {

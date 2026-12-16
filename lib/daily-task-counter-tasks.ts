@@ -20,33 +20,17 @@ import {
   YOUTUBE_WATCH_DAILY_TARGET,
   YOUTUBE_WATCH_TASK_ID,
 } from "@/lib/daily-youtube-watch";
-import {
-  IELTS_READING_DAILY_TASK_ID,
-  IELTS_READING_QUESTIONS_COUNTER_KEY,
-} from "@/lib/daily-ielts-reading-task";
-import {
-  IELTS_LISTENING_DAILY_TASK_ID,
-  IELTS_LISTENING_QUESTIONS_COUNTER_KEY,
-} from "@/lib/daily-ielts-listening-task";
-import {
-  IELTS_WRITING_DAILY_TARGET_WORDS,
-  IELTS_WRITING_DAILY_TASK_ID,
-  IELTS_WRITING_WORDS_COUNTER_KEY,
-} from "@/lib/daily-ielts-writing-task";
 
 /** Counter-backed daily tasks — keep in sync with daily-tasks-auto-detect.ts */
 export const DAILY_COUNTER_TASKS: Record<string, { counterKey: string }> = {
   [VNEXPRESS_READ_TASK_ID]: { counterKey: VNEXPRESS_READ_COUNTER_KEY },
   [FOOTBALL_READ_TASK_ID]: { counterKey: FOOTBALL_READ_COUNTER_KEY },
   [YOUTUBE_WATCH_TASK_ID]: { counterKey: YOUTUBE_WATCH_COUNTER_KEY },
-  [IELTS_READING_DAILY_TASK_ID]: { counterKey: IELTS_READING_QUESTIONS_COUNTER_KEY },
-  [IELTS_LISTENING_DAILY_TASK_ID]: { counterKey: IELTS_LISTENING_QUESTIONS_COUNTER_KEY },
   vocab_10: { counterKey: "vocab_ai" },
   vocab_practice_daily: { counterKey: "vocab_practice" },
   chess_puzzles_15: { counterKey: "chess" },
   [CHESS_ANALYSIS_DAILY_TASK_ID]: { counterKey: CHESS_ANALYSIS_DAILY_COUNTER_KEY },
   diary_write: { counterKey: "diary_words" },
-  [IELTS_WRITING_DAILY_TASK_ID]: { counterKey: IELTS_WRITING_WORDS_COUNTER_KEY },
 };
 
 export function isCounterBackedDailyTask(taskKey: string): boolean {
@@ -73,15 +57,7 @@ export async function resolveCounterTaskThreshold(
     .maybeSingle();
 
   const fromDb = tmpl?.target_count;
-  if (typeof fromDb === "number" && fromDb > 0) {
-    if (
-      taskKey === IELTS_WRITING_DAILY_TASK_ID &&
-      fromDb > IELTS_WRITING_DAILY_TARGET_WORDS
-    ) {
-      return IELTS_WRITING_DAILY_TARGET_WORDS;
-    }
-    return fromDb;
-  }
+  if (typeof fromDb === "number" && fromDb > 0) return fromDb;
 
   if (typeof fallback === "number" && Number.isFinite(fallback) && fallback > 0) {
     return Math.floor(fallback);

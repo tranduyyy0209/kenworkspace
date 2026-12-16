@@ -4,14 +4,20 @@
  * daily. Weekdays: 0 = Sunday … 6 = Saturday, on the daily-task calendar
  * (Vietnam time).
  *
- * IELTS (2026-12-10): weekdays (Mon–Fri) Reading + Listening, done at work;
- * weekend (Sat/Sun) Writing + Speaking, done at home. Sunday: Plan week.
+ * IELTS (2026-12-16), every task a single tick, done when a part is ticked in
+ * IELTS → Progress (Mistake log ticks itself when today's share is cleared):
+ * - every day: Mistake log (~15–20 min)
+ * - Mon–Fri: Reading, 1 passage (~20 min); Reading is the weakest skill
+ * - Mon/Wed/Fri: Listening, 1 part (~10 min); already the strongest skill
+ * - Tue/Thu + weekend: Speaking, 1 part
+ * - weekend: Writing, Sat Task 1, Sun Task 2
+ * About 40–50 minutes of IELTS a day. Sunday: Plan week.
  */
 import { dailyTaskLocalDate } from "@/lib/daily-task-date";
 
 export const DAILY_TASK_WEEKDAYS: Record<string, readonly number[]> = {
   ielts_reading_passage: [1, 2, 3, 4, 5],
-  ielts_listening_part: [1, 2, 3, 4, 5],
+  ielts_listening_part: [1, 3, 5],
   ielts_watch: [6, 0], // IELTS Writing
   // Speaking needs steady practice: short Tue/Thu sessions plus the weekend.
   ielts_speaking_practice: [2, 4, 6, 0],
@@ -34,11 +40,9 @@ export function isDailyTaskScheduledToday(taskId: string): boolean {
 
 /**
  * Targets that differ by weekday (0 = Sunday), overriding the template's target_count on those days.
- * IELTS Writing: Saturday Task 1 (150 words), Sunday Task 2 (250 words).
+ * None at the moment (IELTS tasks are single ticks since 2026-12-16).
  */
-export const DAILY_TASK_WEEKDAY_TARGETS: Record<string, Partial<Record<number, number>>> = {
-  ielts_watch: { 6: 150, 0: 250 },
-};
+export const DAILY_TASK_WEEKDAY_TARGETS: Record<string, Partial<Record<number, number>>> = {};
 
 /** The weekday target for `taskId` on `ymd`, or null when that day uses the template's own target. */
 export function dailyTaskWeekdayTargetOn(taskId: string, ymd: string): number | null {

@@ -33,6 +33,8 @@ import {
   type MyPlaylist,
   type MyPlaylistItem,
 } from "@/lib/youtube-storage";
+import { isSoftPaused } from "@/lib/youtube-soft-pause";
+import { addYoutubeWatchMinute } from "@/components/daily-tasks/daily-tasks-auto-detect";
 
 // ─── Playlist browser popup ────────────────────────────────────────────────────
 
@@ -425,6 +427,32 @@ function YouTubeDockInner() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [muteAudio, ready]);
+
+  // Daily video task: the dock keeps playing after you leave /videos, so count
+  // its minutes too, but only while it is the player you hear (the main player
+  // counts its own minutes, so the two never double count).
+  const muteAudioRef = useRef(muteAudio);
+  useEffect(() => {
+    muteAudioRef.current = muteAudio;
+  }, [muteAudio]);
+  useEffect(() => {
+    let playedSec = 0;
+    const id = setInterval(() => {
+      const p = playerRef.current;
+      if (!p || mainPlayerActiveRef.current || muteAudioRef.current) return;
+      try {
+        if (p.getPlayerState() !== YT_STATE_PLAYING || isSoftPaused(p)) return;
+      } catch {
+        return;
+      }
+      playedSec += 1;
+      if (playedSec >= 60) {
+        playedSec = 0;
+        addYoutubeWatchMinute();
+      }
+    }, 1000);
+    return () => clearInterval(id);
+  }, []);
 
   // Poll current time and push to shared context (only when dock owns the player)
   useEffect(() => {

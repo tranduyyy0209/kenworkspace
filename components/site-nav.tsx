@@ -39,6 +39,8 @@ import {
   Mic,
   Moon,
   Newspaper,
+  ClipboardCheck,
+  NotebookPen,
   NotebookText,
   PartyPopper,
   PenLine,
@@ -86,6 +88,11 @@ const ieltsSpeakingHub = {
   labelKey: "speak" as TranslationKey,
   icon: Mic,
 };
+/** Mistake log and progress: first in the IELTS group, where each study session starts. */
+const ieltsTopLinks: { href: string; labelKey: TranslationKey; icon: LucideIcon }[] = [
+  { href: "/ielts/mistakes", labelKey: "ieltsMistakeLog", icon: NotebookPen },
+  { href: "/ielts/progress", labelKey: "ieltsProgress", icon: ClipboardCheck },
+];
 type NewsSourceLink = {
   href: string;
   labelKey: TranslationKey;
@@ -370,6 +377,22 @@ function IeltsExpandedNavLinks({
     !q || ieltsHit || navMatches(t(key), filterQuery);
   return (
     <>
+      {ieltsTopLinks
+        .filter((link) => matchKey(link.labelKey))
+        .map((link) => {
+          const active = isActive(pathname, link.href);
+          return (
+            <NavSidebarRow
+              key={link.href}
+              href={link.href}
+              labelKey={link.labelKey}
+              onLinkClick={onLinkClick}
+              className={[rowBase, active ? rowActive : rowIdle].join(" ")}
+              active={active}
+              icon={link.icon}
+            />
+          );
+        })}
       {ieltsSkillLinks
         .filter((link) => matchKey(link.labelKey))
         .map((link) => {
@@ -617,6 +640,7 @@ function SiteNavInner() {
     const showSchedule =
       !fq || match(navT("navScheduleSection")) || scheduleLinks.length > 0;
     const ieltsLinksMatch = [
+      ...ieltsTopLinks,
       ...ieltsSkillLinks,
       ieltsSpeakingHub,
     ].some((l) => match(navT(l.labelKey)));

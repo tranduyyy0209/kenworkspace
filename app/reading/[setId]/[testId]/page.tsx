@@ -41,7 +41,6 @@ import {
     formatListeningResultCorrectAnswer,
     isListeningQuestionCorrect,
 } from "@/lib/listening-choose-two-score";
-import { markReadingPartDailyTaskIfComplete } from "@/lib/daily-task-ielts-mark";
 import { readingPracticeSectionKey } from "@/lib/ielts-practice-section-key";
 import { authFetch } from "@/lib/auth-context";
 import { IeltsResultModal } from "@/components/ielts-result-modal";
@@ -174,7 +173,6 @@ export default function ReadingTestPage() {
     } | null>(null);
     const [showQuestionBoard, setShowQuestionBoard] = useState(false);
     const dailyTaskMarkedRef = useRef(false);
-    const previousAnswersRef = useRef<Record<number, string>>({});
     const progressReadyRef = useRef(false);
     const skipAutosaveRef = useRef(true);
     const { isFullscreen, toggleFullscreen } = useFullscreen();
@@ -465,9 +463,6 @@ export default function ReadingTestPage() {
         setShowResultModal(true);
         setAutoOpenExplanationFor(null);
         setHighlights([]);
-        const previous = previousAnswersRef.current;
-        void markReadingPartDailyTaskIfComplete(previous, answers);
-        previousAnswersRef.current = answers;
         if (!setId || !testId || !canEditAnswers) return;
 
         const sectionKey = sectionPractice
@@ -802,9 +797,6 @@ export default function ReadingTestPage() {
         if (!progressReadyRef.current || skipAutosaveRef.current) return;
         if (!setId || !testId || submitted || !canEditAnswers || sectionPractice) return;
         const timer = window.setTimeout(() => {
-            const prev = previousAnswersRef.current;
-            void markReadingPartDailyTaskIfComplete(prev, answers);
-            previousAnswersRef.current = answers;
             void saveReadingExamProgress({
                 user,
                 username: ownUsername,

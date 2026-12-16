@@ -1150,6 +1150,8 @@ export const enTranslations = {
     sectionLabel: "Section {n}",
     doneCount: "Done {done}/{total}",
     ieltsHubPractice: "Practice",
+    ieltsMistakeLog: "Mistake log",
+    ieltsProgress: "Progress",
     ieltsHubSinglePassages: "Single passages",
     ieltsHubFullTest: "Full test",
     ieltsHubCambridgeRange: "Cambridge IELTS Academic · Cam 10–21",

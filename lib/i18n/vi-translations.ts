@@ -1141,6 +1141,8 @@ export const viTranslations = {
     sectionLabel: "Section {n}",
     doneCount: "Đã làm {done}/{total}",
     ieltsHubPractice: "Practice",
+    ieltsMistakeLog: "Sổ lỗi",
+    ieltsProgress: "Tiến độ",
     ieltsHubSinglePassages: "Single passages",
     ieltsHubFullTest: "Full test",
     ieltsHubCambridgeRange: "Cambridge IELTS Academic · Cam 10–21",

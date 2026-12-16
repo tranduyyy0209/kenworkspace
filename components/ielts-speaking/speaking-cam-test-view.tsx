@@ -16,13 +16,11 @@ import {
   camTutorSharePath,
 } from "@/lib/speaking-cam-questions";
 import { speakingCamSegmentId } from "@/lib/speaking-cam-segment-id";
-import { isSpeakingPartFullyRecorded } from "@/lib/daily-ielts-speaking-part-mark";
 import type { CamMockConversationTurn } from "@/lib/speaking-cam-mock-session";
 import type { CamPracticeHistoryQuestion } from "@/lib/speaking-cam-practice-history";
 import { SpeakingCamPracticeScoresPanel } from "@/components/ielts-speaking/speaking-cam-practice-scores-panel";
 import dynamic from "next/dynamic";
 import type { CamPracticeScoreSummary } from "@/lib/speaking-cam-practice-scores";
-import { markSpeakingPracticeDailyTask } from "@/lib/daily-ielts-speaking-task";
 import { useI18n } from "@/components/i18n-provider";
 import { speakingPartAccent } from "@/components/ielts-speaking/speaking-part-accent";
 import { CheckCircle2, ChevronLeft, ChevronRight, Copy, History, Mic, Play } from "lucide-react";
@@ -218,38 +216,6 @@ export function SpeakingCamTestView({
     void refreshProgress();
     void refreshCamHistory();
   }, [refreshProgress, refreshCamHistory]);
-
-  /**
-   * Parts already fully recorded when the page first loaded (possibly on an earlier day).
-   * Only a part that becomes complete while the page is open counts for today's task —
-   * otherwise reopening an old finished test would tick today's Speaking for free.
-   */
-  const initiallyCompletePartsRef = useRef<Set<string> | null>(null);
-  useEffect(() => {
-    initiallyCompletePartsRef.current = null;
-  }, [setId, testId]);
-
-  useEffect(() => {
-    if (Object.keys(progress).length === 0) return;
-    const questions = [
-      ...content.part1.map((q) => ({ id: camQuestionId(setId, testId, "1", q.number), part: "1" as const })),
-      ...content.part2.map((q) => ({ id: camQuestionId(setId, testId, "2", q.number), part: "2" as const })),
-      ...content.part3.map((q) => ({ id: camQuestionId(setId, testId, "3", q.number), part: "3" as const })),
-    ];
-    const complete = (["1", "2", "3"] as const).filter((part) =>
-      isSpeakingPartFullyRecorded(questions, progress, part),
-    );
-    if (initiallyCompletePartsRef.current === null) {
-      initiallyCompletePartsRef.current = new Set(complete);
-      return;
-    }
-    const baseline = initiallyCompletePartsRef.current;
-    // Daily task = one full test: tick when the last of Parts 1–3 gets finished in this visit.
-    if (complete.length === 3 && complete.some((part) => !baseline.has(part))) {
-      markSpeakingPracticeDailyTask();
-    }
-    initiallyCompletePartsRef.current = new Set([...baseline, ...complete]);
-  }, [progress, content, setId, testId]);
 
   const exam = camExamFromContent(setId, testId, content, topicName);
 

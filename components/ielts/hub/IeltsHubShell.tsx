@@ -1,14 +1,13 @@
 "use client";
 
 import type { ReactNode } from "react";
-import type { IeltsHubSkill } from "@/lib/ielts-hub-types";
-import { IeltsHubSkillTabs } from "@/components/ielts/hub/IeltsHubSkillTabs";
+import { IeltsHubSkillTabs, type IeltsHubTab } from "@/components/ielts/hub/IeltsHubSkillTabs";
 
 export function IeltsHubShell({
   skill,
   children,
 }: {
-  skill: IeltsHubSkill;
+  skill: IeltsHubTab;
   children: ReactNode;
 }) {
   return (

@@ -18,7 +18,6 @@ const COUNTER_KEY_FOR_TASK: Record<string, string> = {
   chess_puzzles_15: "chess",
   chess_game_analysis: "chess_analysis",
   diary_write: "diary_words",
-  ielts_watch: "ielts_writing_words",
 };
 
 /** PATCH — update label, target_count, sort_order; href only for manual_* rows. */

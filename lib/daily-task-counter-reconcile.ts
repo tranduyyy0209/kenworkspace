@@ -1,6 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { reconcileChessPuzzleDailyCounterFromAttempts } from "@/lib/chess/chess-puzzle-daily-counter";
-import { reconcileIeltsWritingDailyCompletion } from "@/lib/daily-ielts-writing-task";
 import { reconcileDailyCounterCompletions } from "@/lib/daily-task-counter-tasks";
 
 /** Sync counters + completion ticks from source tables (chess attempts, writing drafts, etc.). */
@@ -10,7 +9,6 @@ export async function runDailyCounterReconciliation(
   date: string,
 ): Promise<void> {
   await Promise.all([
-    reconcileIeltsWritingDailyCompletion(db, userId, date).catch(() => {}),
     reconcileDailyCounterCompletions(db, userId, date).catch(() => {}),
     reconcileChessPuzzleDailyCounterFromAttempts(userId, date).catch(() => {}),
   ]);

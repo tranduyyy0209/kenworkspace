@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
-import { syncIeltsWritingWordsDailyCounter } from "@/lib/daily-ielts-writing-task";
 import { computeWritingTasksBitmask } from "@/lib/writing-progress";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
@@ -110,12 +109,9 @@ export async function PUT(req: Request) {
     });
     if (error) throw error;
 
-    const daily = await syncIeltsWritingWordsDailyCounter(db, user.id);
     return NextResponse.json({
       ok: true,
       updatedAt: now,
-      dailyWritingWords: daily?.value ?? null,
-      dailyWritingCompleted: daily?.completed ?? false,
     });
   } catch (e) {
     console.error("writing progress PUT", e);

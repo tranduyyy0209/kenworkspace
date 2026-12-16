@@ -32,7 +32,6 @@ import {
   type ExaminerVoiceMode,
 } from "@/lib/ielts-speaking-examiner-tts";
 import { playBeep } from "@/lib/beep";
-import { tryMarkSpeakingDailyTaskIfExamPartComplete } from "@/lib/daily-ielts-speaking-part-mark";
 import {
   setBoostedMicEnabled,
   startSegmentRecording,
@@ -387,7 +386,6 @@ export async function runSpeakingExamMachine(
             transcript: uploaded.transcript,
             audioPath: uploaded.audioPath ?? "",
           });
-          void tryMarkSpeakingDailyTaskIfExamPartComplete(exam, seg.question.part);
           uploadedCount += 1;
         } catch (e) {
           console.error("exam segment upload", e);
