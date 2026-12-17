@@ -18,7 +18,8 @@ import {
 } from "@/lib/daily-ielts-mistake-log-task";
 
 /** Lichess library + game (`gp_*`) puzzles share one daily counter. */
-export const CHESS_PUZZLES_DAILY_TARGET = 10;
+/** 2026-12-17: 10 → 5 (10 took too long). */
+export const CHESS_PUZZLES_DAILY_TARGET = 5;
 
 /** Game Analysis: +1 each time a Stockfish review finishes. */
 export const CHESS_ANALYSIS_DAILY_TASK_ID = "chess_game_analysis";

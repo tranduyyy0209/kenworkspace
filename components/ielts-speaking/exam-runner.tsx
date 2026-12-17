@@ -404,6 +404,28 @@ export function SpeakingExamRunner({
     (a) => !a.transcript?.trim(),
   );
 
+  // A whole-part run (no per-question batch) scores itself as soon as the
+  // transcripts are in: no "Score" button to miss, the part band shows next.
+  const practiceAutoScoredRef = useRef<MockScoreQuestionInput[] | null>(null);
+  useEffect(() => {
+    if (!practiceOnly || practiceBatch || !practiceAnswers?.length) return;
+    if (mockResult || practiceScoring || practiceScoreError) return;
+    if (practiceRefining && practiceHasEmpty) return;
+    if (practiceAutoScoredRef.current === practiceAnswers) return;
+    practiceAutoScoredRef.current = practiceAnswers;
+    void scorePracticeAnswers();
+  }, [
+    practiceOnly,
+    practiceBatch,
+    practiceAnswers,
+    mockResult,
+    practiceScoring,
+    practiceScoreError,
+    practiceRefining,
+    practiceHasEmpty,
+    scorePracticeAnswers,
+  ]);
+
   const refreshExaminerVoice = useCallback(() => {
     void resolveExaminerVoiceMode().then((mode) => setExaminerVoice(mode));
   }, []);
@@ -1393,7 +1415,9 @@ export function SpeakingExamRunner({
                 result={mockResult}
                 uploadSkippedCount={uploadSkippedCount}
                 onClose={finishResults}
-                variant={practiceOnly ? "singleQuestion" : "mock"}
+                variant={
+                  practiceOnly && mockResult.questions.length <= 1 ? "singleQuestion" : "mock"
+                }
               />
             ) : practiceAnswers ? (
               <div className="mx-auto flex max-w-2xl flex-col gap-4">

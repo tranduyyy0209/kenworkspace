@@ -122,6 +122,25 @@ export function kokoroTtsCached(text: string, voice: string): boolean {
   return urlCache.has(`${voice}:${text}`);
 }
 
+/**
+ * Phones and tablets: the model plus the WASM runtime need several hundred MB,
+ * and iOS Safari kills the tab for it ("A problem repeatedly occurred").
+ */
+export function kokoroTtsDeviceTooSmall(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  if (/iPhone|iPad|iPod|Android|Mobile/i.test(ua)) return true;
+  // iPadOS reports itself as a Mac; touch points give it away.
+  if (/Macintosh/.test(ua) && (navigator.maxTouchPoints ?? 0) > 1) return true;
+  const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  return typeof mem === "number" && mem > 0 && mem <= 4;
+}
+
 export function kokoroTtsSupported(): boolean {
-  return typeof window !== "undefined" && typeof Worker !== "undefined" && typeof Audio !== "undefined";
+  return (
+    typeof window !== "undefined" &&
+    typeof Worker !== "undefined" &&
+    typeof Audio !== "undefined" &&
+    !kokoroTtsDeviceTooSmall()
+  );
 }

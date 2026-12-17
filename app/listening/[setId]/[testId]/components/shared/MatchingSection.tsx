@@ -240,9 +240,11 @@ export function MatchingSection({
                         )}
                     </div>
                 ) : (
-                    <div className="space-y-3">
-                        {optionsBlock}
+                    // The questions on the left, the options (A, B, C…) on the right, so the
+                    // whole box and every dropdown are in view at once. Stacked on phones.
+                    <div className="grid gap-4 md:grid-cols-2 md:items-start">
                         {itemsBlock}
+                        <div className="md:sticky md:top-2">{optionsBlock}</div>
                     </div>
                 )}
             </section>

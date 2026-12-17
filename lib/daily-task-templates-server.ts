@@ -1,5 +1,6 @@
 import { ensureIeltsSpeakingPracticeTemplate } from "@/lib/daily-task-ielts-migrations";
 import {
+  CHESS_PUZZLES_DAILY_TARGET,
   CHESS_ANALYSIS_DAILY_LABEL,
   CHESS_ANALYSIS_DAILY_TARGET,
   CHESS_ANALYSIS_DAILY_TASK_ID,
@@ -111,6 +112,22 @@ async function ensureChessAnalysisTemplate(
   return fetchUserTemplates(db, userId);
 }
 
+/** Solve puzzles: rows still on the old default (10) move to the current one (5). */
+async function syncChessPuzzlesTarget(
+  db: ReturnType<typeof supabaseForUserData>,
+  userId: string,
+  rows: TemplateRow[],
+): Promise<TemplateRow[]> {
+  const row = rows.find((r) => r.id === "chess_puzzles_15");
+  if (!row || row.target_count !== 10) return rows;
+  await db
+    .from("daily_task_templates")
+    .update({ target_count: CHESS_PUZZLES_DAILY_TARGET })
+    .eq("user_id", userId)
+    .eq("id", "chess_puzzles_15");
+  return rows.map((r) => (r.id === "chess_puzzles_15" ? { ...r, target_count: CHESS_PUZZLES_DAILY_TARGET } : r));
+}
+
 /** VnExpress International reading: first, just before Football. */
 export async function ensureVnexpressReadTemplate(
   db: ReturnType<typeof supabaseForUserData>,
@@ -192,6 +209,7 @@ export async function listDailyTaskTemplatesFast(
     );
   }
   rows = await ensureChessAnalysisTemplate(db, userId, rows);
+  rows = await syncChessPuzzlesTarget(db, userId, rows);
   rows = await ensureFootballReadTemplate(db, userId, rows);
   rows = await ensureVnexpressReadTemplate(db, userId, rows);
   const withIelts = await ensureIeltsSpeakingPracticeTemplate(db, userId, rows);

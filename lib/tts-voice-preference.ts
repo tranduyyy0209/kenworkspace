@@ -1,5 +1,6 @@
 import { OPENAI_TTS_VOICE } from "@/lib/openai-tts-config";
 import { speechSynthesisSupported } from "@/lib/english-speech";
+import { kokoroTtsSupported } from "@/lib/kokoro-tts-client";
 
 /** OpenAI TTS voices — shared across article listen, examiner, vocab, calls. */
 export const OPENAI_TTS_VOICE_OPTIONS = [
@@ -217,7 +218,9 @@ export function resolveTtsEngineForPlayback(
 ): "openai" | "google" | "browser" | "azure" | "kokoro" | "off" {
   const browser = speechSynthesisSupported();
   if (engine === "azure") return "azure";
-  if (engine === "kokoro") return "kokoro";
+  // Kokoro runs in the browser; on phones it would crash the tab, so use the
+  // Microsoft voice (server side) there instead.
+  if (engine === "kokoro") return kokoroTtsSupported() ? "kokoro" : "azure";
   if (engine === "google") return "google";
   if (engine === "browser") return browser ? "browser" : "google";
   if (engine === "openai") {

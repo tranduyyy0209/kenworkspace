@@ -28,30 +28,30 @@ import { ProgressCellEditor, type EditorTarget } from "@/components/ielts/progre
 import { useProgressT } from "@/components/ielts/progress/progress-i18n";
 
 /** Column colours per skill (done cell, header, progress bar). */
-const SKILL_STYLE: Record<ChecklistSkill, { done: string; head: string; bar: string; chip: string }> = {
+const SKILL_STYLE: Record<ChecklistSkill, { done: string; head: string; bar: string; card: string }> = {
   reading: {
     done: "bg-emerald-500 text-white border-emerald-500 dark:bg-emerald-500",
     head: "text-emerald-700 dark:text-emerald-300",
     bar: "bg-emerald-500",
-    chip: "bg-emerald-50 text-emerald-800 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-200 dark:ring-emerald-500/30",
+    card: "border-emerald-300 bg-emerald-50/70 ring-1 ring-emerald-300 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:ring-emerald-500/40",
   },
   listening: {
     done: "bg-amber-500 text-white border-amber-500 dark:bg-amber-500",
     head: "text-amber-700 dark:text-amber-300",
     bar: "bg-amber-500",
-    chip: "bg-amber-50 text-amber-900 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-500/30",
+    card: "border-amber-300 bg-amber-50/70 ring-1 ring-amber-300 dark:border-amber-500/40 dark:bg-amber-500/10 dark:ring-amber-500/40",
   },
   speaking: {
     done: "bg-sky-500 text-white border-sky-500 dark:bg-sky-500",
     head: "text-sky-700 dark:text-sky-300",
     bar: "bg-sky-500",
-    chip: "bg-sky-50 text-sky-800 ring-sky-200 dark:bg-sky-500/10 dark:text-sky-200 dark:ring-sky-500/30",
+    card: "border-sky-300 bg-sky-50/70 ring-1 ring-sky-300 dark:border-sky-500/40 dark:bg-sky-500/10 dark:ring-sky-500/40",
   },
   writing: {
     done: "bg-rose-500 text-white border-rose-500 dark:bg-rose-500",
     head: "text-rose-700 dark:text-rose-300",
     bar: "bg-rose-500",
-    chip: "bg-rose-50 text-rose-800 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-200 dark:ring-rose-500/30",
+    card: "border-rose-300 bg-rose-50/70 ring-1 ring-rose-300 dark:border-rose-500/40 dark:bg-rose-500/10 dark:ring-rose-500/40",
   },
 };
 
@@ -86,6 +86,12 @@ export function IeltsProgressView() {
     speaking: false,
     writing: false,
   });
+  // The last skill shown cannot be hidden.
+  const toggleSkill = (skill: ChecklistSkill) =>
+    setShown((s) => ({
+      ...s,
+      [skill]: !s[skill] || CHECKLIST_SKILLS.every((k) => k === skill || !s[k]),
+    }));
   const [tip, setTip] = useState<Tip | null>(null);
   const [editor, setEditor] = useState<EditorTarget | null>(null);
   const closeEditor = useCallback(() => setEditor(null), []);
@@ -231,10 +237,20 @@ export function IeltsProgressView() {
         <h1 className="text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-lg">{t("title")}</h1>
       </div>
 
-      {/* Per-skill progress */}
+      {/* Per-skill progress; click a card to show / hide that skill in the table. */}
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {summary.map(({ skill, done, total, full }) => (
-          <div key={skill} className="rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-700 dark:bg-zinc-900">
+          <button
+            key={skill}
+            type="button"
+            onClick={() => toggleSkill(skill)}
+            aria-pressed={shown[skill]}
+            className={`cursor-pointer rounded-xl border p-3 text-left transition ${
+              shown[skill]
+                ? SKILL_STYLE[skill].card
+                : "border-zinc-200 bg-white opacity-70 hover:opacity-100 dark:border-zinc-700 dark:bg-zinc-900"
+            }`}
+          >
             <div className="flex items-baseline justify-between gap-2">
               <span className={`text-sm font-semibold ${SKILL_STYLE[skill].head}`}>{skillName(skill)}</span>
               <span className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
@@ -248,25 +264,6 @@ export function IeltsProgressView() {
               />
             </div>
             <p className="mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">{t("testsDone", { n: full })}</p>
-          </div>
-        ))}
-      </div>
-
-      {/* Filters */}
-      <div className="flex flex-wrap items-center gap-2">
-        {CHECKLIST_SKILLS.map((skill) => (
-          <button
-            key={skill}
-            type="button"
-            onClick={() => setShown((s) => ({ ...s, [skill]: !s[skill] || CHECKLIST_SKILLS.every((k) => k === skill || !s[k]) }))}
-            className={`cursor-pointer rounded-full px-3 py-1 text-xs font-semibold ring-1 transition ${
-              shown[skill]
-                ? SKILL_STYLE[skill].chip
-                : "bg-white text-zinc-400 ring-zinc-200 dark:bg-zinc-900 dark:text-zinc-500 dark:ring-zinc-700"
-            }`}
-            aria-pressed={shown[skill]}
-          >
-            {skillName(skill)}
           </button>
         ))}
       </div>
