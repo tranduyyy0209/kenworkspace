@@ -33,7 +33,8 @@ import {
   startArticleAzureSpeech,
   type ArticleAzureSpeechHandle,
 } from "@/lib/article-azure-speech";
-import { cancelKokoroRequests, fetchKokoroTtsUrl, kokoroTtsCached, kokoroTtsReady, warmKokoroTts } from "@/lib/kokoro-tts-client";
+import { plainTextForSpeech } from "@/lib/english-speech";
+import { cancelKokoroRequests, fetchKokoroTtsUrl, kokoroTtsCached, kokoroTtsReady, probeLocalKokoro, warmKokoroTts } from "@/lib/kokoro-tts-client";
 import {
   buildArticleListenPlan,
   countArticleListenMarkers,
@@ -160,6 +161,20 @@ export function ArticleListenPlayer({
   useEffect(() => {
     if (useKokoroPlayback) warmKokoroTts();
   }, [useKokoroPlayback]);
+  // Start making the first sentences as soon as the article is open, so Play
+  // starts at once and there is a buffer before any long sentence.
+  const firstSentencesKey = allSentences.slice(0, 3).join("\u0001");
+  useEffect(() => {
+    if (!useKokoroPlayback || !firstSentencesKey) return;
+    const voice = ttsPrefs.kokoroVoice;
+    void probeLocalKokoro().then((ok) => {
+      if (!ok) return;
+      for (const s of firstSentencesKey.split("\u0001")) {
+        const spoken = plainTextForSpeech(s);
+        if (spoken) fetchKokoroTtsUrl(spoken, voice).catch(() => {});
+      }
+    });
+  }, [useKokoroPlayback, firstSentencesKey, ttsPrefs.kokoroVoice]);
   const useLocalSpeechPlayback = useBrowserPlayback || useGooglePlayback || useAzurePlayback;
   const playbackRate = clampPlaybackRate(ttsPrefs.playbackRate);
 
@@ -858,7 +873,7 @@ export function ArticleListenPlayer({
         rate: playbackRate,
         voice: kokoroNow ? ttsPrefs.kokoroVoice : ttsPrefs.azureVoice,
         ...(kokoroNow
-          ? { fetchUrl: kokoroFetch, isCached: kokoroTtsCached, prefetchCount: 2 }
+          ? { fetchUrl: kokoroFetch, isCached: kokoroTtsCached, prefetchCount: 5 }
           : googleOnly
             ? { fetchUrl: (text: string) => fetchGoogleSentenceTtsUrl(text), isCached: (text: string) => googleSentenceTtsCached(text), prefetchCount: 4 }
             : { fetchUrl: azureOrGoogle }),

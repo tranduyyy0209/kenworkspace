@@ -97,12 +97,23 @@ export function isValidOpenAiTtsVoice(v: string): v is OpenAiTtsVoiceId {
   return (OPENAI_TTS_VOICE_IDS as readonly string[]).includes(v);
 }
 
+const RATE_RESET_KEY = "ken-tts-rate-reset-2026-12-19";
+
 export function readTtsVoicePrefs(): TtsVoicePrefs {
   if (typeof window === "undefined") return { ...DEFAULT_PREFS };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_PREFS };
     const o = JSON.parse(raw) as Partial<TtsVoicePrefs>;
+    // 2026-12-19: the user asked for 1.0 as the speed; reset a saved speed once
+    // (later picks are remembered again).
+    if (!localStorage.getItem(RATE_RESET_KEY)) {
+      localStorage.setItem(RATE_RESET_KEY, "1");
+      if (typeof o.playbackRate === "number" && o.playbackRate !== 1) {
+        o.playbackRate = 1;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(o));
+      }
+    }
     return {
       engine:
         o.engine === "openai" ||

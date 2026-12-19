@@ -9,6 +9,12 @@
  */
 
 const LOCAL_KOKORO_URL = "http://127.0.0.1:8880";
+/**
+ * Chrome's Local Network Access: an https page calling this Mac needs the
+ * user's permission, and says which address space it targets so Chrome asks
+ * instead of blocking. Other browsers ignore the field.
+ */
+const LOCAL_FETCH_INIT = { targetAddressSpace: "loopback" } as RequestInit;
 /** Re-check an unreachable server at most this often. */
 const RETRY_AFTER_MS = 30_000;
 
@@ -47,7 +53,8 @@ export function probeLocalKokoro(): Promise<boolean> {
   if (probing) return probing;
   if (serverOk === false && Date.now() - lastProbe < RETRY_AFTER_MS) return Promise.resolve(false);
   lastProbe = Date.now();
-  probing = fetch(`${LOCAL_KOKORO_URL}/health`, { signal: AbortSignal.timeout(1_500) })
+  // Long timeout: the first call may wait on Chrome's permission prompt.
+  probing = fetch(`${LOCAL_KOKORO_URL}/health`, { ...LOCAL_FETCH_INIT, signal: AbortSignal.timeout(20_000) })
     .then((r) => r.ok)
     .catch(() => false)
     .then((ok) => {
@@ -81,6 +88,7 @@ export function fetchKokoroTtsUrl(text: string, voice: string): Promise<string> 
       let res: Response;
       try {
         res = await fetch(`${LOCAL_KOKORO_URL}/tts`, {
+          ...LOCAL_FETCH_INIT,
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text, voice }),
