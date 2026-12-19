@@ -14,7 +14,7 @@ function pauseAfterSentenceMs(_rate: number): number {
   return 0;
 }
 
-async function fetchAzureTtsUrl(text: string, voice: string): Promise<string> {
+export async function fetchAzureTtsUrl(text: string, voice: string): Promise<string> {
   const key = `${voice}:${text}`;
   const hit = audioUrlCache.get(key);
   if (hit) return hit;
@@ -38,6 +38,26 @@ async function fetchAzureTtsUrl(text: string, voice: string): Promise<string> {
     }
   }
   throw lastErr;
+}
+
+/**
+ * One sentence with the free Google voice (/api/google-tts): ~2 s per sentence,
+ * used when Kokoro is not ready or not possible (phones), and when the
+ * Microsoft voice fails. Never OpenAI (paid).
+ */
+export async function fetchGoogleSentenceTtsUrl(text: string): Promise<string> {
+  const key = `google:${text}`;
+  const hit = audioUrlCache.get(key);
+  if (hit) return hit;
+  const res = await fetch(`/api/google-tts?lang=en&text=${encodeURIComponent(text)}`);
+  if (!res.ok) throw new Error(`google_tts_unavailable:${res.status}`);
+  const url = URL.createObjectURL(await res.blob());
+  audioUrlCache.set(key, url);
+  return url;
+}
+
+export function googleSentenceTtsCached(text: string): boolean {
+  return audioUrlCache.has(`google:${text}`);
 }
 
 export type ArticleAzureSpeechHandle = {

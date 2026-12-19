@@ -27,10 +27,13 @@ import {
 } from "@/lib/article-browser-speech";
 import {
   articleAzureSpeechSupported,
+  fetchAzureTtsUrl,
+  fetchGoogleSentenceTtsUrl,
+  googleSentenceTtsCached,
   startArticleAzureSpeech,
   type ArticleAzureSpeechHandle,
 } from "@/lib/article-azure-speech";
-import { fetchKokoroTtsUrl, kokoroTtsCached, kokoroTtsSupported, warmKokoroTts } from "@/lib/kokoro-tts-client";
+import { cancelKokoroRequests, fetchKokoroTtsUrl, kokoroTtsCached, kokoroTtsReady, warmKokoroTts } from "@/lib/kokoro-tts-client";
 import {
   buildArticleListenPlan,
   countArticleListenMarkers,
@@ -153,7 +156,7 @@ export function ArticleListenPlayer({
   const useKokoroPlayback = playbackEngine === "kokoro";
   // Kokoro uses the same sentence-by-sentence audio player as Microsoft voices.
   const useAzurePlayback = playbackEngine === "azure" || useKokoroPlayback;
-  // Load the Kokoro model while the reader is still on the first lines.
+  // Check the Kokoro server on the Mac while the reader is still on the first lines.
   useEffect(() => {
     if (useKokoroPlayback) warmKokoroTts();
   }, [useKokoroPlayback]);
@@ -348,6 +351,7 @@ export function ArticleListenPlayer({
   }, []);
 
   const stopPlayback = useCallback(() => {
+    cancelKokoroRequests();
     stopGooglePlayback();
     stopBrowserPlayback();
     stopAzurePlayback();
@@ -810,7 +814,7 @@ export function ArticleListenPlayer({
   const startAzurePlayback = useCallback(
     (startIndex = 0) => {
       if (!allSentences.length) return;
-      if (useKokoroPlayback ? !kokoroTtsSupported() : !articleAzureSpeechSupported()) return;
+      if (!articleAzureSpeechSupported()) return;
 
       tryInjectListenMarkers();
       suppressFollowScrollUntilRef.current = Date.now() + 4_000;
@@ -833,11 +837,31 @@ export function ArticleListenPlayer({
         applyDomHighlight(idx);
       });
 
+      // Kokoro comes from the program running on the Mac (lib/kokoro-tts-client).
+      // When it is not reachable (phones, server off) read with the free Google voice.
+      const kokoroNow = useKokoroPlayback && kokoroTtsReady();
+      const googleOnly = useKokoroPlayback && !kokoroNow;
+      const withTimeout = (p: Promise<string>, ms: number) =>
+        Promise.race([p, new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error("tts_slow")), ms))]);
+      // A sentence the Mac server could not make (e.g. it was just stopped) uses Google.
+      const kokoroFetch = (text: string, voice: string) =>
+        fetchKokoroTtsUrl(text, voice).catch((e: unknown) => {
+          // Cancelled on purpose (stop / skip): no fallback.
+          if (e instanceof DOMException && e.name === "AbortError") throw e;
+          return fetchGoogleSentenceTtsUrl(text);
+        });
+      // A failed Microsoft sentence falls back to Google instead of going silent.
+      const azureOrGoogle = (text: string, voice: string) =>
+        withTimeout(fetchAzureTtsUrl(text, voice), 6_000).catch(() => fetchGoogleSentenceTtsUrl(text));
       azureSpeechRef.current = startArticleAzureSpeech(allSentences, {
         startIndex: idx,
         rate: playbackRate,
-        voice: useKokoroPlayback ? ttsPrefs.kokoroVoice : ttsPrefs.azureVoice,
-        ...(useKokoroPlayback ? { fetchUrl: fetchKokoroTtsUrl, isCached: kokoroTtsCached, prefetchCount: 6 } : {}),
+        voice: kokoroNow ? ttsPrefs.kokoroVoice : ttsPrefs.azureVoice,
+        ...(kokoroNow
+          ? { fetchUrl: kokoroFetch, isCached: kokoroTtsCached, prefetchCount: 2 }
+          : googleOnly
+            ? { fetchUrl: (text: string) => fetchGoogleSentenceTtsUrl(text), isCached: (text: string) => googleSentenceTtsCached(text), prefetchCount: 4 }
+            : { fetchUrl: azureOrGoogle }),
         onSentenceIndex: (index) => {
           if (index >= 0) {
             browserSentenceIdxRef.current = index;
