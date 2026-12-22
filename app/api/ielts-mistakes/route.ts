@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { forgetSpellingSeed } from "@/lib/ielts-mistakes/spelling.server";
 import { z } from "zod";
 import {
   cardFieldsSchema,
@@ -67,6 +68,7 @@ const createSchema = mistakeLocationSchema.extend(mistakeFieldsSchema.shape).ext
 export async function POST(req: Request) {
   const user = await requireUser(req);
   if (user instanceof NextResponse) return user;
+  forgetSpellingSeed(user.id);
 
   const body = await req.json().catch(() => null);
   const parsed = createSchema.safeParse(body);

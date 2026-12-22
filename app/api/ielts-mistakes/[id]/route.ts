@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { forgetSpellingSeed } from "@/lib/ielts-mistakes/spelling.server";
 import { z } from "zod";
 import {
   db,
@@ -32,6 +33,7 @@ const patchSchema = mistakeLocationSchema
 export async function PATCH(req: Request, { params }: Ctx) {
   const user = await requireUser(req);
   if (user instanceof NextResponse) return user;
+  forgetSpellingSeed(user.id);
   const { id } = await params;
   if (!idSchema.safeParse(id).success) {
     return apiError("not_found", 404);

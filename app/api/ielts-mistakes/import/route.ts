@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { forgetSpellingSeed } from "@/lib/ielts-mistakes/spelling.server";
 import * as XLSX from "xlsx";
 import { db, dbErrorResponse, requireUser, apiError } from "@/lib/ielts-mistakes/db.server";
 import { canRedoQuestions } from "@/lib/ielts-mistakes/answer-key.server";
@@ -51,6 +52,7 @@ function redoOrder(list: ParsedSheetMistake[]): ParsedSheetMistake[] {
 export async function POST(req: Request) {
   const user = await requireUser(req);
   if (user instanceof NextResponse) return user;
+  forgetSpellingSeed(user.id);
 
   let rows: SheetRow[];
   try {

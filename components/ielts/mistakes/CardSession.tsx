@@ -162,20 +162,14 @@ export function CardSession({ cards, allCards, onReview, onEdit, onDelete, onCar
   const answered = picked !== null;
   const correct = answered && card ? picked!.trim().toLowerCase() === card.front.trim().toLowerCase() : false;
 
-  const pick = async (option: string) => {
-    if (!card || answered || saving) return;
+  // The answer is saved in the background: the next card never waits for it.
+  const pick = (option: string) => {
+    if (!card || answered) return;
     setPicked(option);
     const ok = option.trim().toLowerCase() === card.front.trim().toLowerCase();
     setTally((s) => (ok ? { ...s, right: s.right + 1 } : { ...s, wrong: s.wrong + 1 }));
     if (!ok) setMissed((m) => [...m, card]);
-    setSaving(true);
-    try {
-      await onReview(card.id, ok ? "remember" : "forget");
-    } catch (e) {
-      toast.error(errorText(e, "saveFailed"));
-    } finally {
-      setSaving(false);
-    }
+    onReview(card.id, ok ? "remember" : "forget").catch((e) => toast.error(errorText(e, "saveFailed")));
   };
 
   const next = () => {

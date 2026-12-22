@@ -88,30 +88,19 @@ export function RedoSession({ items, onRecord, onClose }: Props) {
     onClose();
   };
 
-  const skip = async () => {
+  // Results are saved in the background: the next question never waits for them.
+  const skip = () => {
     if (!current) return;
-    setSaving(true);
-    await onRecord(current.id, "skip").catch(() => undefined);
-    setSaving(false);
+    void onRecord(current.id, "skip").catch(() => undefined);
     setIndex((i) => i + 1);
   };
 
-  const next = async (record: boolean) => {
+  const next = (record: boolean) => {
     if (!current) return;
     if (record) {
-      setSaving(true);
-      try {
-        await onRecord(current.id, finalCorrect);
-        setTally((t) => ({
-          right: t.right + (finalCorrect ? 1 : 0),
-          wrong: t.wrong + (finalCorrect ? 0 : 1),
-        }));
-      } catch (e) {
-        toast.error(errorText(e, "saveResultFailed"));
-        setSaving(false);
-        return;
-      }
-      setSaving(false);
+      const correct = finalCorrect;
+      setTally((t) => ({ right: t.right + (correct ? 1 : 0), wrong: t.wrong + (correct ? 0 : 1) }));
+      onRecord(current.id, correct).catch((e) => toast.error(errorText(e, "saveResultFailed")));
     }
     setIndex((i) => i + 1);
   };
@@ -147,7 +136,7 @@ export function RedoSession({ items, onRecord, onClose }: Props) {
       }
       footer={
         <>
-          <button type="button" className={`${btnGhost} mr-auto`} onClick={() => void skip()} disabled={saving}>
+          <button type="button" className={`${btnGhost} mr-auto`} onClick={skip} disabled={saving}>
             {t("skip")}
           </button>
           {allAnswered || loaded.status === "error" ? (

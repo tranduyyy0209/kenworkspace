@@ -73,16 +73,47 @@ type Seed = {
  * tests, and the common list, a few new ones a day. Spelling practice is
  * dictation, so Reading mistakes never enter it (old ones are taken out).
  */
+/** When each user's words were last seeded (per server instance): seeding is skipped for a while after. */
+const seededAt = new Map<string, number>();
+const SEED_EVERY_MS = 10 * 60 * 1000;
+
+/** Seed again on the next request (a mistake was logged or a test submitted). */
+export function forgetSpellingSeed(userId: string): void {
+  seededAt.delete(userId);
+}
+
 export async function seedSpellingWords(userId: string): Promise<void> {
+  const last = seededAt.get(userId);
+  if (last && Date.now() - last < SEED_EVERY_MS) return;
+  await seedSpellingWordsNow(userId);
+  seededAt.set(userId, Date.now());
+}
+
+async function seedSpellingWordsNow(userId: string): Promise<void> {
   const now = Date.now();
   const seeds: Seed[] = [];
 
-  const { data: mistakes } = await db()
-    .from("ielts_mistakes")
-    .select("skill,set_id,test_id,question_numbers,target_word,user_answer")
-    .eq("user_id", userId)
-    .not("target_word", "is", null)
-    .neq("target_word", "");
+  // The four reads at once: one round trip instead of four.
+  const [{ data: mistakes }, { data: tests }, { count }, existingMistakeWords] = await Promise.all([
+    db()
+      .from("ielts_mistakes")
+      .select("skill,set_id,test_id,question_numbers,target_word,user_answer")
+      .eq("user_id", userId)
+      .not("target_word", "is", null)
+      .neq("target_word", ""),
+    db()
+      .from("listening_progress")
+      .select("set_id,test_id,answers")
+      .eq("user_id", userId)
+      .not("submitted_at", "is", null)
+      .not("answers", "is", null),
+    db()
+      .from("ielts_spelling_words")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .eq("source", "common"),
+    db().from("ielts_spelling_words").select("id,word").eq("user_id", userId).eq("source", "mistake"),
+  ]);
   for (const m of mistakes ?? []) {
     const word = String(m.target_word ?? "").trim();
     if (!word || m.skill !== "listening") continue;
@@ -97,12 +128,6 @@ export async function seedSpellingWords(userId: string): Promise<void> {
     });
   }
 
-  const { data: tests } = await db()
-    .from("listening_progress")
-    .select("set_id,test_id,answers")
-    .eq("user_id", userId)
-    .not("submitted_at", "is", null)
-    .not("answers", "is", null);
   for (const row of tests ?? []) {
     const key = answerKeyFor("listening", row.set_id, row.test_id);
     if (!key) continue;
@@ -125,11 +150,6 @@ export async function seedSpellingWords(userId: string): Promise<void> {
   }
 
   // Common words: a few new ones a day, so they do not all land at once.
-  const { count } = await db()
-    .from("ielts_spelling_words")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", userId)
-    .eq("source", "common");
   if ((count ?? 0) < SPELLING_COMMON_WORDS.length) {
     SPELLING_COMMON_WORDS.forEach((word, i) => {
       seeds.push({
@@ -144,10 +164,11 @@ export async function seedSpellingWords(userId: string): Promise<void> {
     });
   }
 
-  await removeNonListeningMistakeWords(
-    userId,
-    new Set(seeds.filter((x) => x.source === "mistake").map((x) => x.word.toLowerCase())),
-  );
+  if (existingMistakeWords.error) throw existingMistakeWords.error;
+  const listeningWords = new Set(seeds.filter((x) => x.source === "mistake").map((x) => x.word.toLowerCase()));
+  const staleIds = (existingMistakeWords.data ?? [])
+    .filter((r) => !listeningWords.has(String(r.word).toLowerCase()))
+    .map((r) => r.id as string);
 
   // One row per word (the first source wins: mistake, then listening, then common).
   const byWord = new Map<string, Seed>();
@@ -155,28 +176,22 @@ export async function seedSpellingWords(userId: string): Promise<void> {
     const k = s.word.toLowerCase();
     if (!byWord.has(k)) byWord.set(k, s);
   }
-  if (byWord.size === 0) return;
-  const { error } = await db()
-    .from("ielts_spelling_words")
-    .upsert(
-      [...byWord.values()].map((s) => ({ ...s, user_id: userId })),
-      { onConflict: "user_id,word", ignoreDuplicates: true },
-    );
-  if (error) throw error;
-}
-
-/** Takes out Mistake log words that no Listening mistake gives (Reading ones). */
-async function removeNonListeningMistakeWords(userId: string, listeningWords: Set<string>): Promise<void> {
-  const { data, error } = await db()
-    .from("ielts_spelling_words")
-    .select("id,word")
-    .eq("user_id", userId)
-    .eq("source", "mistake");
-  if (error) throw error;
-  const ids = (data ?? []).filter((r) => !listeningWords.has(String(r.word).toLowerCase())).map((r) => r.id as string);
-  if (!ids.length) return;
-  const { error: delErr } = await db().from("ielts_spelling_words").delete().eq("user_id", userId).in("id", ids);
-  if (delErr) throw delErr;
+  // Takes out Mistake log words no Listening mistake gives (Reading ones), and adds new words: at once.
+  const [del, up] = await Promise.all([
+    staleIds.length
+      ? db().from("ielts_spelling_words").delete().eq("user_id", userId).in("id", staleIds)
+      : Promise.resolve({ error: null }),
+    byWord.size
+      ? db()
+          .from("ielts_spelling_words")
+          .upsert(
+            [...byWord.values()].map((s) => ({ ...s, user_id: userId })),
+            { onConflict: "user_id,word", ignoreDuplicates: true },
+          )
+      : Promise.resolve({ error: null }),
+  ]);
+  if (del.error) throw del.error;
+  if (up.error) throw up.error;
 }
 
 /** Words answered since `sinceIso` (the start of the user's day): today's progress. */

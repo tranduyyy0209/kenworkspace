@@ -1,6 +1,7 @@
 import { getPartContent } from "@/lib/listening-part-content";
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
+import { forgetSpellingSeed } from "@/lib/ielts-mistakes/spelling.server";
 import {
   computeListeningPartsBitmask,
   parseStoredAnswers,
@@ -111,6 +112,8 @@ export async function PUT(req: Request) {
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  // New answers can give new near-miss spelling words.
+  forgetSpellingSeed(user.id);
   try {
     const body = await req.json();
     const setId = body?.setId;
