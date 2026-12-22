@@ -6,6 +6,7 @@ import {
 import { IELTS_SPEAKING_DAILY_TASK_ID } from "@/lib/daily-ielts-speaking-task";
 import {
   IELTS_MISTAKE_LOG_DAILY_LABEL,
+  IELTS_MISTAKE_LOG_DAILY_TARGET,
   IELTS_MISTAKE_LOG_DAILY_TASK_ID,
   IELTS_MISTAKE_LOG_HREF,
 } from "@/lib/daily-ielts-mistake-log-task";
@@ -67,7 +68,19 @@ async function ensureIeltsMistakeLogTemplate(
   userId: string,
   rows: TemplateRow[],
 ): Promise<TemplateRow[]> {
-  if (rows.some((r) => r.id === IELTS_MISTAKE_LOG_DAILY_TASK_ID)) return rows;
+  const existing = rows.find((r) => r.id === IELTS_MISTAKE_LOG_DAILY_TASK_ID);
+  if (existing) {
+    // 2026-12-22: one tick → 0/3, one per Today tile.
+    if (existing.target_count === IELTS_MISTAKE_LOG_DAILY_TARGET) return rows;
+    await db
+      .from("daily_task_templates")
+      .update({ target_count: IELTS_MISTAKE_LOG_DAILY_TARGET })
+      .eq("user_id", userId)
+      .eq("id", IELTS_MISTAKE_LOG_DAILY_TASK_ID);
+    return rows.map((r) =>
+      r.id === IELTS_MISTAKE_LOG_DAILY_TASK_ID ? { ...r, target_count: IELTS_MISTAKE_LOG_DAILY_TARGET } : r,
+    );
+  }
   const anchor =
     rows.find((r) => r.id === "ielts_reading_passage") ??
     rows.find((r) => r.id === "ielts_listening_part");
@@ -85,7 +98,7 @@ async function ensureIeltsMistakeLogTemplate(
     label: IELTS_MISTAKE_LOG_DAILY_LABEL,
     href: IELTS_MISTAKE_LOG_HREF,
     sort_order: insertAt,
-    target_count: 1,
+    target_count: IELTS_MISTAKE_LOG_DAILY_TARGET,
     is_default: true,
   });
   const refreshed = await db

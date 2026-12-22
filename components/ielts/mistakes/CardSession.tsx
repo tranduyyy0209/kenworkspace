@@ -359,7 +359,6 @@ export function CardSession({ cards, allCards, onReview, onEdit, onDelete, onCar
                   urls={audio.urls}
                   startSec={audio.startSec}
                   endSec={audio.endSec}
-                  approx={audio.approx}
                   autoPlay
                 />
               </div>

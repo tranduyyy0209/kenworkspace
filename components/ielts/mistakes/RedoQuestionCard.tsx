@@ -160,7 +160,6 @@ export function RedoQuestionCard({
           urls={question.audio.urls}
           startSec={question.audio.startSec}
           endSec={question.audio.endSec}
-          approx={question.audio.approx}
         />
       ) : null}
 

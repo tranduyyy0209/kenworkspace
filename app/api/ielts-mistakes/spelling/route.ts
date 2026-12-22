@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiError, dbErrorResponse, requireUser } from "@/lib/ielts-mistakes/db.server";
-import { countDueSpelling, dueSpellingItems, recordSpelling, seedSpellingWords } from "@/lib/ielts-mistakes/spelling.server";
+import { countDueSpelling, countSpellingDoneSince, dueSpellingItems, recordSpelling, seedSpellingWords } from "@/lib/ielts-mistakes/spelling.server";
 import { SPELLING_DAILY_LIMIT } from "@/lib/ielts-mistakes/spelling";
 
 export const runtime = "nodejs";
@@ -12,11 +12,23 @@ export async function GET(req: Request) {
   if (user instanceof NextResponse) return user;
   try {
     await seedSpellingWords(user.id);
-    // ?count=1: just how many are due (the Today tile), without loading sentences.
-    if (new URL(req.url).searchParams.get("count") === "1") {
-      return NextResponse.json({ due: await countDueSpelling(user.id) });
+    // ?count=1: how many are due, and (with &since=, the start of the user's day)
+    // how many were answered today: the Today tile, without loading sentences.
+    const params = new URL(req.url).searchParams;
+    if (params.get("count") === "1") {
+      const since = params.get("since");
+      const sinceOk = since && Number.isFinite(Date.parse(since));
+      const [due, doneToday] = await Promise.all([
+        countDueSpelling(user.id),
+        sinceOk ? countSpellingDoneSince(user.id, new Date(since).toISOString()) : Promise.resolve(0),
+      ]);
+      return NextResponse.json({ due, doneToday });
     }
-    const { items, due } = await dueSpellingItems(user.id, SPELLING_DAILY_LIMIT);
+    // ?limit=n: only what is left of today's share (never more than the daily limit).
+    const asked = Number(params.get("limit"));
+    const limit = Number.isFinite(asked) && asked >= 0 ? Math.min(asked, SPELLING_DAILY_LIMIT) : SPELLING_DAILY_LIMIT;
+    if (limit === 0) return NextResponse.json({ items: [], due: await countDueSpelling(user.id) });
+    const { items, due } = await dueSpellingItems(user.id, limit);
     return NextResponse.json({ items, due });
   } catch (e) {
     return dbErrorResponse("spelling list", e);

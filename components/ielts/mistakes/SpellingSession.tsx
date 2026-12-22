@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Check, Loader2, Volume2, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Check, ChevronDown, Loader2, Pause, Play, Square, Volume2, X } from "lucide-react";
 import { authFetch } from "@/lib/auth-context";
 import {
   letterDiff,
+  drillTranscript,
   makePart1Drill,
   part1Correct,
   spellingTraps,
@@ -12,9 +13,10 @@ import {
   type SpellingItem,
   type SpellingTrap,
 } from "@/lib/ielts-mistakes/spelling";
-import { speakEnglish } from "@/components/ielts/mistakes/speak";
+import { dialogueVoices, speakEnglish, stopSpeaking } from "@/components/ielts/mistakes/speak";
+import { buildDialogueAudio, type DialogueSegment } from "@/components/ielts/mistakes/dialogue-audio";
 import { ClipAudioPlayer } from "@/components/ielts/mistakes/ClipAudioPlayer";
-import { ModalShell, btnPrimary, btnSecondary, inputClass } from "@/components/ielts/mistakes/mistake-ui";
+import { ModalShell, btnPrimary, inputClass } from "@/components/ielts/mistakes/mistake-ui";
 import { useMistakesT } from "@/components/ielts/mistakes/mistakes-i18n";
 
 /** Part 1 drills in one round. */
@@ -22,29 +24,43 @@ const DRILL_COUNT = 8;
 
 type Mode = "words" | "drill";
 
-/** Spelling practice: today's words (spaced review) or a round of Listening Part 1 drills. */
-export function SpellingSession({ onClose }: { onClose: () => void }) {
+const DRILL_DAY_KEY = "ielts-part1-drill-day";
+const localDay = () => new Date().toLocaleDateString("en-CA");
+
+/** One Part 1 drill round a day counts towards the Spelling tile (this device). */
+export function isPart1DrillDoneToday(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.localStorage.getItem(DRILL_DAY_KEY) === localDay();
+}
+export function markPart1DrillDoneToday(): void {
+  window.localStorage.setItem(DRILL_DAY_KEY, localDay());
+}
+
+/**
+ * Spelling practice: what is left of today's words (spaced review), and one
+ * round of Listening Part 1 drills. A part that is done today is locked.
+ */
+export function SpellingSession({
+  mode,
+  wordsLeft,
+  onDrillDone,
+  onClose,
+}: {
+  /** Today's task: the words due, or (when none are due) one Part 1 drill round. */
+  mode: Mode;
+  wordsLeft: number;
+  onDrillDone: () => void;
+  onClose: () => void;
+}) {
   const { t } = useMistakesT();
-  const [mode, setMode] = useState<Mode>("words");
+  useEffect(() => stopSpeaking, []);
   return (
-    <ModalShell title={t("spellingTitle")} onClose={onClose}>
-      <div className="mb-4 flex gap-1 rounded-xl bg-zinc-100 p-1 text-sm dark:bg-zinc-800">
-        {(["words", "drill"] as const).map((m) => (
-          <button
-            key={m}
-            type="button"
-            onClick={() => setMode(m)}
-            className={`flex-1 rounded-lg px-3 py-1.5 font-semibold transition ${
-              mode === m
-                ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-50"
-                : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
-            }`}
-          >
-            {m === "words" ? t("spellingModeWords") : t("spellingModeDrill")}
-          </button>
-        ))}
-      </div>
-      {mode === "words" ? <WordsRound onClose={onClose} /> : <DrillRound onClose={onClose} />}
+    <ModalShell title={mode === "words" ? t("spellingTitle") : t("spellingModeDrill")} onClose={onClose}>
+      {mode === "words" ? (
+        <WordsRound limit={wordsLeft} onClose={onClose} />
+      ) : (
+        <DrillRound onFinished={onDrillDone} onClose={onClose} />
+      )}
     </ModalShell>
   );
 }
@@ -68,7 +84,7 @@ function ResultLine({ ok, answer }: { ok: boolean; answer: string }) {
   const { t } = useMistakesT();
   return (
     <p
-      className={`flex items-center justify-center gap-1.5 text-sm font-semibold ${
+      className={`flex items-center gap-1.5 text-sm font-semibold ${
         ok ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"
       }`}
     >
@@ -78,7 +94,7 @@ function ResultLine({ ok, answer }: { ok: boolean; answer: string }) {
   );
 }
 
-function WordsRound({ onClose }: { onClose: () => void }) {
+function WordsRound({ limit, onClose }: { limit: number; onClose: () => void }) {
   const { t } = useMistakesT();
   const [items, setItems] = useState<SpellingItem[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -91,7 +107,7 @@ function WordsRound({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     let cancelled = false;
-    void authFetch("/api/ielts-mistakes/spelling")
+    void authFetch(`/api/ielts-mistakes/spelling?limit=${limit}`)
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
       .then((data: { items: SpellingItem[] }) => {
         if (!cancelled) setItems(data.items);
@@ -102,14 +118,9 @@ function WordsRound({ onClose }: { onClose: () => void }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [limit]);
 
-  // Without the test's own audio, the word is read aloud.
-  useEffect(() => {
-    if (!item || item.audio) return;
-    const timer = window.setTimeout(() => void speakEnglish(item.word, 0.85), 250);
-    return () => window.clearTimeout(timer);
-  }, [item]);
+  const [speed, setSpeed] = useSpeechSpeed();
 
   if (failed) {
     return <p className="py-8 text-center text-sm text-rose-600 dark:text-rose-400">{t("spellingLoadFailed")}</p>;
@@ -166,85 +177,444 @@ function WordsRound({ onClose }: { onClose: () => void }) {
 
   const wordRe = new RegExp(`\\b${item.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
 
+  const wroteInTest = item.wrote && item.wrote.toLowerCase() !== item.word.toLowerCase() ? item.wrote : "";
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
-        <span>
-          {index + 1}/{items.length}
-          {item.label ? ` · ${item.label}` : item.source === "common" ? ` · ${t("spellingCommon")}` : ""}
-        </span>
-        {item.streak > 0 ? <span>{t("spellingStreak", { n: item.streak })}</span> : null}
+      <RoundHeader
+        index={index}
+        total={items.length}
+        label={item.label || (item.source === "common" ? t("spellingCommon") : "")}
+      />
+
+      <div className="rounded-2xl border border-zinc-200 bg-white px-4 py-3.5 dark:border-zinc-700 dark:bg-zinc-900">
+        {item.question ? (
+          <p className="text-[15px] leading-relaxed text-zinc-800 dark:text-zinc-100">
+            <QuestionWithGap question={item.question} answer={result !== null ? item.word : null} />
+          </p>
+        ) : (
+          <p className="text-sm text-zinc-600 dark:text-zinc-300">{t("spellingPrompt")}</p>
+        )}
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs">
+          {wroteInTest ? (
+            <span className="rounded-full bg-rose-50 px-2 py-0.5 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
+              {t("spellingYouWrote")} <span className="font-semibold line-through">{wroteInTest}</span>
+            </span>
+          ) : null}
+          <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+            {letterHint(item.word, t)}
+          </span>
+          {item.streak > 0 ? (
+            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+              {t("spellingStreak", { n: item.streak })}
+            </span>
+          ) : null}
+        </div>
       </div>
 
       {item.audio ? (
-        <div>
-          <p className="mb-2 text-sm text-zinc-600 dark:text-zinc-300">{t("spellingPromptClip")}</p>
-          <ClipAudioPlayer
-            key={item.id}
-            urls={item.audio.urls}
-            startSec={item.audio.startSec}
-            endSec={item.audio.endSec}
-            approx={item.audio.approx}
-            autoPlay
-          />
-        </div>
+        <ClipAudioPlayer
+          key={item.id}
+          urls={item.audio.urls}
+          startSec={item.audio.startSec}
+          endSec={item.audio.endSec}
+          autoPlay
+          extra={
+            <button
+              type="button"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-600 transition hover:border-zinc-300 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-white"
+              onClick={() => void speakEnglish(item.word, speed)}
+            >
+              <Volume2 className="h-3 w-3" aria-hidden /> {t("spellingWordOnly")}
+            </button>
+          }
+        />
       ) : (
-        <p className="text-center text-sm text-zinc-600 dark:text-zinc-300">{t("spellingPrompt")}</p>
+        // Without the test's own audio, the word is read aloud (at once, and on demand).
+        <SpeakControl
+          playKey={item.id}
+          play={() => speakEnglish(item.word, speed)}
+          speed={speed}
+          onSpeed={setSpeed}
+        />
       )}
 
-      <div className="flex justify-center">
-        <button type="button" className={btnSecondary} onClick={() => void speakEnglish(item.word, 0.85)}>
-          <Volume2 className="h-4 w-4" aria-hidden /> {item.audio ? t("spellingWordOnly") : t("listenAgain")}
-        </button>
-      </div>
-
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (result === null) check();
-          else next();
-        }}
-      >
-        <input
-          ref={inputRef}
-          className={`${inputClass} text-center text-lg`}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          disabled={result !== null}
-          placeholder={t("spellingPlaceholder")}
-          {...inputProps}
-        />
-      </form>
+      <AnswerRow
+        inputRef={inputRef}
+        value={text}
+        onChange={setText}
+        result={result}
+        placeholder={t("spellingPlaceholder")}
+        onCheck={check}
+        onNext={next}
+        nextLabel={index + 1 < items.length ? t("nextWord") : t("seeResult")}
+      />
 
       {result !== null ? (
-        <div className="space-y-3 text-center">
+        <div className="space-y-3">
           <ResultLine ok={result} answer={item.word} />
           {!result ? <DiffView word={item.word} wrote={text.trim()} /> : null}
-          {item.wrote && item.wrote.toLowerCase() !== item.word.toLowerCase() ? (
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              {t("spellingWroteInTest")} <span className="font-semibold line-through">{item.wrote}</span>
-            </p>
-          ) : null}
           {item.sentence ? (
-            <p className="rounded-xl bg-zinc-50 px-4 py-3 text-left text-sm leading-relaxed text-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-200">
+            <p className="rounded-xl bg-zinc-50 px-3.5 py-2.5 text-sm leading-relaxed text-zinc-600 dark:bg-zinc-800/50 dark:text-zinc-300">
               <SentenceWithWord sentence={item.sentence} re={wordRe} />
             </p>
           ) : null}
         </div>
       ) : null}
+    </div>
+  );
+}
 
-      <div className="flex justify-end">
-        {result === null ? (
-          <button type="button" className={btnPrimary} onClick={check} disabled={!text.trim()}>
-            {t("check")}
-          </button>
-        ) : (
-          <button type="button" className={btnPrimary} onClick={next}>
-            {index + 1 < items.length ? t("nextWord") : t("seeResult")}
-          </button>
-        )}
+/** "3/12", a thin progress bar, and where the item comes from. */
+function RoundHeader({ index, total, label }: { index: number; total: number; label: string }) {
+  return (
+    <div className="flex items-center gap-3 text-xs text-zinc-500 dark:text-zinc-400">
+      <span className="shrink-0 font-semibold tabular-nums text-zinc-700 dark:text-zinc-200">
+        {index + 1}/{total}
+      </span>
+      <div className="h-1 flex-1 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+        <div className="h-full rounded-full bg-rose-500 transition-all" style={{ width: `${(index / Math.max(1, total)) * 100}%` }} />
+      </div>
+      {label ? <span className="shrink-0 truncate">{label}</span> : null}
+    </div>
+  );
+}
+
+const SPEECH_SPEEDS = [0.7, 0.8, 0.9, 1, 1.1] as const;
+
+function fmtTime(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/**
+ * The drill's dialogue as one seekable clip: play / pause, a seek bar, −/+ 5 s
+ * and the speed. Plays by itself once ready; a new speed remakes it.
+ */
+function DialoguePlayer({
+  build,
+  speed,
+  onSpeed,
+}: {
+  build: () => Promise<{ url: string; duration: number }>;
+  speed: number;
+  onSpeed: (v: number) => void;
+}) {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [src, setSrc] = useState<{ url: string; duration: number } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [time, setTime] = useState(0);
+  const buildRef = useRef(build);
+  useLayoutEffect(() => {
+    buildRef.current = build;
+  }, [build]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setSrc(null);
+    setFailed(false);
+    setTime(0);
+    void buildRef
+      .current()
+      .then((r) => {
+        if (!cancelled) setSrc(r);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [speed]);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!src || !audio) return;
+    audio.currentTime = 0;
+    void audio.play().catch(() => setPlaying(false));
+    return () => audio.pause();
+  }, [src]);
+
+  const seek = (sec: number) => {
+    const audio = audioRef.current;
+    if (!audio || !src) return;
+    audio.currentTime = Math.max(0, Math.min(src.duration, sec));
+    setTime(audio.currentTime);
+  };
+  const toggle = () => {
+    const audio = audioRef.current;
+    if (!audio || !src) return;
+    if (playing) audio.pause();
+    else {
+      if (audio.ended || audio.currentTime >= src.duration - 0.05) audio.currentTime = 0;
+      void audio.play().catch(() => setPlaying(false));
+    }
+  };
+  const duration = src?.duration ?? 0;
+  const pct = duration ? Math.min(100, (time / duration) * 100) : 0;
+  const chip =
+    "inline-flex shrink-0 items-center gap-1 rounded-full border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-600 transition hover:border-zinc-300 hover:text-zinc-900 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-white";
+
+  if (failed) {
+    return <p className="rounded-2xl bg-rose-50 px-3 py-2.5 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">Audio failed.</p>;
+  }
+  return (
+    <div className="rounded-2xl border border-zinc-200 bg-zinc-50/70 px-3 py-2.5 dark:border-zinc-700 dark:bg-zinc-800/40">
+      {src ? (
+        <audio
+          ref={audioRef}
+          src={src.url}
+          preload="auto"
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onEnded={() => setPlaying(false)}
+          onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+        />
+      ) : null}
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={toggle}
+          disabled={!src}
+          aria-label={playing ? "Pause" : "Play"}
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-600 text-white shadow-sm transition hover:bg-rose-700 active:scale-95 disabled:opacity-70 dark:bg-rose-500 dark:hover:bg-rose-400"
+        >
+          {!src ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+          ) : playing ? (
+            <Pause className="h-4 w-4 fill-current" aria-hidden />
+          ) : (
+            <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden />
+          )}
+        </button>
+        <div className="relative h-6 flex-1">
+          <div className="pointer-events-none absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700">
+            <div className="absolute inset-y-0 left-0 rounded-full bg-rose-500" style={{ width: `${pct}%` }} />
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={duration || 1}
+            step={0.1}
+            value={Math.min(time, duration || 1)}
+            disabled={!src}
+            onChange={(e) => seek(Number(e.target.value))}
+            aria-label="Seek"
+            className="absolute inset-0 h-6 w-full cursor-pointer appearance-none bg-transparent disabled:cursor-default [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-rose-600 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-rose-600 [&::-webkit-slider-thumb]:shadow"
+          />
+        </div>
+        <span className="shrink-0 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+          {fmtTime(time)} / {fmtTime(duration)}
+        </span>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-[52px]">
+        <button type="button" className={chip} disabled={!src} onClick={() => seek(time - 5)}>
+          −5s
+        </button>
+        <button type="button" className={chip} disabled={!src} onClick={() => seek(time + 5)}>
+          +5s
+        </button>
+        <label className="relative ml-auto shrink-0">
+          <span className="sr-only">Speed</span>
+          <select
+            value={speed}
+            onChange={(e) => onSpeed(Number(e.target.value))}
+            className="cursor-pointer appearance-none rounded-full border border-zinc-200 bg-white py-1 pl-3 pr-7 text-xs font-semibold tabular-nums text-zinc-700 outline-none transition hover:border-zinc-300 focus:ring-2 focus:ring-rose-200 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+          >
+            {SPEECH_SPEEDS.map((v) => (
+              <option key={v} value={v}>
+                {v}×
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" aria-hidden />
+        </label>
       </div>
     </div>
+  );
+}
+const SPEECH_SPEED_KEY = "ielts-spelling-speed";
+
+/** The voice speed chosen in the dropdown, kept between visits. */
+function useSpeechSpeed(): [number, (v: number) => void] {
+  const [speed, setSpeed] = useState(0.9);
+  useEffect(() => {
+    const saved = Number(window.localStorage.getItem(SPEECH_SPEED_KEY));
+    if ((SPEECH_SPEEDS as readonly number[]).includes(saved)) setSpeed(saved);
+  }, []);
+  return [
+    speed,
+    (v: number) => {
+      setSpeed(v);
+      window.localStorage.setItem(SPEECH_SPEED_KEY, String(v));
+    },
+  ];
+}
+
+/**
+ * Play / stop for spoken text, with a speed dropdown. Plays by itself each
+ * time `playKey` changes (a new word or drill).
+ */
+function SpeakControl({
+  playKey,
+  play,
+  speed,
+  onSpeed,
+}: {
+  playKey: string;
+  play: () => Promise<void>;
+  speed: number;
+  onSpeed: (v: number) => void;
+}) {
+  const [speaking, setSpeaking] = useState(false);
+  const playRef = useRef(play);
+  useLayoutEffect(() => {
+    playRef.current = play;
+  }, [play]);
+  const runRef = useRef(0);
+
+  const start = () => {
+    const run = ++runRef.current;
+    setSpeaking(true);
+    void playRef.current().finally(() => {
+      if (runRef.current === run) setSpeaking(false);
+    });
+  };
+  const stop = () => {
+    runRef.current += 1;
+    stopSpeaking();
+    setSpeaking(false);
+  };
+
+  useEffect(() => {
+    const timer = window.setTimeout(start, 250);
+    return () => window.clearTimeout(timer);
+  }, [playKey]);
+
+  return (
+    <div className="flex items-center gap-3 rounded-2xl border border-zinc-200 bg-zinc-50/70 py-2 pl-2 pr-2.5 dark:border-zinc-700 dark:bg-zinc-800/40">
+      <button
+        type="button"
+        onClick={speaking ? stop : start}
+        aria-label={speaking ? "Stop" : "Play"}
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-600 text-white shadow-sm transition hover:bg-rose-700 active:scale-95 dark:bg-rose-500 dark:hover:bg-rose-400"
+      >
+        {speaking ? <Square className="h-3.5 w-3.5 fill-current" aria-hidden /> : <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden />}
+      </button>
+      <div className="flex h-6 flex-1 items-center gap-[3px]" aria-hidden>
+        {WAVE.map((h, i) => (
+          <span
+            key={i}
+            className={`w-[3px] rounded-full transition-colors ${
+              speaking ? "animate-pulse bg-rose-400 dark:bg-rose-400/80" : "bg-zinc-300 dark:bg-zinc-600"
+            }`}
+            style={{ height: `${h}%`, animationDelay: `${(i % 6) * 120}ms` }}
+          />
+        ))}
+      </div>
+      <label className="relative shrink-0">
+        <span className="sr-only">Speed</span>
+        <select
+          value={speed}
+          onChange={(e) => onSpeed(Number(e.target.value))}
+          className="cursor-pointer appearance-none rounded-full border border-zinc-200 bg-white py-1 pl-3 pr-7 text-xs font-semibold tabular-nums text-zinc-700 outline-none transition hover:border-zinc-300 focus:ring-2 focus:ring-rose-200 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+        >
+          {SPEECH_SPEEDS.map((v) => (
+            <option key={v} value={v}>
+              {v}×
+            </option>
+          ))}
+        </select>
+        <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" aria-hidden />
+      </label>
+    </div>
+  );
+}
+
+/** Bar heights (%) of the little sound wave. */
+const WAVE = [30, 55, 80, 45, 95, 60, 35, 70, 90, 50, 30, 65, 85, 40, 75, 55, 35, 60, 80, 45, 30, 50];
+
+
+/** The answer box and its button on one line: Check, then Next. Enter does both. */
+function AnswerRow({
+  inputRef,
+  value,
+  onChange,
+  result,
+  placeholder,
+  onCheck,
+  onNext,
+  nextLabel,
+}: {
+  inputRef: React.RefObject<HTMLInputElement | null>;
+  value: string;
+  onChange: (v: string) => void;
+  result: boolean | null;
+  placeholder: string;
+  onCheck: () => void;
+  onNext: () => void;
+  nextLabel: string;
+}) {
+  const { t } = useMistakesT();
+  const tone =
+    result === null
+      ? ""
+      : result
+        ? "!border-emerald-400 !bg-emerald-50/60 dark:!bg-emerald-500/10"
+        : "!border-rose-400 !bg-rose-50/60 dark:!bg-rose-500/10";
+  return (
+    <form
+      className="flex gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (result === null) onCheck();
+        else onNext();
+      }}
+    >
+      <input
+        ref={inputRef}
+        className={`${inputClass} flex-1 py-2.5 text-base ${tone}`}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        readOnly={result !== null}
+        placeholder={placeholder}
+        {...inputProps}
+      />
+      <button type="submit" className={`${btnPrimary} shrink-0 px-5`} disabled={result === null && !value.trim()}>
+        {result === null ? t("check") : nextLabel}
+      </button>
+    </form>
+  );
+}
+
+/** "11 letters" (or "11 letters, 2 words"): how long the answer is, not what it is. */
+function letterHint(word: string, t: ReturnType<typeof useMistakesT>["t"]): string {
+  const words = word.trim().split(/\s+/);
+  const n = word.replace(/[^a-z]/gi, "").length;
+  return words.length > 1 ? t("spellingLettersWords", { n, w: words.length }) : t("spellingLetters", { n });
+}
+
+/** The question with its gap drawn as a box; after checking, the answer fills it. */
+function QuestionWithGap({ question, answer }: { question: string; answer: string | null }) {
+  const parts = question.split("____");
+  return (
+    <>
+      {parts.map((p, i) => (
+        <span key={i}>
+          {p}
+          {i < parts.length - 1 ? (
+            answer ? (
+              <span className="mx-0.5 rounded bg-emerald-100 px-1.5 font-semibold text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">
+                {answer}
+              </span>
+            ) : (
+              <span className="mx-0.5 inline-block w-20 border-b-2 border-dashed border-zinc-400 align-baseline" aria-label="gap" />
+            )
+          ) : null}
+        </span>
+      ))}
+    </>
   );
 }
 
@@ -300,7 +670,7 @@ function DiffView({ word, wrote }: { word: string; wrote: string }) {
       </p>
       <p className="text-[11px] text-zinc-400">{t("spellingDiffLegend")}</p>
       {traps.length ? (
-        <div className="flex flex-wrap justify-center gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {traps.map((trap) => (
             <span
               key={trap}
@@ -317,21 +687,51 @@ function DiffView({ word, wrote }: { word: string; wrote: string }) {
 
 const newRound = () => Array.from({ length: DRILL_COUNT }, () => makePart1Drill());
 
-function DrillRound({ onClose }: { onClose: () => void }) {
+/** Pause between spelt letters / digit groups, and between turns (at speed 1). */
+const LETTER_PAUSE_MS = 500;
+const TURN_PAUSE_MS = 650;
+
+/**
+ * The drill as pieces to join, each turn in its speaker's voice. A spelt name,
+ * postcode or number ("H... A... double R...") is read in one go and its pauses
+ * stretched, so letters are clear and as slow as in the recordings.
+ */
+function drillSegments(drill: Part1Drill, speed: number): DialogueSegment[] {
+  const { main, other } = dialogueVoices();
+  const slow = (ms: number) => Math.round(ms / speed);
+  return drill.lines.map((line, li) => ({
+    text: line.text,
+    voice: line.who === "caller" ? main : other,
+    pauseAfterMs: li < drill.lines.length - 1 ? slow(TURN_PAUSE_MS) : 0,
+    ...(line.text.split("... ").length >= 3 ? { letterPauseMs: slow(LETTER_PAUSE_MS) } : {}),
+  }));
+}
+
+function DrillRound({ onFinished, onClose }: { onFinished: () => void; onClose: () => void }) {
   const { t } = useMistakesT();
-  const [drills, setDrills] = useState<Part1Drill[]>(newRound);
+  const [drills] = useState<Part1Drill[]>(newRound);
   const [index, setIndex] = useState(0);
   const [text, setText] = useState("");
   const [result, setResult] = useState<boolean | null>(null);
   const [right, setRight] = useState(0);
   const drill = drills[index] ?? null;
-  const inputRef = useFocusOnChange(`${index}-${drills.length}-${drills[0]?.spoken}`);
-
+  // The round is today's drill: report it once, when the last one is answered.
+  const finished = drill === null;
+  const reportedRef = useRef(false);
   useEffect(() => {
-    if (!drill) return;
-    const timer = window.setTimeout(() => void speakEnglish(drill.spoken, 0.9), 250);
-    return () => window.clearTimeout(timer);
-  }, [drill]);
+    if (!finished || reportedRef.current) return;
+    reportedRef.current = true;
+    onFinished();
+  }, [finished, onFinished]);
+  const inputRef = useFocusOnChange(`${index}-${drills.length}-${drills[0]?.answer}`);
+
+  const [speed, setSpeed] = useSpeechSpeed();
+  // Make the next drill's audio while this one is being answered.
+  const upcoming = drills[index + 1];
+  useEffect(() => {
+    if (upcoming) void buildDialogueAudio(drillSegments(upcoming, speed), speed).catch(() => undefined);
+  }, [upcoming, speed]);
+
 
   if (!drill) {
     return (
@@ -340,17 +740,6 @@ function DrillRound({ onClose }: { onClose: () => void }) {
           {t("spellingScore", { right, total: drills.length })}
         </p>
         <div className="mt-5 flex justify-center gap-2">
-          <button
-            type="button"
-            className={btnSecondary}
-            onClick={() => {
-              setDrills(newRound());
-              setIndex(0);
-              setRight(0);
-            }}
-          >
-            {t("drillAgain")}
-          </button>
           <button type="button" className={btnPrimary} onClick={onClose}>
             {t("close")}
           </button>
@@ -373,50 +762,34 @@ function DrillRound({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="space-y-4">
-      <p className="text-xs text-zinc-500 dark:text-zinc-400">
-        {index + 1}/{drills.length} · {t(`drill_${drill.kind}` as `drill_${Part1Drill["kind"]}`)}
-      </p>
-      <p className="text-center text-sm text-zinc-600 dark:text-zinc-300">{t("drillPrompt")}</p>
-      <div className="flex justify-center">
-        <button type="button" className={btnSecondary} onClick={() => void speakEnglish(drill.spoken, 0.9)}>
-          <Volume2 className="h-4 w-4" aria-hidden /> {t("listenAgain")}
-        </button>
-      </div>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (result === null) check();
-          else next();
-        }}
-      >
-        <input
-          ref={inputRef}
-          className={`${inputClass} text-center text-lg`}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          disabled={result !== null}
-          placeholder={t(`drillPlaceholder_${drill.kind}` as `drillPlaceholder_${Part1Drill["kind"]}`)}
-          {...inputProps}
-        />
-      </form>
+      <RoundHeader index={index} total={drills.length} label={t(`drill_${drill.kind}` as `drill_${Part1Drill["kind"]}`)} />
+      <DialoguePlayer key={`${index}-${drill.answer}`} build={() => buildDialogueAudio(drillSegments(drill, speed), speed)} speed={speed} onSpeed={setSpeed} />
+      <AnswerRow
+        inputRef={inputRef}
+        value={text}
+        onChange={setText}
+        result={result}
+        placeholder={t(`drillPlaceholder_${drill.kind}` as `drillPlaceholder_${Part1Drill["kind"]}`)}
+        onCheck={check}
+        onNext={next}
+        nextLabel={index + 1 < drills.length ? t("quizNext") : t("seeResult")}
+      />
       {result !== null ? (
-        <div className="space-y-2 text-center">
+        <div className="space-y-2">
           <ResultLine ok={result} answer={drill.answer} />
           {!result && drill.kind === "name" ? <DiffView word={drill.answer} wrote={text.trim()} /> : null}
-          <p className="text-xs italic text-zinc-500 dark:text-zinc-400">“{drill.spoken}”</p>
+          <div className="space-y-1 rounded-xl bg-zinc-50 px-3.5 py-2.5 text-sm leading-relaxed dark:bg-zinc-800/50">
+            {drillTranscript(drill).map((line, i) => (
+              <p
+                key={i}
+                className={drill.lines[i]!.who === "caller" ? "text-zinc-800 dark:text-zinc-100" : "text-zinc-500 dark:text-zinc-400"}
+              >
+                {line}
+              </p>
+            ))}
+          </div>
         </div>
       ) : null}
-      <div className="flex justify-end">
-        {result === null ? (
-          <button type="button" className={btnPrimary} onClick={check} disabled={!text.trim()}>
-            {t("check")}
-          </button>
-        ) : (
-          <button type="button" className={btnPrimary} onClick={next}>
-            {index + 1 < drills.length ? t("quizNext") : t("seeResult")}
-          </button>
-        )}
-      </div>
     </div>
   );
 }

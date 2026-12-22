@@ -13,6 +13,7 @@ import { DIARY_PATH } from "@/lib/diary-route";
 import { VOCAB_AI_DAILY_HREF, VOCAB_AI_DAILY_LABEL } from "@/lib/vocab-ai-daily";
 import {
   IELTS_MISTAKE_LOG_DAILY_LABEL,
+  IELTS_MISTAKE_LOG_DAILY_TARGET,
   IELTS_MISTAKE_LOG_DAILY_TASK_ID,
   IELTS_MISTAKE_LOG_HREF,
 } from "@/lib/daily-ielts-mistake-log-task";
@@ -59,7 +60,7 @@ const DEFAULT_DAILY_TASK_TEMPLATE_LIST: DailyTaskDefaultSeed[] = [
     label: IELTS_MISTAKE_LOG_DAILY_LABEL,
     href: IELTS_MISTAKE_LOG_HREF,
     sort_order: 2,
-    target_count: 1,
+    target_count: IELTS_MISTAKE_LOG_DAILY_TARGET,
     is_default: true,
   },
   {

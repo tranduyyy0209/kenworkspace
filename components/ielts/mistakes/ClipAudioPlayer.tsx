@@ -1,9 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, Pause, Play, RotateCcw, RotateCw } from "lucide-react";
-import { btnPrimary, btnSecondary } from "@/components/ielts/mistakes/mistake-ui";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Loader2, Pause, Play, RotateCcw } from "lucide-react";
 import { useMistakesT } from "@/components/ielts/mistakes/mistakes-i18n";
+
+/** Seconds shown either side of the clip on the seek bar. */
+const CLIP_MARGIN_SEC = 20;
+/** The −/+ buttons. */
+const SEEK_STEP_SEC = 5;
 
 function fmt(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
@@ -11,23 +15,23 @@ function fmt(sec: number): string {
 }
 
 /**
- * Plays one clip of a Listening part: from `startSec` (about 30 s before the
- * answer) to `endSec`. Tries each URL in turn until one loads.
+ * Plays one clip of a Listening part, from `startSec` to `endSec`, with a seek
+ * bar around the clip and −/+ 5 s buttons. Tries each URL in turn until one loads.
  */
 export function ClipAudioPlayer({
   urls,
   startSec,
   endSec,
-  approx = false,
   autoPlay = false,
+  extra,
 }: {
   urls: string[];
   startSec: number;
   endSec: number | null;
-  /** The clip window was estimated from the transcript, not word timings. */
-  approx?: boolean;
   /** Start the clip at once (the quiz: the user has just pressed a button). */
   autoPlay?: boolean;
+  /** More chips for the row under the bar (e.g. "Word only"). */
+  extra?: ReactNode;
 }) {
   const { t } = useMistakesT();
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -40,6 +44,9 @@ export function ClipAudioPlayer({
   const [mode, setMode] = useState<"clip" | "full">("clip");
   /** Length of the whole part, once the audio's metadata has loaded. */
   const [duration, setDuration] = useState<number | null>(null);
+  /** "clip": the seek bar spans the answer's sentence and a little either side;
+   *  "part": the whole part (after "Play the whole part"). */
+  const [view, setView] = useState<"clip" | "part">(endSec != null ? "clip" : "part");
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -109,12 +116,40 @@ export function ClipAudioPlayer({
     );
   }
 
-  // The bar covers the whole part; the estimated clip is the darker band.
-  const barMax = duration ?? (endSec != null ? endSec + 30 : startSec + 120);
-  const pct = (sec: number) => `${Math.min(100, Math.max(0, (sec / barMax) * 100))}%`;
+  // The bar spans the clip with some room either side (or the whole part);
+  // the clip itself is the darker band.
+  const partEnd = duration ?? (endSec != null ? endSec + 30 : startSec + 120);
+  const barMin = view === "clip" ? Math.max(0, startSec - CLIP_MARGIN_SEC) : 0;
+  const barMax = view === "clip" && endSec != null ? Math.min(partEnd, endSec + CLIP_MARGIN_SEC) : partEnd;
+  const pct = (sec: number) =>
+    `${Math.min(100, Math.max(0, ((sec - barMin) / Math.max(1, barMax - barMin)) * 100))}%`;
+  /** −/+ a few seconds; leaving the clip's window widens the bar to the whole part. */
+  const step = (delta: number) => {
+    const target = Math.max(0, time + delta);
+    if (target < barMin || target > barMax) setView("part");
+    seekTo(target);
+  };
+  const chip =
+    "inline-flex shrink-0 items-center gap-1 rounded-full border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-600 transition hover:border-zinc-300 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-white";
+
+  const togglePlay = () => {
+    const audio = audioRef.current;
+    if (playing) {
+      audio?.pause();
+      return;
+    }
+    // After a seek ("full"), play from where the bar is. Otherwise resume
+    // inside the clip, or start the clip over.
+    const resume =
+      audio &&
+      (mode === "full"
+        ? audio.currentTime < (Number.isFinite(audio.duration) ? audio.duration - 0.3 : Infinity)
+        : audio.currentTime > startSec && (endSec == null || audio.currentTime < endSec - 0.3));
+    playFrom(resume ? audio!.currentTime : startSec, mode);
+  };
 
   return (
-    <div className="rounded-xl border border-amber-200/70 bg-amber-50/60 p-3 dark:border-amber-500/20 dark:bg-amber-500/5">
+    <div className="rounded-2xl border border-zinc-200 bg-zinc-50/70 px-3 py-2.5 dark:border-zinc-700 dark:bg-zinc-800/40">
       <audio
         ref={audioRef}
         src={urls[urlIndex]}
@@ -133,92 +168,70 @@ export function ClipAudioPlayer({
           else setFailed(true);
         }}
       />
-      <div className="flex flex-wrap items-center gap-2">
-        {playing ? (
-          <button type="button" className={btnPrimary} onClick={() => audioRef.current?.pause()}>
-            <Pause className="h-4 w-4" aria-hidden />
-            {t("pause")}
-          </button>
-        ) : (
-          <button
-            type="button"
-            className={btnPrimary}
-            onClick={() => {
-              const audio = audioRef.current;
-              // After a seek ("full"), play from where the bar is. Otherwise
-              // resume inside the clip, or start the clip over.
-              const resume =
-                audio &&
-                (mode === "full"
-                  ? audio.currentTime < (Number.isFinite(audio.duration) ? audio.duration - 0.3 : Infinity)
-                  : audio.currentTime > startSec && (endSec == null || audio.currentTime < endSec - 0.3));
-              playFrom(resume ? audio!.currentTime : startSec, mode);
-            }}
-          >
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
-            {time > startSec + 0.5 ? t("playOn") : t("playClip")}
-          </button>
-        )}
-        <button type="button" className={btnSecondary} onClick={() => playFrom(startSec, "clip")}>
-          <RotateCcw className="h-4 w-4" aria-hidden />
-          {t("replayClip")}
-        </button>
-        <button type="button" className={btnSecondary} onClick={() => playFrom(0, "full")}>
-          {t("playFullPart")}
-        </button>
-        <span className="ml-auto text-xs tabular-nums text-amber-800/80 dark:text-amber-200/80">
-          {fmt(time)}
-          {endSec != null && mode === "clip" ? ` / ${fmt(endSec)}` : duration ? ` / ${fmt(duration)}` : ""}
-        </span>
-      </div>
-      <div className="mt-3 flex items-center gap-2">
+      <div className="flex items-center gap-3">
         <button
           type="button"
-          className="shrink-0 rounded-md p-1 text-amber-800/80 transition hover:bg-amber-100 dark:text-amber-200/80 dark:hover:bg-amber-500/10"
-          onClick={() => seekTo(time - 10)}
-          title="-10s"
-          aria-label="Back 10 seconds"
+          onClick={togglePlay}
+          aria-label={playing ? t("pause") : time > startSec + 0.5 ? t("playOn") : t("playClip")}
+          title={playing ? t("pause") : time > startSec + 0.5 ? t("playOn") : t("playClip")}
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-600 text-white shadow-sm transition hover:bg-rose-700 dark:bg-rose-500 dark:hover:bg-rose-400"
         >
-          <RotateCcw className="h-4 w-4" aria-hidden />
+          {loading ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+          ) : playing ? (
+            <Pause className="h-4 w-4" aria-hidden />
+          ) : (
+            <Play className="ml-0.5 h-4 w-4" aria-hidden />
+          )}
         </button>
-        <div className="relative h-5 flex-1">
-          <div className="pointer-events-none absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-amber-200/60 dark:bg-amber-500/20">
+        <div className="relative h-6 flex-1">
+          <div className="pointer-events-none absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700">
             {endSec != null ? (
               <div
-                className="absolute inset-y-0 bg-amber-300/80 dark:bg-amber-500/30"
+                className="absolute inset-y-0 bg-rose-200 dark:bg-rose-500/30"
                 style={{ left: pct(startSec), width: `calc(${pct(endSec)} - ${pct(startSec)})` }}
               />
             ) : null}
-            <div className="absolute inset-y-0 left-0 rounded-full bg-amber-500" style={{ width: pct(time) }} />
+            <div className="absolute inset-y-0 left-0 rounded-full bg-rose-500" style={{ width: pct(time) }} />
           </div>
           <input
             type="range"
-            min={0}
+            min={barMin}
             max={barMax}
-            step={0.5}
-            value={Math.min(time, barMax)}
+            step={0.25}
+            value={Math.min(Math.max(time, barMin), barMax)}
             onChange={(e) => seekTo(Number(e.target.value))}
             aria-label="Seek"
-            className="absolute inset-0 h-5 w-full cursor-pointer appearance-none bg-transparent accent-amber-600 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-amber-600 [&::-webkit-slider-thumb]:shadow"
+            className="absolute inset-0 h-6 w-full cursor-pointer appearance-none bg-transparent [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-rose-600 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-rose-600 [&::-webkit-slider-thumb]:shadow"
           />
         </div>
+        <span className="shrink-0 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+          {fmt(time)} / {fmt(view === "clip" && endSec != null ? endSec : partEnd)}
+        </span>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-[52px]">
+        <button type="button" className={chip} onClick={() => step(-SEEK_STEP_SEC)} aria-label={`Back ${SEEK_STEP_SEC} seconds`}>
+          −{SEEK_STEP_SEC}s
+        </button>
+        <button type="button" className={chip} onClick={() => step(+SEEK_STEP_SEC)} aria-label={`Forward ${SEEK_STEP_SEC} seconds`}>
+          +{SEEK_STEP_SEC}s
+        </button>
+        <button type="button" className={chip} onClick={() => playFrom(startSec, "clip")}>
+          <RotateCcw className="h-3 w-3" aria-hidden />
+          {t("replayClip")}
+        </button>
         <button
           type="button"
-          className="shrink-0 rounded-md p-1 text-amber-800/80 transition hover:bg-amber-100 dark:text-amber-200/80 dark:hover:bg-amber-500/10"
-          onClick={() => seekTo(time + 10)}
-          title="+10s"
-          aria-label="Forward 10 seconds"
+          className={chip}
+          onClick={() => {
+            setView("part");
+            playFrom(0, "full");
+          }}
         >
-          <RotateCw className="h-4 w-4" aria-hidden />
+          {t("playFullPart")}
         </button>
+        {extra}
       </div>
-      <p className="mt-2 text-[11px] text-amber-800/70 dark:text-amber-200/70">
-        {endSec == null
-          ? t("audioNoTiming")
-          : approx
-            ? t("audioApprox")
-            : t("audioExact")}
-      </p>
     </div>
   );
 }

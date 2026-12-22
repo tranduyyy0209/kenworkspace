@@ -26,7 +26,7 @@ export function stopKokoroSpeech(): void {
  */
 export async function speakKokoro(
   text: string,
-  opts: { rate?: number; timeoutMs?: number } = {},
+  opts: { rate?: number; timeoutMs?: number; voice?: string; speed?: number } = {},
 ): Promise<boolean> {
   const spoken = text.trim();
   if (!spoken || !kokoroTtsSupported()) return false;
@@ -35,7 +35,7 @@ export async function speakKokoro(
 
   let url: string;
   try {
-    url = await fetchKokoroTtsUrl(spoken, readTtsVoicePrefs().kokoroVoice);
+    url = await fetchKokoroTtsUrl(spoken, opts.voice ?? readTtsVoicePrefs().kokoroVoice, opts.speed ?? 1);
   } catch {
     return false;
   }

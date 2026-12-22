@@ -15,6 +15,8 @@ export type SpellingItem = {
   streak: number;
   /** The test sentence the word came from ("" when none). */
   sentence: string;
+  /** The test question with its gap, e.g. "it provides ____ and food" ("" when none). */
+  question: string;
   /** Listening: just that sentence's audio. */
   audio: { urls: string[]; startSec: number; endSec: number | null; approx: boolean } | null;
   /** "Cambridge 13 Test 1 · Q5" ("" when none). */
@@ -151,22 +153,29 @@ export function spellingTraps(word: string, wrote: string): SpellingTrap[] {
 
 // ——— Listening Part 1 drills ———
 
+/** "staff" asks (form filler), "caller" gives the details; each has its own voice. */
+export type DrillSpeaker = "staff" | "caller";
+export type DrillLine = { who: DrillSpeaker; text: string };
+
 export type Part1Drill = {
-  kind: "name" | "phone" | "date" | "postcode" | "price";
-  /** What the speaker says (fed to the voice). */
-  spoken: string;
+  kind: "name" | "street" | "phone" | "date" | "postcode" | "price";
+  /** The short dialogue, one clip per line. Spelt letters are written "H... A..."
+   *  so the voice reads them one by one with a pause (checked with Whisper). */
+  lines: DrillLine[];
   /** The answer as it should be written. */
   answer: string;
   /** Accepted spellings of the answer (normalised compare). */
   accept: string[];
+  /** Whether a trap (a correction, a changed date, a discount…) is in it. */
+  trap: boolean;
 };
 
 const SURNAMES = [
   "Harrington", "Pemberton", "Whitfield", "Castellano", "Fairbairn", "McAllister", "Rothwell",
-  "Okonkwo", "Jefferies", "Thistlewood", "Gallagher", "Brennan", "Carrington", "Dempsey",
-  "Ellingham", "Fitzgerald", "Hollingsworth", "Kowalski", "Llewellyn", "Mortimer",
+  "Jefferies", "Thistlewood", "Gallagher", "Brennan", "Carrington", "Dempsey", "Ellingham",
+  "Fitzgerald", "Hollingsworth", "Llewellyn", "Mortimer", "Garnham", "Bradbury", "Kemble", "Morrell",
 ];
-const STREETS = ["Hillcrest", "Marlborough", "Ashby", "Kingsley", "Westfield", "Beaumont", "Thornton", "Greenway"];
+const STREETS = ["Hillcrest", "Marlborough", "Ashby", "Kingsley", "Westfield", "Beaumont", "Thornton", "Greenway", "Pembroke", "Selwyn"];
 const STREET_TYPES = ["Road", "Street", "Avenue", "Lane", "Close", "Crescent"];
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
@@ -179,24 +188,33 @@ const ORDINALS = [
   "eighteenth", "nineteenth", "twentieth", "twenty-first", "twenty-second", "twenty-third",
   "twenty-fourth", "twenty-fifth", "twenty-sixth", "twenty-seventh", "twenty-eighth",
 ];
+/** Letters people mishear, and the word used to make them clear. */
+const CONFUSABLE: Record<string, string> = { M: "N", N: "M", B: "P", P: "B", D: "T", T: "D", F: "S", S: "F", G: "J", V: "B" };
+const NATO: Record<string, string> = {
+  A: "Alpha", B: "Bravo", C: "Charlie", D: "Delta", E: "Echo", F: "Foxtrot", G: "Golf", H: "Hotel",
+  J: "Juliet", K: "Kilo", L: "Lima", M: "Mike", N: "November", P: "Papa", R: "Romeo", S: "Sierra",
+  T: "Tango", W: "Whiskey", Y: "Yankee",
+};
 
 const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
 const int = (lo: number, hi: number) => lo + Math.floor(Math.random() * (hi - lo + 1));
+const chance = (p: number) => Math.random() < p;
 
-/** "M-C, double L" style: letters said one by one, a repeated letter as "double". */
-function spellOut(word: string): string {
+/** Letters as spoken: ["H", "A", "double R", …]. */
+function letterTokens(word: string): string[] {
   const letters = word.toUpperCase().replace(/[^A-Z]/g, "");
-  const parts: string[] = [];
+  const out: string[] = [];
   for (let i = 0; i < letters.length; i++) {
     if (letters[i] === letters[i + 1]) {
-      parts.push(`double ${letters[i]}`);
+      out.push(`double ${letters[i]}`);
       i++;
-    } else parts.push(letters[i]!);
+    } else out.push(letters[i]!);
   }
-  return parts.join(", ");
+  return out;
 }
+const spell = (tokens: string[]) => `${tokens.join("... ")}.`;
 
-/** Digits read the British way: "0" as "oh", a pair as "double seven". */
+/** Digits as spoken, a pair as "double seven", groups split by a pause. */
 function sayDigits(digits: string): string {
   const parts: string[] = [];
   for (let i = 0; i < digits.length; i++) {
@@ -208,68 +226,171 @@ function sayDigits(digits: string): string {
   }
   return parts.join(" ");
 }
+const phoneSpoken = (d: string) => `${sayDigits(d.slice(0, 5))}... ${sayDigits(d.slice(5, 8))}... ${sayDigits(d.slice(8))}`;
+
+function phoneNumber(): string {
+  let digits = `07${int(100, 999)}${int(100000, 999999)}`;
+  if (chance(0.7)) {
+    const at = int(3, digits.length - 3);
+    digits = digits.slice(0, at + 1) + digits[at] + digits.slice(at + 2);
+  }
+  return digits;
+}
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+const staff = (text: string): DrillLine => ({ who: "staff", text });
+const caller = (text: string): DrillLine => ({ who: "caller", text });
+
+function nameDrill(): Part1Drill {
+  const surname = pick(SURNAMES);
+  const tokens = letterTokens(surname);
+  const lines: DrillLine[] = [staff("Could I have your surname, please?")];
+  let trap = true;
+  const roll = Math.random();
+  const confusableAt = tokens.findIndex((t, i) => i > 0 && CONFUSABLE[t]);
+  if (roll < 0.25) {
+    // Gives an old name first.
+    const old = pick(SURNAMES.filter((x) => x !== surname));
+    lines.push(caller(`Yes, it's ${old}. Oh, sorry, that's my maiden name. It's ${surname} now.`));
+    lines.push(staff("And how do you spell that?"));
+    lines.push(caller(spell(tokens)));
+  } else if (roll < 0.5 && confusableAt > 0) {
+    // Mishears a letter, corrected with the alphabet word.
+    const real = tokens[confusableAt]!;
+    const wrong = CONFUSABLE[real]!;
+    lines.push(caller(`It's ${surname}.`));
+    lines.push(staff("Could you spell that for me?"));
+    lines.push(caller(spell(tokens)));
+    lines.push(staff(`Was that ${wrong} for ${NATO[wrong] ?? wrong}?`));
+    lines.push(caller(`No, ${real}, ${NATO[real] ? `${real} for ${NATO[real]}` : `as in ${real}`}.`));
+  } else if (roll < 0.7 && tokens.some((t) => t.startsWith("double"))) {
+    const dbl = tokens.find((t) => t.startsWith("double"))!.slice(-1);
+    lines.push(caller(`It's ${surname}.`));
+    lines.push(staff("How do you spell that?"));
+    lines.push(caller(spell(tokens)));
+    lines.push(staff(`Is that one ${dbl} or two?`));
+    lines.push(caller(`Two. Double ${dbl}.`));
+  } else {
+    trap = false;
+    lines.push(caller(`Yes, it's ${surname}.`));
+    lines.push(staff("How do you spell that?"));
+    lines.push(caller(spell(tokens)));
+  }
+  return { kind: "name", lines, answer: surname, accept: [surname], trap };
+}
+
+function streetDrill(): Part1Drill {
+  const street = pick(STREETS);
+  const type = pick(STREET_TYPES);
+  // -teen / -ty numbers, the classic Part 1 trap.
+  const teen = int(13, 19);
+  const pair = [teen, (teen - 10) * 10] as const;
+  const trap = chance(0.6);
+  const n = trap ? pick(pair) : int(2, 148);
+  const other = n === pair[0] ? pair[1] : pair[0];
+  const lines: DrillLine[] = [staff("And what's your address?"), caller(`It's ${n} ${street} ${type}.`)];
+  if (trap) {
+    lines.push(staff(`Sorry, was that ${other}?`));
+    lines.push(caller(`No, ${n}. ${n} ${street} ${type}.`));
+  }
+  lines.push(staff(`${street}. How do you spell that?`));
+  lines.push(caller(spell(letterTokens(street))));
+  const answer = `${n} ${street} ${type}`;
+  return { kind: "street", lines, answer, accept: [answer], trap };
+}
+
+function phoneDrill(): Part1Drill {
+  const first = phoneNumber();
+  const lines: DrillLine[] = [staff("And what's the best number to contact you on?")];
+  const roll = Math.random();
+  let answer = first;
+  if (roll < 0.35) {
+    answer = phoneNumber();
+    lines.push(caller(`It's ${phoneSpoken(first)}. Oh, wait, sorry, that's my old number. The new one is ${phoneSpoken(answer)}.`));
+  } else if (roll < 0.65) {
+    // Last group corrected.
+    const last = first.slice(8);
+    const fixed = `${last.slice(0, 2)}${(Number(last[2]) + int(1, 8)) % 10}`;
+    answer = first.slice(0, 8) + fixed;
+    lines.push(caller(`It's ${phoneSpoken(first)}. No, sorry. The last three are ${sayDigits(fixed)}.`));
+  } else {
+    lines.push(caller(`It's ${phoneSpoken(first)}.`));
+  }
+  return { kind: "phone", lines, answer, accept: [answer], trap: roll < 0.65 };
+}
+
+function dateDrill(): Part1Drill {
+  const month = MONTHS[int(0, 11)]!;
+  const first = int(1, 24);
+  const roll = Math.random();
+  let day = first;
+  const lines: DrillLine[] = [staff("And when would you like to start?"), caller(`On the ${ORDINALS[first]} of ${month}, if possible.`)];
+  if (roll < 0.4) {
+    day = first + int(1, 4);
+    lines.push(staff(`I'm afraid the ${ORDINALS[first]} is fully booked. Could you do the ${ORDINALS[day]}?`));
+    lines.push(caller(`Yes, the ${ORDINALS[day]} is fine.`));
+  } else if (roll < 0.65) {
+    day = first + 7;
+    lines.push(caller(`Oh, hang on. That's the week I'm away. Let's say the ${ORDINALS[day]} instead.`));
+  } else {
+    lines.push(staff(`The ${ORDINALS[first]} of ${month}. That's fine.`));
+  }
+  const accept = [`${day} ${month}`, `${month} ${day}`];
+  for (const sfx of ["st", "nd", "rd", "th"]) accept.push(`${day}${sfx} ${month}`, `${month} ${day}${sfx}`);
+  return { kind: "date", lines, answer: `${day} ${month}`, accept, trap: roll < 0.65 };
+}
+
+function postcodeDrill(): Part1Drill {
+  const L = "ABDFGMNPSTW";
+  const code = `${pick([...L])}${pick([...L])}${int(1, 19)} ${int(1, 9)}${pick([...L])}${pick([...L])}`;
+  const chars = code.replace(/\s/g, "").split("");
+  const said = chars.map((c) => (/\d/.test(c) ? DIGIT_WORD[Number(c)]! : c)).join("... ");
+  const lines: DrillLine[] = [staff("And the postcode?"), caller(`It's ${said}.`)];
+  const letters = chars.map((c, i) => [c, i] as const).filter(([c]) => CONFUSABLE[c] && NATO[c]);
+  const trap = letters.length > 0 && chance(0.6);
+  if (trap) {
+    const [real] = pick(letters);
+    const wrong = CONFUSABLE[real]!;
+    lines.push(staff(`Was that ${wrong} for ${NATO[wrong] ?? wrong}?`));
+    lines.push(caller(`No, ${real} for ${NATO[real]}.`));
+  }
+  return { kind: "postcode", lines, answer: code, accept: [code], trap };
+}
+
+function priceDrill(): Part1Drill {
+  const full = int(12, 95) * 5;
+  const roll = Math.random();
+  let pay = full;
+  const lines: DrillLine[] = [caller("And how much does it cost?")];
+  if (roll < 0.4) {
+    pay = full - int(1, 4) * 5;
+    lines.push(staff(`It's normally ${full} pounds, but there's a student discount, so you'd pay ${pay}.`));
+  } else if (roll < 0.7) {
+    pay = full + int(1, 3) * 5;
+    lines.push(staff(`It was ${full} pounds last year, but it's gone up to ${pay} now.`));
+  } else {
+    lines.push(staff(`It's ${full} pounds a week, and that includes everything.`));
+  }
+  const answer = `£${pay}`;
+  return { kind: "price", lines, answer, accept: [answer, String(pay), `${pay} pounds`], trap: roll < 0.7 };
+}
+
+const MAKERS: Record<Part1Drill["kind"], () => Part1Drill> = {
+  name: nameDrill,
+  street: streetDrill,
+  phone: phoneDrill,
+  date: dateDrill,
+  postcode: postcodeDrill,
+  price: priceDrill,
+};
 
 export function makePart1Drill(kind?: Part1Drill["kind"]): Part1Drill {
-  const k = kind ?? pick(["name", "name", "phone", "date", "postcode", "price"] as const);
-  if (k === "name") {
-    const surname = pick(SURNAMES);
-    const street = Math.random() < 0.4;
-    if (street) {
-      const s = pick(STREETS);
-      const type = pick(STREET_TYPES);
-      const n = int(2, 148);
-      return {
-        kind: "name",
-        spoken: `It's ${n} ${s} ${type}. That's ${s}: ${spellOut(s)}. ${s} ${type}.`,
-        answer: `${n} ${s} ${type}`,
-        accept: [`${n} ${s} ${type}`, `${s} ${type}`, s],
-      };
-    }
-    return {
-      kind: "name",
-      spoken: `My surname is ${surname}. That's ${spellOut(surname)}.`,
-      answer: surname,
-      accept: [surname],
-    };
-  }
-  if (k === "phone") {
-    let digits = `07${int(100, 999)}${int(100000, 999999)}`;
-    // Most numbers get a pair, to practise "double seven".
-    if (Math.random() < 0.7) {
-      const at = int(3, digits.length - 3);
-      digits = digits.slice(0, at + 1) + digits[at] + digits.slice(at + 2);
-    }
-    const spoken = `My number is ${sayDigits(digits.slice(0, 5))}, ${sayDigits(digits.slice(5))}.`;
-    return { kind: "phone", spoken, answer: digits, accept: [digits] };
-  }
-  if (k === "date") {
-    const month = int(0, 11);
-    const day = int(1, 28);
-    const spoken = Math.random() < 0.5 ? `It's on the ${ORDINALS[day]} of ${MONTHS[month]}.` : `It starts on ${MONTHS[month]} the ${ORDINALS[day]}.`;
-    const m = MONTHS[month]!;
-    return {
-      kind: "date",
-      spoken,
-      answer: `${day} ${m}`,
-      accept: [`${day} ${m}`, `${m} ${day}`, `${day}th ${m}`, `${day}st ${m}`, `${day}nd ${m}`, `${day}rd ${m}`, `${m} ${day}th`, `${m} ${day}st`, `${m} ${day}nd`, `${m} ${day}rd`],
-    };
-  }
-  if (k === "postcode") {
-    const L = "ABCDEFGHJKLMNPRSTWY";
-    const code = `${L[int(0, L.length - 1)]}${L[int(0, L.length - 1)]}${int(1, 19)} ${int(1, 9)}${L[int(0, L.length - 1)]}${L[int(0, L.length - 1)]}`;
-    const spoken = `The postcode is ${code
-      .split("")
-      .map((c) => (c === " " ? "," : /\d/.test(c) ? DIGIT_WORD[Number(c)] : c))
-      .join(" ")}.`;
-    return { kind: "postcode", spoken, answer: code, accept: [code] };
-  }
-  const pounds = int(4, 480);
-  const pence = Math.random() < 0.5 ? 0 : pick([25, 50, 75, 99, 45]);
-  const answer = pence ? `£${pounds}.${String(pence).padStart(2, "0")}` : `£${pounds}`;
-  const spoken = pence ? `It costs ${pounds} pounds ${pence}.` : `It's ${pounds} pounds a week.`;
-  return { kind: "price", spoken, answer, accept: [answer, answer.replace("£", ""), `${answer.replace("£", "")} pounds`] };
+  return MAKERS[kind ?? pick(["name", "name", "street", "phone", "date", "postcode", "price"] as const)]();
+}
+
+/** The dialogue as text, letters shown "H, A, double R" (after answering). */
+export function drillTranscript(drill: Part1Drill): string[] {
+  return drill.lines.map((l) => l.text.replace(/\.\.\. /g, ", "));
 }
 
 export function part1Correct(drill: Part1Drill, typed: string): boolean {

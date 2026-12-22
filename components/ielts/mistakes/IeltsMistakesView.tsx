@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BookOpenCheck, Layers, Loader2, NotebookPen, Plus, RotateCcw, SpellCheck } from "lucide-react";
+import { BookOpenCheck, Check, Layers, Loader2, NotebookPen, Plus, RotateCcw, SpellCheck } from "lucide-react";
 import { toast } from "react-toastify";
 import { authFetch, useAuthModal } from "@/lib/auth-context";
 import { SPELLING_DAILY_LIMIT } from "@/lib/ielts-mistakes/spelling";
@@ -15,11 +15,11 @@ import { ImportButton } from "@/components/ielts/mistakes/ImportButton";
 import { MistakeFormModal } from "@/components/ielts/mistakes/MistakeFormModal";
 import { RedoSession } from "@/components/ielts/mistakes/RedoSession";
 import { CardSession } from "@/components/ielts/mistakes/CardSession";
-import { SpellingSession } from "@/components/ielts/mistakes/SpellingSession";
+import { SpellingSession, isPart1DrillDoneToday, markPart1DrillDoneToday } from "@/components/ielts/mistakes/SpellingSession";
 import { btnPrimary, btnSecondary } from "@/components/ielts/mistakes/mistake-ui";
 import { useMistakesT } from "@/components/ielts/mistakes/mistakes-i18n";
 import { dailyTaskLocalDate } from "@/lib/daily-task-date";
-import { markMistakeLogDailyTask } from "@/lib/daily-ielts-mistake-log-task";
+import { syncMistakeLogDailyTask } from "@/lib/daily-ielts-mistake-log-task";
 
 type Session =
   | { kind: "redo"; items: IeltsMistake[] }
@@ -32,61 +32,87 @@ type Session =
 function TodayTile({
   icon,
   title,
-  count,
+  done,
+  target,
   unit,
-  hint,
+  extra,
   action,
   onStart,
   tone,
   busy = false,
+  complete,
 }: {
   icon: ReactNode;
   title: string;
-  count: number;
+  /** Done today, out of today's share (`target`); null while loading. */
+  done: number | null;
+  target: number | null;
   unit: string;
-  hint: string;
+  /** Next to the count (e.g. the Part 1 drill chip). */
+  extra?: ReactNode;
   action: string;
   onStart: () => void;
   tone: string;
   /** Shown instead of the action while the tile is not ready yet. */
   busy?: string | false;
+  /** Today's share is done: green, and the button is locked until tomorrow. */
+  complete: boolean;
 }) {
+  const { t } = useMistakesT();
+  const loading = done == null || target == null;
+  const pct = loading || target === 0 ? (complete ? 100 : 0) : Math.min(100, (done / target) * 100);
   return (
-    <div className="flex flex-col rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
+    <div
+      className={`flex flex-col rounded-2xl border p-4 transition-colors ${
+        complete
+          ? "border-emerald-300 bg-emerald-50/60 dark:border-emerald-500/40 dark:bg-emerald-500/5"
+          : "border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900"
+      }`}
+    >
       <div className="flex items-center gap-2">
-        <span className={`flex h-8 w-8 items-center justify-center rounded-lg ${tone}`}>{icon}</span>
+        <span
+          className={`flex h-8 w-8 items-center justify-center rounded-lg ${
+            complete ? "bg-emerald-500 text-white" : tone
+          }`}
+        >
+          {complete ? <Check className="h-4 w-4" strokeWidth={3} aria-hidden /> : icon}
+        </span>
         <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">{title}</h3>
       </div>
-      <p className="mt-3 text-2xl font-bold tabular-nums text-zinc-900 dark:text-zinc-50">
-        {count} <span className="text-sm font-medium text-zinc-500">{unit}</span>
-      </p>
-      <p className="mt-0.5 min-h-[2rem] text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">{hint}</p>
+      <div className="mt-3 flex items-baseline gap-1.5">
+        <p
+          className={`flex items-center gap-1 text-2xl font-bold tabular-nums ${
+            complete ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-900 dark:text-zinc-50"
+          }`}
+        >
+          {loading ? "–" : `${Math.min(done, target)}/${target}`}
+        </p>
+        <span className="text-sm font-medium text-zinc-500">{unit}</span>
+        {extra ? <span className="ml-auto">{extra}</span> : null}
+      </div>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+        <div
+          className={`h-full rounded-full transition-all ${complete ? "bg-emerald-500" : "bg-rose-500"}`}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
       <button
         type="button"
-        className={`${count > 0 ? btnPrimary : btnSecondary} mt-3`}
+        className={`${complete ? btnSecondary : btnPrimary} mt-4`}
         onClick={onStart}
-        disabled={count === 0 || Boolean(busy)}
+        disabled={complete || loading || Boolean(busy)}
       >
         {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-        {busy || action}
+        {complete ? <Check className="h-4 w-4 text-emerald-600" aria-hidden /> : null}
+        {busy || (complete ? t("tileDone") : action)}
       </button>
     </div>
   );
 }
 
-/** The soonest future due date, or null. */
-function nextDue(dates: (string | null)[], now: number): string | null {
-  const future = dates
-    .filter((d): d is string => Boolean(d))
-    .map((d) => Date.parse(d))
-    .filter((t) => Number.isFinite(t) && t > now)
-    .sort((a, b) => a - b);
-  return future.length ? new Date(future[0]).toISOString() : null;
-}
-
 export function IeltsMistakesView() {
   const api = useIeltsMistakes();
-  const { t, due, errorText } = useMistakesT();
+  const { t, errorText } = useMistakesT();
 
   // Cards not yet tidied by the AI (new or imported): tidy them once, before reviewing.
   const [refining, setRefining] = useState(false);
@@ -112,24 +138,26 @@ export function IeltsMistakesView() {
     prepareStartedRef.current = true;
     void prepareCards().catch(() => undefined);
   }, [readyToPrepare, prepareCards]);
-  const allDone = (dates: (string | null)[]) => {
-    const next = nextDue(dates, api.now);
-    return t("tileAllDone", { next: next ? t("tileNext", { when: due(next, api.now) }) : "" }).trim();
-  };
   const { openAuthModal } = useAuthModal();
   const [session, setSession] = useState<Session>(null);
   const [filter, setFilter] = useState<MistakeFilter>({ skill: "all", category: "all", query: "" });
 
   // Spelling words due today (seeded from the log, Listening near-misses and the common list).
-  const [spellingDue, setSpellingDue] = useState<number | null>(null);
+  const [spelling, setSpelling] = useState<{ due: number; doneToday: number } | null>(null);
+  const [drillDone, setDrillDone] = useState(false);
+  useEffect(() => {
+    setDrillDone(isPart1DrillDoneToday());
+  }, [session?.kind]);
   const spellingSeedKey = api.state === "ready" ? api.mistakes.length : -1;
   useEffect(() => {
     if (spellingSeedKey < 0 || session?.kind === "spelling") return;
     let cancelled = false;
-    void authFetch("/api/ielts-mistakes/spelling?count=1")
+    const since = new Date();
+    since.setHours(0, 0, 0, 0);
+    void authFetch(`/api/ielts-mistakes/spelling?count=1&since=${encodeURIComponent(since.toISOString())}`)
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { due?: number } | null) => {
-        if (!cancelled && typeof data?.due === "number") setSpellingDue(Math.min(data.due, SPELLING_DAILY_LIMIT));
+      .then((data: { due?: number; doneToday?: number } | null) => {
+        if (!cancelled && typeof data?.due === "number") setSpelling({ due: data.due, doneToday: data.doneToday ?? 0 });
       })
       .catch(() => undefined);
     return () => {
@@ -143,22 +171,41 @@ export function IeltsMistakesView() {
     return { redoable: redoable.length, done };
   }, [api.mistakes]);
 
-  // Daily task "Mistake log": done once today's share is cleared: every question and
-  // card due today, or the daily limit of each (the rest waits for tomorrow).
-  const todayCleared = useMemo(() => {
-    if (api.state !== "ready" || (api.mistakes.length === 0 && api.cards.length === 0)) return false;
-    const today = dailyTaskLocalDate(new Date(api.now));
-    const isToday = (iso: string | null) => Boolean(iso) && dailyTaskLocalDate(new Date(iso!)) === today;
-    const redoneToday = api.mistakes.filter((m) => isToday(m.redoLastAt)).length;
-    const reviewedToday = api.cards.filter((c) => isToday(c.lastReviewedAt)).length;
-    const redoOk = api.dueRedo.length === 0 || redoneToday >= REDO_DAILY_LIMIT;
-    const cardsOk = api.dueCards.length === 0 || reviewedToday >= CARD_DAILY_LIMIT;
-    return redoOk && cardsOk;
-  }, [api.state, api.mistakes, api.cards, api.dueRedo, api.dueCards, api.now]);
+  // Today's share of each tile: what is due now plus what was already done
+  // today, up to the daily limit. Done = that share answered; nothing more today.
+  const today = useMemo(() => {
+    const day = dailyTaskLocalDate(new Date(api.now));
+    const isToday = (iso: string | null) => Boolean(iso) && dailyTaskLocalDate(new Date(iso!)) === day;
+    const share = (doneToday: number, dueNow: number, limit: number) => {
+      const target = Math.min(limit, doneToday + dueNow);
+      return { done: Math.min(doneToday, target), target, left: Math.max(0, target - doneToday) };
+    };
+    const redo = share(api.mistakes.filter((m) => isToday(m.redoLastAt)).length, api.dueRedo.length, REDO_DAILY_LIMIT);
+    const cards = share(api.cards.filter((c) => isToday(c.lastReviewedAt)).length, api.dueCards.length, CARD_DAILY_LIMIT);
+    const words = spelling ? share(spelling.doneToday, spelling.due, SPELLING_DAILY_LIMIT) : null;
+    const redoDone = redo.left === 0;
+    const cardsDone = cards.left === 0;
+    // Spelling = today's words; on a day with none due, one Part 1 drill round instead.
+    const drillDay = words != null && words.target === 0;
+    const spellingDone = words != null && words.left === 0 && (!drillDay || drillDone);
+    return {
+      redo,
+      cards,
+      words,
+      redoDone,
+      cardsDone,
+      spellingDone,
+      drillDay,
+      count: Number(redoDone) + Number(cardsDone) + Number(spellingDone),
+    };
+  }, [api.now, api.mistakes, api.cards, api.dueRedo, api.dueCards, spelling, drillDone]);
+  const todayCleared = api.state === "ready" && today.count === 3;
 
+  // Daily task "Mistake log" counts the tiles done: 0/3 → 3/3.
+  const tilesReady = api.state === "ready" && spelling != null;
   useEffect(() => {
-    if (todayCleared) markMistakeLogDailyTask();
-  }, [todayCleared]);
+    if (tilesReady && today.count > 0) syncMistakeLogDailyTask(today.count);
+  }, [tilesReady, today.count]);
 
   const closeSession = () => {
     setSession(null);
@@ -228,7 +275,21 @@ export function IeltsMistakesView() {
             <NotebookPen className="h-4 w-4" aria-hidden />
           </span>
           <div>
-            <h1 className="text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-lg">{t("pageTitle")}</h1>
+            <h1 className="flex items-center gap-2 text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-lg">
+              {t("pageTitle")}
+              {!empty ? (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
+                    todayCleared
+                      ? "bg-emerald-500 text-white"
+                      : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
+                  }`}
+                >
+                  {todayCleared ? <Check className="h-3 w-3" strokeWidth={3} aria-hidden /> : null}
+                  {todayCleared ? t("tileDone") : `${today.count}/3`}
+                </span>
+              ) : null}
+            </h1>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
               {empty
                 ? t("pageIntro")
@@ -262,31 +323,21 @@ export function IeltsMistakesView() {
               icon={<RotateCcw className="h-4 w-4" aria-hidden />}
               tone="bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300"
               title={t("tileRedoTitle")}
-              count={Math.min(api.dueRedo.length, REDO_DAILY_LIMIT)}
+              done={today.redo.done}
+              target={today.redo.target}
               unit={t("tileRedoUnit")}
-              hint={
-                api.dueRedo.length > REDO_DAILY_LIMIT
-                  ? t("tileMoreTomorrow", { n: api.dueRedo.length - REDO_DAILY_LIMIT })
-                  : api.dueRedo.length === 0
-                    ? allDone(api.mistakes.map((m) => m.redoDueAt))
-                    : t("tileRedoHint")
-              }
+              complete={today.redoDone}
               action={t("start")}
-              onStart={() => setSession({ kind: "redo", items: api.dueRedo })}
+              onStart={() => setSession({ kind: "redo", items: api.dueRedo.slice(0, today.redo.left) })}
             />
             <TodayTile
               icon={<Layers className="h-4 w-4" aria-hidden />}
               tone="bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300"
               title={t("tileCardsTitle")}
-              count={Math.min(api.dueCards.length, CARD_DAILY_LIMIT)}
+              done={today.cards.done}
+              target={today.cards.target}
               unit={t("tileCardsUnit")}
-              hint={
-                api.dueCards.length > CARD_DAILY_LIMIT
-                  ? t("tileMoreTomorrow", { n: api.dueCards.length - CARD_DAILY_LIMIT })
-                  : api.dueCards.length === 0
-                    ? allDone(api.cards.map((c) => c.dueAt))
-                    : t("tileCardsHint")
-              }
+              complete={today.cardsDone}
               action={t("reviewNow")}
               busy={refining ? t("tidyingCards") : false}
               onStart={() => setSession({ kind: "cards" })}
@@ -295,10 +346,11 @@ export function IeltsMistakesView() {
               icon={<SpellCheck className="h-4 w-4" aria-hidden />}
               tone="bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
               title={t("tileSpellingTitle")}
-              count={spellingDue ?? 0}
-              unit={t("tileSpellingUnit")}
-              hint={t("tileSpellingHint")}
-              action={t("practise")}
+              done={today.drillDay ? Number(drillDone) : (today.words?.done ?? null)}
+              target={today.drillDay ? 1 : (today.words?.target ?? null)}
+              unit={today.drillDay ? t("spellingModeDrill") : t("tileSpellingUnit")}
+              complete={today.spellingDone}
+              action={today.drillDay ? t("spellingModeDrill") : t("practise")}
               onStart={() => setSession({ kind: "spelling" })}
             />
           </div>
@@ -347,7 +399,7 @@ export function IeltsMistakesView() {
       ) : null}
       {session?.kind === "cards" ? (
         <CardSession
-          cards={api.dueCards}
+          cards={api.dueCards.slice(0, today.cards.left)}
           allCards={api.cards.filter(isParaphraseCard)}
           onCardsUpdated={api.mergeCards}
           onReview={(id, review) => api.patchCard(id, { review })}
@@ -356,7 +408,17 @@ export function IeltsMistakesView() {
           onClose={closeSession}
         />
       ) : null}
-      {session?.kind === "spelling" ? <SpellingSession onClose={closeSession} /> : null}
+      {session?.kind === "spelling" ? (
+        <SpellingSession
+          mode={today.drillDay ? "drill" : "words"}
+          wordsLeft={today.words?.left ?? 0}
+          onDrillDone={() => {
+            markPart1DrillDoneToday();
+            setDrillDone(true);
+          }}
+          onClose={closeSession}
+        />
+      ) : null}
       {session?.kind === "add" ? (
         <MistakeFormModal onClose={closeSession} onSave={(input) => api.add(input)} />
       ) : null}

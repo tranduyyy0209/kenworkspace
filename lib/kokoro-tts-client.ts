@@ -73,9 +73,10 @@ export function onLocalKokoroChange(fn: () => void): () => void {
   };
 }
 
-/** WAV object URL for one sentence, from the Mac server. */
-export function fetchKokoroTtsUrl(text: string, voice: string): Promise<string> {
-  const key = `${voice}:${text}`;
+/** WAV object URL for one sentence, from the Mac server. `speed` < 1 is read
+ *  slower by the model itself (no warped, slowed-down playback). */
+export function fetchKokoroTtsUrl(text: string, voice: string, speed = 1): Promise<string> {
+  const key = speed === 1 ? `${voice}:${text}` : `${voice}@${speed}:${text}`;
   const hit = urlCache.get(key);
   if (hit) return Promise.resolve(hit);
   const running = inFlight.get(key);
@@ -91,7 +92,7 @@ export function fetchKokoroTtsUrl(text: string, voice: string): Promise<string> 
           ...LOCAL_FETCH_INIT,
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text, voice }),
+          body: JSON.stringify(speed === 1 ? { text, voice } : { text, voice, speed }),
           signal: ctrl.signal,
         });
       } catch (e) {

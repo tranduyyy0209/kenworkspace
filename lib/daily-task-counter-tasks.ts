@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { IELTS_MISTAKE_LOG_COUNTER_KEY, IELTS_MISTAKE_LOG_DAILY_TASK_ID } from "@/lib/daily-ielts-mistake-log-task";
 import { dailyTaskWeekdayTargetOn, dailyTaskWeekdayTargetToday } from "@/lib/daily-task-schedule";
 import { syncCounterTaskCompletion } from "@/lib/daily-task-counter-completion";
 import {
@@ -31,6 +32,7 @@ export const DAILY_COUNTER_TASKS: Record<string, { counterKey: string }> = {
   chess_puzzles_15: { counterKey: "chess" },
   [CHESS_ANALYSIS_DAILY_TASK_ID]: { counterKey: CHESS_ANALYSIS_DAILY_COUNTER_KEY },
   diary_write: { counterKey: "diary_words" },
+  [IELTS_MISTAKE_LOG_DAILY_TASK_ID]: { counterKey: IELTS_MISTAKE_LOG_COUNTER_KEY },
 };
 
 export function isCounterBackedDailyTask(taskKey: string): boolean {

@@ -3,7 +3,6 @@ import "server-only";
 import { db } from "@/lib/ielts-mistakes/db.server";
 import { answerKeyFor } from "@/lib/ielts-mistakes/answer-key.server";
 import { buildRedoQuestion } from "@/lib/ielts-mistakes/question-context.server";
-import type { IeltsMistakeSkill } from "@/lib/ielts-mistakes/types";
 import {
   SPELLING_COMMON_WORDS,
   SPELLING_NEW_COMMON_PER_DAY,
@@ -70,8 +69,9 @@ type Seed = {
 
 /**
  * Adds any new words to the user's list (existing words are left alone):
- * Mistake log words, near-misses in submitted Listening tests, and the common
- * list, a few new ones a day.
+ * Listening words from the Mistake log, near-misses in submitted Listening
+ * tests, and the common list, a few new ones a day. Spelling practice is
+ * dictation, so Reading mistakes never enter it (old ones are taken out).
  */
 export async function seedSpellingWords(userId: string): Promise<void> {
   const now = Date.now();
@@ -85,7 +85,7 @@ export async function seedSpellingWords(userId: string): Promise<void> {
     .neq("target_word", "");
   for (const m of mistakes ?? []) {
     const word = String(m.target_word ?? "").trim();
-    if (!word) continue;
+    if (!word || m.skill !== "listening") continue;
     seeds.push({
       word,
       source: "mistake",
@@ -144,6 +144,11 @@ export async function seedSpellingWords(userId: string): Promise<void> {
     });
   }
 
+  await removeNonListeningMistakeWords(
+    userId,
+    new Set(seeds.filter((x) => x.source === "mistake").map((x) => x.word.toLowerCase())),
+  );
+
   // One row per word (the first source wins: mistake, then listening, then common).
   const byWord = new Map<string, Seed>();
   for (const s of seeds) {
@@ -158,6 +163,31 @@ export async function seedSpellingWords(userId: string): Promise<void> {
       { onConflict: "user_id,word", ignoreDuplicates: true },
     );
   if (error) throw error;
+}
+
+/** Takes out Mistake log words that no Listening mistake gives (Reading ones). */
+async function removeNonListeningMistakeWords(userId: string, listeningWords: Set<string>): Promise<void> {
+  const { data, error } = await db()
+    .from("ielts_spelling_words")
+    .select("id,word")
+    .eq("user_id", userId)
+    .eq("source", "mistake");
+  if (error) throw error;
+  const ids = (data ?? []).filter((r) => !listeningWords.has(String(r.word).toLowerCase())).map((r) => r.id as string);
+  if (!ids.length) return;
+  const { error: delErr } = await db().from("ielts_spelling_words").delete().eq("user_id", userId).in("id", ids);
+  if (delErr) throw delErr;
+}
+
+/** Words answered since `sinceIso` (the start of the user's day): today's progress. */
+export async function countSpellingDoneSince(userId: string, sinceIso: string): Promise<number> {
+  const { count, error } = await db()
+    .from("ielts_spelling_words")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .gte("last_at", sinceIso);
+  if (error) throw error;
+  return count ?? 0;
 }
 
 export async function countDueSpelling(userId: string): Promise<number> {
@@ -208,27 +238,30 @@ export async function dueSpellingItems(userId: string, limit: number): Promise<{
         wrote: r.wrote ?? "",
         streak: r.streak,
         sentence: "",
+        question: "",
         audio: null,
         label: "",
       };
       if (!r.set_id || !r.test_id || !r.question_number) return base;
-      const skill: IeltsMistakeSkill = r.source === "listening" ? "listening" : await skillOf(userId, r);
-      if (skill !== "listening" && skill !== "reading") return base;
       try {
-        const built = await buildRedoQuestion(skill, r.set_id, r.test_id, r.question_number, {
+        const built = await buildRedoQuestion("listening", r.set_id, r.test_id, r.question_number, {
           light: true,
-          tightClip: skill === "listening",
+          tightClip: true,
         });
         if (!built) return base;
-        // Only a sentence that has the word in it (a Reading answer's evidence often does not).
+        const withQuestion = {
+          ...base,
+          question: built.questionText.replace(/_{2,}/g, " ____ ").replace(/\s+/g, " ").trim(),
+          label: `${built.testLabel} · Q${r.question_number}`,
+        };
+        // Only a sentence that has the word in it.
         const escaped = r.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         const hasWord = new RegExp(`\\b${escaped}\\b`, "i").test(built.evidence);
-        if (!hasWord) return { ...base, label: `${built.testLabel} · Q${r.question_number}` };
+        if (!hasWord) return withQuestion;
         return {
-          ...base,
+          ...withQuestion,
           sentence: built.evidence.slice(0, 400),
-          audio: skill === "listening" && built.audio?.endSec != null ? built.audio : null,
-          label: `${built.testLabel} · Q${r.question_number}`,
+          audio: built.audio?.endSec != null ? built.audio : null,
         };
       } catch {
         return base;
@@ -236,18 +269,6 @@ export async function dueSpellingItems(userId: string, limit: number): Promise<{
     }),
   );
   return { items, due: count ?? rows.length };
-}
-
-async function skillOf(userId: string, r: Row): Promise<IeltsMistakeSkill> {
-  const { data } = await db()
-    .from("ielts_mistakes")
-    .select("skill")
-    .eq("user_id", userId)
-    .eq("set_id", r.set_id!)
-    .eq("test_id", r.test_id!)
-    .ilike("target_word", r.word)
-    .limit(1);
-  return ((data?.[0]?.skill as IeltsMistakeSkill | undefined) ?? "reading");
 }
 
 /** Spaced review: right → later (3 in a row = learnt); wrong → back tomorrow. */

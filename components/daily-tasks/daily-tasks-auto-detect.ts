@@ -1,4 +1,5 @@
 import { ieltsGuestFetch } from "@/lib/ielts-guest-fetch";
+import { IELTS_MISTAKE_LOG_COUNTER_KEY, IELTS_MISTAKE_LOG_DAILY_TASK_ID } from "@/lib/daily-ielts-mistake-log-task";
 import { dailyTaskLocalDate } from "@/lib/daily-task-date";
 import { broadcastDailyCounterUpdate } from "@/lib/daily-task-counter-broadcast";
 import { VNEXPRESS_READ_COUNTER_KEY, VNEXPRESS_READ_TASK_ID } from "@/lib/daily-vnexpress-read";
@@ -50,6 +51,7 @@ export const COUNTER_TASKS: Record<string, CounterTaskConfig> = {
   chess_puzzles_15: { counterKey: "chess" },
   [CHESS_ANALYSIS_DAILY_TASK_ID]: { counterKey: CHESS_ANALYSIS_DAILY_COUNTER_KEY },
   diary_write: { counterKey: "diary_words" },
+  [IELTS_MISTAKE_LOG_DAILY_TASK_ID]: { counterKey: IELTS_MISTAKE_LOG_COUNTER_KEY },
 };
 
 async function postCounter(
@@ -82,6 +84,14 @@ async function postCounter(
 
 async function incrementDailyCounter(counterKey: string, taskKey: string): Promise<void> {
   await postCounter(counterKey, taskKey, { mode: "increment" });
+}
+
+/** Mistake log: how many of today's three tiles are done (max, so it never drops). */
+export function syncMistakeLogCounter(tilesDone: number): void {
+  void postCounter(IELTS_MISTAKE_LOG_COUNTER_KEY, IELTS_MISTAKE_LOG_DAILY_TASK_ID, {
+    mode: "setMax",
+    value: Math.max(0, Math.min(3, Math.floor(tilesDone))),
+  });
 }
 
 /** Set counter to max(current, value) — used for diary word count. */
