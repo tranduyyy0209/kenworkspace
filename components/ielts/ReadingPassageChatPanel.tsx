@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Loader2, Send, Trash2 } from "lucide-react";
 import { authFetch } from "@/lib/auth-context";
-import { StudyKitChatMarkdown } from "@/components/study-kit-chat-markdown";
+import { StudyKitChatMarkdown } from "@/components/study-kit-chat-markdown-lazy";
 
 type Msg = { role: "user" | "assistant"; content: string; id: string };
 

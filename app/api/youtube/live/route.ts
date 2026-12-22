@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { memo } from "@/lib/server-memo";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import {
@@ -8,6 +9,7 @@ import {
 
 /** search.list ~100 units each — only check live for a few newest follows on “All channels”. */
 const LIVE_CHANNEL_CAP = 3;
+const LIVE_TTL_MS = 5 * 60_000;
 
 export const dynamic = "force-dynamic";
 export type YTLiveVideo = {
@@ -80,6 +82,9 @@ export async function GET(req: Request) {
 
   if (channelIds.length === 0) return NextResponse.json([]);
 
-  const results = await Promise.all(channelIds.map((id) => fetchLiveVideos(id, YT_KEY)));
+  // search.list costs 100 quota units and ~1 s: a channel's live state is kept 5 min.
+  const results = await Promise.all(
+    channelIds.map((id) => memo(`yt:live:${id}`, LIVE_TTL_MS, () => fetchLiveVideos(id, YT_KEY))),
+  );
   return NextResponse.json(results.flat());
 }

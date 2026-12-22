@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { memoDeletePrefix } from "@/lib/server-memo";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import {
@@ -73,6 +74,8 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Following list changed: rebuild the cached feed / live / up-next.
+  memoDeletePrefix(`yt:u:${user.id}:`);
 
   const YT_KEY = getYoutubeApiKey();
   if (!YT_KEY)
@@ -114,6 +117,8 @@ export async function POST(req: Request) {
 export async function DELETE(req: Request) {
   const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Following list changed: rebuild the cached feed / live / up-next.
+  memoDeletePrefix(`yt:u:${user.id}:`);
 
   const { searchParams } = new URL(req.url);
   const playlistId = searchParams.get("playlistId");

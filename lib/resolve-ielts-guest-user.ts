@@ -2,7 +2,9 @@ import { getAuthUser } from "@/lib/get-auth-user";
 import { resolvePublicAuthor } from "@/lib/ensure-ielts-public-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
-export const IELTS_GUEST_HEADER = "x-ielts-guest-username";
+import { IELTS_GUEST_HEADER } from "@/lib/ielts-guest-header";
+
+export { IELTS_GUEST_HEADER };
 
 /** Logged-in user, or auto-provisioned guest_* from IELTS header. */
 export async function resolveIeltsGuestOrAuthUser(

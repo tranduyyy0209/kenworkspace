@@ -1,6 +1,13 @@
 "use client";
 import { DictionaryEntry, DictionarySense, WordRow } from "./types";
-import { hasSupabaseEnv, supabase } from "./supabase";
+// The Supabase client (~42 KB gzip) is loaded on first use, not with every page
+// that can look up or save a word.
+const hasSupabaseEnv = Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+);
+async function sb() {
+    return (await import("./supabase")).supabase;
+}
 import { authFetch, getAuthToken } from "./auth-context";
 const WORDS_API = "/api/words";
 function isWordsApiBackend(): boolean {
@@ -145,7 +152,7 @@ function rowFromDb(r: Record<string, unknown>): WordRow {
     };
 }
 async function loadFromSupabase(): Promise<WordRow[]> {
-    const { data, error } = await supabase
+    const { data, error } = await (await sb())
         .from("words")
         .select("*")
         .order("updated_at", { ascending: false });
@@ -204,7 +211,7 @@ export async function upsertSearchedWord(entry: DictionaryEntry): Promise<WordRo
     }
     if (isSupabaseBackend()) {
         try {
-            const { data: existing, error: fetchErr } = await supabase
+            const { data: existing, error: fetchErr } = await (await sb())
                 .from("words")
                 .select("id, is_saved, created_at, note, tags")
                 .eq("normalized_word", normalizedWord)
@@ -261,14 +268,14 @@ export async function upsertSearchedWord(entry: DictionaryEntry): Promise<WordRo
                     created_at?: string;
                 } | null)?.created_at ?? now,
             };
-            const { error } = await supabase
+            const { error } = await (await sb())
                 .from("words")
                 .upsert(payload, { onConflict: "normalized_word" });
             if (error) {
                 markSupabaseUnavailable();
                 return upsertLocal(entry, normalizedWord, now);
             }
-            const { data: allHistory } = await supabase
+            const { data: allHistory } = await (await sb())
                 .from("words")
                 .select("id")
                 .eq("is_saved", false)
@@ -276,7 +283,7 @@ export async function upsertSearchedWord(entry: DictionaryEntry): Promise<WordRo
             const history = allHistory ?? [];
             if (history.length > MAX_HISTORY_ITEMS) {
                 const toDelete = history.slice(0, history.length - MAX_HISTORY_ITEMS).map((r) => r.id);
-                await supabase.from("words").delete().in("id", toDelete);
+                await (await sb()).from("words").delete().in("id", toDelete);
             }
             return rowFromDb({ ...payload, created_at: payload.created_at, updated_at: now });
         }
@@ -337,7 +344,7 @@ export async function deleteWordFromStorage(id: string): Promise<void> {
         return;
     }
     if (isSupabaseBackend()) {
-        const { error } = await supabase.from("words").delete().eq("id", id);
+        const { error } = await (await sb()).from("words").delete().eq("id", id);
         if (error) {
             markSupabaseUnavailable();
             const all = loadFromLocalStorage();
@@ -370,7 +377,7 @@ export async function setSavedStatusById(id: string, isSaved: boolean): Promise<
         return rowFromDb(data);
     }
     if (isSupabaseBackend()) {
-        const { data, error } = await supabase
+        const { data, error } = await (await sb())
             .from("words")
             .update({ is_saved: isSaved, updated_at: new Date().toISOString() })
             .eq("id", id)
@@ -421,7 +428,7 @@ export async function getWordFromStorage(word: string): Promise<WordRow | null> 
         return null;
     }
     if (isSupabaseBackend()) {
-        const { data, error } = await supabase
+        const { data, error } = await (await sb())
             .from("words")
             .select("*")
             .eq("normalized_word", normalizedWord)
@@ -469,7 +476,7 @@ export async function updateNoteById(id: string, note: string): Promise<WordRow 
         return rowFromDb(data);
     }
     if (isSupabaseBackend()) {
-        const { data, error } = await supabase
+        const { data, error } = await (await sb())
             .from("words")
             .update({ note: note || null, updated_at: new Date().toISOString() })
             .eq("id", id)
@@ -517,7 +524,7 @@ export async function updateTagsById(id: string, tags: string[]): Promise<WordRo
         return rowFromDb(data);
     }
     if (isSupabaseBackend()) {
-        const { data, error } = await supabase
+        const { data, error } = await (await sb())
             .from("words")
             .update({ tags: normalized, updated_at: new Date().toISOString() })
             .eq("id", id)

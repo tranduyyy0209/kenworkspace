@@ -1,7 +1,7 @@
 import { getAuthHeaders } from "@/lib/auth-context";
 import { dedupeClientFetch } from "@/lib/client-api-dedupe";
 import { getOrCreateIeltsGuestUsername } from "@/lib/ielts-guest-identity";
-import { IELTS_GUEST_HEADER } from "@/lib/resolve-ielts-guest-user";
+import { IELTS_GUEST_HEADER } from "@/lib/ielts-guest-header";
 
 export function getIeltsGuestOrAuthHeaders(): Record<string, string> {
   const auth = getAuthHeaders();

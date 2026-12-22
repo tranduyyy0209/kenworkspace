@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { memo, memoDeletePrefix } from "@/lib/server-memo";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import { filterYoutubeVideosByMinDurationWithFallback } from "@/lib/youtube-duration-filter";
@@ -223,7 +224,25 @@ async function resolveUploadsPlaylistId(
   return { uploads: null, detail: dedupeFailureDetails(failures) };
 }
 
-async function getVideosFromPlaylist(
+/** A playlist page barely changes within minutes: keep it 10 min (also saves YouTube quota). */
+const PLAYLIST_PAGE_TTL_MS = 10 * 60_000;
+/** The merged "All channels" feed of one user. */
+const MERGED_FEED_TTL_MS = 5 * 60_000;
+
+function getVideosFromPlaylist(
+  playlistId: string,
+  maxResults: number,
+  pageToken?: string,
+): Promise<{ items: YTVideo[]; nextPageToken?: string; error?: string }> {
+  return memo(
+    `yt:pl:${playlistId}:${maxResults}:${pageToken ?? ""}`,
+    PLAYLIST_PAGE_TTL_MS,
+    () => fetchVideosFromPlaylist(playlistId, maxResults, pageToken),
+    (r) => !r.error,
+  );
+}
+
+async function fetchVideosFromPlaylist(
   playlistId: string,
   maxResults: number,
   pageToken?: string,
@@ -285,6 +304,11 @@ export async function GET(req: Request) {
   // YouTube playlistItems caps at 50 per page; for the merged "all channels"
   // view we still want a small per-channel slice so the homepage feed loads fast.
   const perChannel = Math.min(Number(searchParams.get("per") ?? "10"), 50);
+  // Refresh button: drop the cached pages so this answer is straight from YouTube.
+  if (searchParams.get("fresh") === "1") {
+    memoDeletePrefix("yt:pl:");
+    memoDeletePrefix(`yt:u:${user.id}:feed`);
+  }
 
   // Direct playlist fetch — paged response so the client can "Load more".
   if (playlistId) {
@@ -322,30 +346,40 @@ export async function GET(req: Request) {
   }
 
   // Merged "all channels" view — array response (no pagination across channels).
+  const merged = await memo(
+    `yt:u:${user.id}:feed:${perChannel}`,
+    MERGED_FEED_TTL_MS,
+    () => buildMergedFeed(user.id, perChannel),
+    (r) => !("error" in r),
+  );
+  if ("error" in merged) return NextResponse.json({ error: merged.error }, { status: 500 });
+  return NextResponse.json(merged.items);
+}
+
+async function buildMergedFeed(
+  userId: string,
+  perChannel: number,
+): Promise<{ items: YTVideo[] } | { error: string }> {
   const db = supabaseForUserData();
+  // One read: ids and handles together.
   const { data, error: chErr } = await db
     .from("youtube_channels")
-    .select("channel_id")
-    .eq("user_id", user.id);
+    .select("channel_id, handle")
+    .eq("user_id", userId);
   if (chErr) {
     console.error("[youtube/feed] youtube_channels select", chErr.message);
-    return NextResponse.json({ error: chErr.message }, { status: 500 });
+    return { error: chErr.message };
   }
-  const channelIds = (data ?? []).map((r: { channel_id: string }) => r.channel_id);
+  const rows = (data ?? []) as { channel_id: string; handle: string | null }[];
+  const channelIds = rows.map((r) => r.channel_id);
 
-  if (channelIds.length === 0) return NextResponse.json([]);
+  if (channelIds.length === 0) return { items: [] };
 
   const mergedCap = 10;
   const capped = channelIds.slice(0, mergedCap);
-  const { data: handleRows } = await db
-    .from("youtube_channels")
-    .select("channel_id, handle")
-    .eq("user_id", user.id)
-    .in("channel_id", capped);
   const handleByCid = new Map<string, string>();
-  for (const r of handleRows ?? []) {
-    const h = (r as { channel_id: string; handle: string | null }).handle;
-    if (h?.trim()) handleByCid.set((r as { channel_id: string }).channel_id, h.trim());
+  for (const r of rows) {
+    if (r.handle?.trim()) handleByCid.set(r.channel_id, r.handle.trim());
   }
 
   const bulkPlaylists = await bulkResolveUploadsPlaylistIds(capped);
@@ -375,5 +409,5 @@ export async function GET(req: Request) {
     );
   }
 
-  return NextResponse.json(merged);
+  return { items: merged };
 }

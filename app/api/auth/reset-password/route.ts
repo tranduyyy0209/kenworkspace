@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseForUserData } from "@/lib/supabase-server";
+import { clearAuthUserCache } from "@/lib/get-auth-user";
 import { sha256Hex } from "@/lib/auth-crypto";
 import { passwordValidationError } from "@/lib/auth-credentials";
 import { hashPassword } from "@/lib/password";
@@ -45,6 +46,7 @@ export async function POST(req: Request) {
             .update({ used_at: new Date().toISOString() })
             .eq("id", row.id);
         await db.from("auth_sessions").delete().eq("user_id", row.user_id);
+        clearAuthUserCache();
         return NextResponse.json({ ok: true });
     }
     catch {

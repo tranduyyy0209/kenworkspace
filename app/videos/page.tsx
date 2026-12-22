@@ -21,6 +21,7 @@ import { parseYouTubeVideoId } from "@/lib/youtube-watch";
 import { YouTubePlayer } from "@/components/youtube-player";
 import { YoutubeLearnSidebar } from "@/components/youtube/youtube-learn-sidebar";
 import { useYTPlayerControls, type YTQueueItem } from "@/lib/yt-player-context";
+import { readClientCache, writeClientCache } from "@/lib/client-cache";
 import {
   fetchWatchHistory, recordVideoOpened, removeFromWatchHistory, type WatchHistoryEntry,
 } from "@/lib/yt-resume";
@@ -348,6 +349,8 @@ export default function VideosPage() {
   const [newPlName, setNewPlName] = useState("");
 
   const [feedVersion, setFeedVersion] = useState(0);
+  /** Next feed load skips every cache (Refresh button). */
+  const freshFeedRef = useRef(false);
   const [libCollapsed, setLibCollapsed] = useState(false);
   const [learnPanelCollapsed, setLearnPanelCollapsed] = useState(false);
   const [playerMinimized, setPlayerMinimized] = useState(false);
@@ -381,11 +384,22 @@ export default function VideosPage() {
   useEffect(() => {
     if (initLoadedRef.current) return;
     initLoadedRef.current = true;
+    // Last visit's sidebar at once; the request below refreshes it.
+    const cachedSidebar = readClientCache<Awaited<ReturnType<typeof getYTSidebarInit>>>("yt-sidebar");
+    if (cachedSidebar) {
+      setChannels(cachedSidebar.channels);
+      setPlaylists(cachedSidebar.playlists);
+      setSavedVideos(cachedSidebar.saved);
+      setMyPlaylists(cachedSidebar.myPlaylists);
+      setLoadingInit(false);
+    }
     // allSettled — if one source errors (e.g. saved-videos schema mismatch
     // before a migration is run) we still surface the others, instead of
     // making the whole sidebar look empty.
     getYTSidebarInit()
-      .then(({ channels: ch, playlists: pl, saved: sv, myPlaylists: mp }) => {
+      .then((init) => {
+        writeClientCache("yt-sidebar", init);
+        const { channels: ch, playlists: pl, saved: sv, myPlaylists: mp } = init;
         setChannels(ch);
         setPlaylists(pl);
         setSavedVideos(sv);
@@ -393,7 +407,7 @@ export default function VideosPage() {
       })
       .catch((e) => {
         console.error("getYTSidebarInit failed", e);
-        toast.error("Failed to load YouTube sidebar");
+        if (!cachedSidebar) toast.error("Failed to load YouTube sidebar");
       })
       .finally(() => setLoadingInit(false));
   }, []);
@@ -409,10 +423,12 @@ export default function VideosPage() {
       let cancelled = false;
       setLiveVideos([]);
       setVideos([]);
-      setLoadingFeed(true);
+      const cachedHistory = readClientCache<WatchHistoryEntry[]>("yt-history");
+      if (cachedHistory) setHistory(cachedHistory);
+      setLoadingFeed(!cachedHistory);
       fetchWatchHistory()
-        .then((items) => { if (!cancelled) setHistory(items); })
-        .catch(() => { if (!cancelled) toast.error("Failed to load watch history"); })
+        .then((items) => { if (!cancelled) { setHistory(items); writeClientCache("yt-history", items); } })
+        .catch(() => { if (!cancelled && !cachedHistory) toast.error("Failed to load watch history"); })
         .finally(() => { if (!cancelled) setLoadingFeed(false); });
       return () => { cancelled = true; };
     }
@@ -428,10 +444,15 @@ export default function VideosPage() {
       return;
     }
     let cancelled = false;
-    setLoadingFeed(true);
-    setVideos([]);
-    setLiveVideos([]);
-    setFeedPageToken(null);
+    const fresh = freshFeedRef.current;
+    freshFeedRef.current = false;
+    // Show last visit's list for this view at once, refresh it behind.
+    const cacheKey = `yt-feed:${JSON.stringify(view)}`;
+    const cached = fresh ? undefined : readClientCache<{ items: YTVideo[]; nextPageToken?: string; live: YTLiveVideo[] }>(cacheKey);
+    setLoadingFeed(!cached);
+    setVideos(cached?.items ?? []);
+    setLiveVideos(cached?.live ?? []);
+    setFeedPageToken(cached?.nextPageToken ?? null);
     setAllChannelsLimit(ALL_PAGE);
 
     const isLivable = view.type === "channel" || view.type === "all";
@@ -441,10 +462,10 @@ export default function VideosPage() {
     // "All channels" → flat merged array.
     const fetchVideos: Promise<{ items: YTVideo[]; nextPageToken?: string }> =
       view.type === "channel"
-        ? getYTFeedPage({ channelId: view.id, per: 50 })
+        ? getYTFeedPage({ channelId: view.id, per: 50, fresh })
         : view.type === "playlist"
-          ? getYTFeedPage({ playlistId: view.id, per: 50 })
-          : getYTFeed({ per: 20 }).then((items) => ({ items: items ?? [], nextPageToken: undefined }));
+          ? getYTFeedPage({ playlistId: view.id, per: 50, fresh })
+          : getYTFeed({ per: 20, fresh }).then((items) => ({ items: items ?? [], nextPageToken: undefined }));
 
     Promise.all([
       fetchVideos,
@@ -454,8 +475,9 @@ export default function VideosPage() {
       setVideos(page.items);
       setFeedPageToken(page.nextPageToken ?? null);
       setLiveVideos(live as YTLiveVideo[]);
+      writeClientCache(cacheKey, { items: page.items, nextPageToken: page.nextPageToken, live: live as YTLiveVideo[] });
     }).catch((e) => {
-      if (!cancelled) toast.error(e instanceof Error ? e.message : "Failed to load videos");
+      if (!cancelled && !cached) toast.error(e instanceof Error ? e.message : "Failed to load videos");
     }).finally(() => {
       if (!cancelled) setLoadingFeed(false);
     });
@@ -976,7 +998,7 @@ export default function VideosPage() {
                 <Search className="h-4 w-4" />
               </button>
               <button
-                onClick={() => setView((v) => ({ ...v }))}
+                onClick={() => { freshFeedRef.current = true; setFeedVersion((v) => v + 1); }}
                 className="rounded-lg p-1.5 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
                 title="Refresh"
               >

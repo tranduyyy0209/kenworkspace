@@ -14,7 +14,6 @@ import {
   FLASHCARD_DICTIONARY_EXAMPLES_MAX,
   plainTextFromExampleHtml,
 } from "@/lib/flashcard-examples";
-import { sanitizeFlashcardDefinitionHtml } from "@/lib/sanitize-html-app";
 import {
   formatFlashcardBilingualMeaning,
   parseFlashcardBilingualMeaning,
@@ -207,6 +206,17 @@ export function EditableSenseFields({
     .slice(0, FLASHCARD_DICTIONARY_EXAMPLES_MAX);
 
   const readingPlain = plainTextFromExampleHtml(readingExampleHtml);
+  // sanitize-html (~86 KB gzip with its CSS parser) is loaded only when a card
+  // has a reading example to show; until then the plain text is shown.
+  const [readingSafe, setReadingSafe] = useState<{ src: string; html: string } | null>(null);
+  useEffect(() => {
+    if (!readingPlain) return;
+    let cancelled = false;
+    void import("@/lib/sanitize-html-app").then((m) => {
+      if (!cancelled) setReadingSafe({ src: readingExampleHtml, html: m.sanitizeFlashcardDefinitionHtml(readingExampleHtml) });
+    });
+    return () => { cancelled = true; };
+  }, [readingExampleHtml, readingPlain]);
   const showReadingBlock =
     showReading &&
     onReadingExampleChange &&
@@ -437,13 +447,13 @@ export function EditableSenseFields({
               empty={!readingPlain}
               onEdit={() => setEditing("reading")}
             >
-              {readingPlain ? (
+              {readingPlain && readingSafe?.src === readingExampleHtml ? (
                 <div
                   className="prose prose-sm max-w-none text-xs leading-relaxed text-zinc-600 prose-p:my-0.5 dark:prose-invert dark:text-zinc-400"
-                  dangerouslySetInnerHTML={{
-                    __html: sanitizeFlashcardDefinitionHtml(readingExampleHtml),
-                  }}
+                  dangerouslySetInnerHTML={{ __html: readingSafe.html }}
                 />
+              ) : readingPlain ? (
+                <div className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">{readingPlain}</div>
               ) : (
                 <span className="text-xs">—</span>
               )}

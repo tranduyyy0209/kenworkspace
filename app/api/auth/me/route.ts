@@ -9,12 +9,13 @@ export async function GET(req: Request) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     const db = supabaseForUserData();
+    // One round trip: the session and its user through the auth_sessions.user_id FK.
     const {
         data: session,
         error: sessionErr,
     } = await db
         .from("auth_sessions")
-        .select("user_id")
+        .select("user_id, auth_users(id, username, created_at, email, password_hash, avatar_url)")
         .eq("token", token)
         .maybeSingle();
     if (sessionErr) {
@@ -27,24 +28,15 @@ export async function GET(req: Request) {
     if (!session) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const {
-        data: user,
-        error: userErr,
-    } = await db
-        .from("auth_users")
-        .select("id, username, created_at, email, password_hash, avatar_url")
-        .eq("id", session.user_id)
-        .single();
-    if (userErr) {
-        if (userErr.code === "PGRST116") {
-            return NextResponse.json({ error: "User not found" }, { status: 401 });
-        }
-        console.error("[auth/me] user lookup failed", userErr);
-        return NextResponse.json(
-            { error: "service_unavailable", detail: "user_lookup" },
-            { status: 503 },
-        );
-    }
+    type MeRow = {
+        id: string;
+        username: string;
+        email: string | null;
+        password_hash: string | null;
+        avatar_url: string | null;
+    };
+    const joined = (session as { auth_users?: MeRow | MeRow[] | null }).auth_users;
+    const user = Array.isArray(joined) ? joined[0] : joined;
     if (!user) {
         return NextResponse.json({ error: "User not found" }, { status: 401 });
     }

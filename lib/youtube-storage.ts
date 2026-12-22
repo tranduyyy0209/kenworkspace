@@ -290,8 +290,9 @@ export async function getYTLiveVideos(channelId?: string): Promise<YTLiveVideo[]
 
 // ─── Feed ──────────────────────────────────────────────────────────────────────
 
-export async function getYTFeed(opts?: { channelId?: string; playlistId?: string; per?: number }): Promise<YTVideo[]> {
+export async function getYTFeed(opts?: { channelId?: string; playlistId?: string; per?: number; fresh?: boolean }): Promise<YTVideo[]> {
   const params = new URLSearchParams({ per: String(opts?.per ?? 12) });
+  if (opts?.fresh) params.set("fresh", "1");
   if (opts?.channelId) params.set("channelId", opts.channelId);
   if (opts?.playlistId) params.set("playlistId", opts.playlistId);
   const res = await ytGet(`/feed?${params}`);
@@ -306,8 +307,11 @@ export async function getYTFeedPage(opts: {
   playlistId?: string;
   per?: number;
   pageToken?: string;
+  /** Skip the server's 10-min cache (the Refresh button). */
+  fresh?: boolean;
 }): Promise<{ items: YTVideo[]; nextPageToken?: string }> {
   const params = new URLSearchParams({ per: String(opts.per ?? 50) });
+  if (opts.fresh) params.set("fresh", "1");
   if (opts.channelId) params.set("channelId", opts.channelId);
   if (opts.playlistId) params.set("playlistId", opts.playlistId);
   if (opts.pageToken) params.set("pageToken", opts.pageToken);

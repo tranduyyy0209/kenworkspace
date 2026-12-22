@@ -10,7 +10,6 @@ import {
   useNavLabels,
 } from "@/components/nav-sidebar-custom-labels";
 import { NavAccountFooter } from "@/components/nav-account-footer";
-import { ProfileModal } from "@/components/profile-modal";
 import { SecurityModal } from "@/components/security-modal";
 import {
   BookHeart,
@@ -73,6 +72,9 @@ import { useMeetCallOptional } from "@/lib/meet-call-context";
 import { CLEAR_NAV_QUICK_SEARCH_EVENT } from "@/lib/nav-quick-search-events";
 import { useI18n } from "@/components/i18n-provider";
 import type { TranslationKey } from "@/lib/i18n";
+
+/** Profile editor (pulls in the Supabase client for avatar upload): loaded when opened. */
+const ProfileModal = dynamic(() => import("@/components/profile-modal").then((m) => m.ProfileModal), { ssr: false });
 const ieltsSkillLinks: {
   href: string;
   labelKey: TranslationKey;
@@ -1646,7 +1648,7 @@ function SiteNavInner() {
           />
         </div>
       </aside>
-      <ProfileModal open={profileOpen} onClose={() => setProfileOpen(false)} />
+      {profileOpen && <ProfileModal open={profileOpen} onClose={() => setProfileOpen(false)} />}
       <SecurityModal
         open={securityOpen}
         onClose={() => setSecurityOpen(false)}

@@ -1,4 +1,5 @@
 import { isIeltsWatchFolder } from "@/lib/daily-ielts-watch";
+import { memo } from "@/lib/server-memo";
 import { filterYoutubeVideosByMinDuration } from "@/lib/youtube-duration-filter";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import { getYoutubeApiKey } from "@/lib/youtube-api-key";
@@ -22,7 +23,22 @@ type FeedVideo = {
   publishedAt: string;
 };
 
-async function getPlaylistItems(
+/** Playlist pages: 10 min. Channel → uploads playlist never changes: 1 day. */
+const PLAYLIST_TTL_MS = 10 * 60_000;
+const UPLOADS_ID_TTL_MS = 24 * 60 * 60_000;
+/** The finished list for one video. */
+const UP_NEXT_TTL_MS = 10 * 60_000;
+
+function getPlaylistItems(playlistId: string, maxResults: number): Promise<FeedVideo[]> {
+  return memo(
+    `yt:upnext-pl:${playlistId}:${maxResults}`,
+    PLAYLIST_TTL_MS,
+    () => fetchPlaylistItems(playlistId, maxResults),
+    (items) => items.length > 0,
+  );
+}
+
+async function fetchPlaylistItems(
   playlistId: string,
   maxResults: number,
 ): Promise<FeedVideo[]> {
@@ -75,82 +91,87 @@ async function getChannelRecentVideos(
     id: channelId,
     key: YT_KEY,
   });
-  const chRes = await fetch(
-    `https://www.googleapis.com/youtube/v3/channels?${chParams}`,
-    { signal: AbortSignal.timeout(12_000) },
+  const uploads = await memo(
+    `yt:uploads:${channelId}`,
+    UPLOADS_ID_TTL_MS,
+    async () => {
+      const chRes = await fetch(
+        `https://www.googleapis.com/youtube/v3/channels?${chParams}`,
+        { signal: AbortSignal.timeout(12_000) },
+      );
+      if (!chRes.ok) return "";
+      const chJson = await chRes.json();
+      return (chJson?.items?.[0]?.contentDetails?.relatedPlaylists?.uploads as string | undefined) ?? "";
+    },
+    (id) => id !== "",
   );
-  if (!chRes.ok) return [];
-  const chJson = await chRes.json();
-  const uploads =
-    chJson?.items?.[0]?.contentDetails?.relatedPlaylists?.uploads as
-      | string
-      | undefined;
   if (!uploads) return [];
   return getPlaylistItems(uploads, per);
 }
 
-export async function fetchYoutubeUpNext(opts: {
+export function fetchYoutubeUpNext(opts: {
   userId: string;
   videoId: string;
   channelId?: string | null;
   limit?: number;
 }): Promise<YoutubeUpNextItem[]> {
   const limit = opts.limit ?? 12;
-  const exclude = new Set([opts.videoId.trim()]);
+  return memo(
+    `yt:u:${opts.userId}:upnext:${opts.videoId.trim()}:${opts.channelId?.trim() ?? ""}:${limit}`,
+    UP_NEXT_TTL_MS,
+    () => buildUpNext(opts.userId, opts.videoId, opts.channelId, limit),
+    (items) => items.length > 0,
+  );
+}
+
+async function buildUpNext(
+  userId: string,
+  videoId: string,
+  channelIdRaw: string | null | undefined,
+  limit: number,
+): Promise<YoutubeUpNextItem[]> {
+  const exclude = new Set([videoId.trim()]);
+  const channelId = channelIdRaw?.trim() || null;
   const db = supabaseForUserData();
 
   const [{ data: playlists }, { data: channels }] = await Promise.all([
     db
       .from("youtube_playlists")
       .select("playlist_id, title")
-      .eq("user_id", opts.userId),
+      .eq("user_id", userId),
     db
       .from("youtube_channels")
       .select("channel_id")
-      .eq("user_id", opts.userId),
+      .eq("user_id", userId),
   ]);
 
   const ieltsPlaylistIds = (playlists ?? [])
     .filter((p) => isIeltsWatchFolder((p as { title: string }).title))
-    .map((p) => (p as { playlist_id: string }).playlist_id);
+    .map((p) => (p as { playlist_id: string }).playlist_id)
+    .slice(0, 4);
 
-  const followedIds = (channels ?? []).map(
-    (c) => (c as { channel_id: string }).channel_id,
-  );
+  const followedIds = (channels ?? [])
+    .map((c) => (c as { channel_id: string }).channel_id)
+    .filter((cid) => cid !== channelId)
+    .slice(0, 6);
+
+  // Every source at once (they used to be fetched one after another, ~2 s);
+  // the result keeps the same order: IELTS playlists, same channel, followed.
+  const [ieltsLists, sameChannel, followedLists] = await Promise.all([
+    Promise.all(ieltsPlaylistIds.map((id) => getPlaylistItems(id, 15))),
+    channelId ? getChannelRecentVideos(channelId, 12) : Promise.resolve([] as FeedVideo[]),
+    Promise.all(followedIds.map((cid) => getChannelRecentVideos(cid, 5))),
+  ]);
 
   const results: YoutubeUpNextItem[] = [];
   const seen = new Set<string>();
-
   const push = (v: FeedVideo, source: YoutubeUpNextItem["source"]) => {
-    if (exclude.has(v.videoId) || seen.has(v.videoId)) return;
+    if (results.length >= limit || exclude.has(v.videoId) || seen.has(v.videoId)) return;
     seen.add(v.videoId);
     results.push({ ...v, source });
   };
-
-  for (const plId of ieltsPlaylistIds.slice(0, 4)) {
-    const items = await getPlaylistItems(plId, 15);
-    for (const v of items) {
-      push(v, "ielts_playlist");
-      if (results.length >= limit) return results;
-    }
-  }
-
-  if (opts.channelId?.trim()) {
-    const same = await getChannelRecentVideos(opts.channelId.trim(), 12);
-    for (const v of same) {
-      push(v, "same_channel");
-      if (results.length >= limit) return results;
-    }
-  }
-
-  for (const cid of followedIds.slice(0, 6)) {
-    if (cid === opts.channelId?.trim()) continue;
-    const items = await getChannelRecentVideos(cid, 5);
-    for (const v of items) {
-      push(v, "followed_channel");
-      if (results.length >= limit) return results;
-    }
-  }
-
-  return results.slice(0, limit);
+  for (const list of ieltsLists) for (const v of list) push(v, "ielts_playlist");
+  for (const v of sameChannel) push(v, "same_channel");
+  for (const list of followedLists) for (const v of list) push(v, "followed_channel");
+  return results;
 }

@@ -1,4 +1,5 @@
 import { supabaseForUserData } from "@/lib/supabase-server";
+import { memoDeletePrefix, memoGet, memoSet } from "@/lib/server-memo";
 export type AuthUser = {
     id: string;
     username: string;
@@ -21,10 +22,32 @@ function authTokenFromRequest(req: Request): string | null {
     return null;
 }
 
+/**
+ * A token's user, remembered for a minute: every API call checks the login, and
+ * each check is a Supabase round trip (~200 ms). Only found users are kept, so a
+ * new login works at once; reset-password clears the cache (clearAuthUserCache).
+ */
+const AUTH_CACHE_TTL_MS = 60_000;
+
+export function clearAuthUserCache(): void {
+    memoDeletePrefix("auth:");
+}
+
 export async function getAuthUser(req: Request): Promise<AuthUser | null> {
     const token = authTokenFromRequest(req);
     if (!token)
         return null;
+    const key = `auth:${token}`;
+    const hit = memoGet<AuthUser>(key);
+    if (hit)
+        return hit;
+    const user = await lookupAuthUser(token);
+    if (user)
+        memoSet(key, user, AUTH_CACHE_TTL_MS);
+    return user;
+}
+
+async function lookupAuthUser(token: string): Promise<AuthUser | null> {
     const db = supabaseForUserData();
     // One round trip: session + its user via the auth_sessions.user_id FK.
     const { data: session } = await db
