@@ -42,7 +42,9 @@ import { parseStoredWritingFeedback } from "@/lib/ielts-writing-feedback-parse";
 import type { WritingProgressFeedback } from "@/lib/writing-progress";
 import { WritingTask1SplitLayout } from "@/components/ielts-writing/WritingTask1SplitLayout";
 import { WritingIdeasPanel } from "@/components/ielts-writing/WritingIdeasPanel";
+import { Task1DataCheck } from "@/components/ielts-writing/Task1DataCheck";
 import { useWritingFeedback } from "@/components/ielts/use-writing-feedback";
+import { appendBandHistory, parseBandHistory, snapshotFromFeedback } from "@/lib/writing-band-history";
 const RichTextEditor = dynamic(
     () => import("@/components/RichTextEditor").then((m) => m.RichTextEditor),
     { ssr: false, loading: () => <div className="min-h-[200px] animate-pulse rounded-xl bg-zinc-100 dark:bg-zinc-800"/> },
@@ -234,9 +236,19 @@ export default function WritingTestPage() {
                     if (!row || cancelled) return;
                     setTask1Html(row.task1Html);
                     setTask2Html(row.task2Html);
-                    setWritingFeedback(row.feedback ?? {});
                     const storedT1 = parseStoredWritingFeedback(row.feedback?.task1);
                     const storedT2 = parseStoredWritingFeedback(row.feedback?.task2);
+                    // Rows scored before the history existed: their last score starts it.
+                    const seed = (fb: typeof storedT1, html: string, raw: unknown) => {
+                        const list = parseBandHistory(raw);
+                        if (list.length || !fb) return list;
+                        return [{ ...snapshotFromFeedback(fb, writingFeedbackWordCount(html)), at: row.updatedAt }];
+                    };
+                    setWritingFeedback({
+                        ...(row.feedback ?? {}),
+                        task1History: seed(storedT1, row.task1Html, row.feedback?.task1History),
+                        task2History: seed(storedT2, row.task2Html, row.feedback?.task2History),
+                    });
                     if (storedT1) hydrateTask1(storedT1);
                     if (storedT2) hydrateTask2(storedT2);
                     return;
@@ -259,11 +271,15 @@ export default function WritingTestPage() {
         };
     }, [setId, testId, user, authorUsername, isViewingOther, hydrateTask1, hydrateTask2]);
 
+    // A fresh score is also added to the task's band history (the rewrite trend).
     useEffect(() => {
         if (task1Feedback?.feedback) {
             setWritingFeedback((prev) => ({
                 ...prev,
                 task1: task1Feedback.feedback,
+                ...(task1Feedback.fresh
+                    ? { task1History: appendBandHistory(parseBandHistory(prev.task1History), snapshotFromFeedback(task1Feedback.feedback, task1Feedback.words ?? 0)) }
+                    : {}),
             }));
         }
     }, [task1Feedback]);
@@ -273,9 +289,14 @@ export default function WritingTestPage() {
             setWritingFeedback((prev) => ({
                 ...prev,
                 task2: task2Feedback.feedback,
+                ...(task2Feedback.fresh
+                    ? { task2History: appendBandHistory(parseBandHistory(prev.task2History), snapshotFromFeedback(task2Feedback.feedback, task2Feedback.words ?? 0)) }
+                    : {}),
             }));
         }
     }, [task2Feedback]);
+    const task1History = useMemo(() => parseBandHistory(writingFeedback.task1History), [writingFeedback.task1History]);
+    const task2History = useMemo(() => parseBandHistory(writingFeedback.task2History), [writingFeedback.task2History]);
 
     useEffect(() => {
         const task = searchParams.get("task");
@@ -624,6 +645,15 @@ export default function WritingTestPage() {
                   }}
                   t={t}
                 />
+                {canEditAnswers ? (
+                  <Task1DataCheck
+                    prompt={content.task1.prompt}
+                    imageUrl={content.task1.imageUrl}
+                    essayHtml={task1Html}
+                    locale={locale === "vi" ? "vi" : "en"}
+                    disabled={!content || task1Words < 30}
+                  />
+                ) : null}
                 {errorTask?.task === 1 ? (
                   <p
                     className="mt-2 text-sm text-rose-600 dark:text-rose-400"
@@ -642,6 +672,7 @@ export default function WritingTestPage() {
                     feedback={task1Feedback.feedback}
                     imageFallback={task1Feedback.imageFallback}
                     uniformBands={task1Feedback.uniformBands}
+                    history={task1History}
                     onDismiss={clearTask1}
                     t={t}
                   />
@@ -714,6 +745,7 @@ export default function WritingTestPage() {
                     task={2}
                     feedback={task2Feedback.feedback}
                     uniformBands={task2Feedback.uniformBands}
+                    history={task2History}
                     onDismiss={clearTask2}
                     t={t}
                   />

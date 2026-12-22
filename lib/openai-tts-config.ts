@@ -21,3 +21,13 @@ export const OPENAI_TTS_ARTICLE_CHUNK_MAX = 900;
 
 /** Bump when voice/model/speed/chunking changes so client audio cache refreshes. */
 export const OPENAI_TTS_CACHE_VERSION = "article-tts-v5-ondemand-v1";
+
+/**
+ * Paid OpenAI voices are off unless OPENAI_TTS_ENABLED=1 (Ken's rule: no paid
+ * TTS; Kokoro on the Mac, or the free Google / browser voice, instead). With
+ * it off, /api/article-tts and /api/ielts-speaking/examiner-tts report
+ * `available: false` and refuse to speak, so every player falls back.
+ */
+export function openAiTtsEnabled(): boolean {
+  return process.env.OPENAI_TTS_ENABLED?.trim() === "1" && Boolean(process.env.OPENAI_API_KEY?.trim());
+}

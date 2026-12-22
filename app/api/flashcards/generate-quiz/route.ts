@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { z } from "zod";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { checkFlashcardQuizRateLimit } from "@/lib/flashcard-quiz-rate-limit";
@@ -27,7 +27,7 @@ import { formatContextQuizOptionLabel } from "@/lib/flashcard-context-gloss";
 import { shuffleQuizMcOptions } from "@/lib/flashcard-quiz-present";
 import { sanitizeGenerateQuizRequestBody } from "@/lib/flashcard-generate-quiz-body";
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+const openai = createOpenAI({ apiKey: process.env.OPENAI_API_KEY });
 const MODEL = process.env.OPENAI_MODEL ?? "gpt-4.1-mini";
 
 /** Netlify/Vercel: full 5-block quiz often exceeds the default ~10s Lambda limit. */

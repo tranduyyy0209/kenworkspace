@@ -1,8 +1,8 @@
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { z } from "zod";
 import type { SentenceCheckStatus } from "@/lib/flashcard-sentence-feedback";
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+const openai = createOpenAI({ apiKey: process.env.OPENAI_API_KEY });
 const MODEL = process.env.OPENAI_MODEL ?? "gpt-4.1-mini";
 
 const responseSchema = z.object({

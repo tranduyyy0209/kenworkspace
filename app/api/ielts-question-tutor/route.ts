@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireOpenAiUser } from "@/lib/require-openai-user";
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { z } from "zod";
 import { formatQuestionTutorContextBlock } from "@/lib/ielts-question-tutor-build";
 
@@ -190,7 +190,7 @@ export async function POST(req: Request) {
   const model = process.env.IELTS_QUESTION_TUTOR_MODEL?.trim() || "gpt-4o";
 
   try {
-    const openai = new OpenAI({ apiKey });
+    const openai = createOpenAI({ apiKey });
     // First turn → structured JSON (match / clue / trap) so the format can't drift;
     // follow-ups stay free-form chat.
     const isFirstTurn = messages.length === 1;

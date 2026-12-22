@@ -1,11 +1,16 @@
-import { JSDOM } from "jsdom";
+import { parseHTML } from "linkedom";
 
 /**
  * Post-process Readability HTML: strip BBC image boilerplate (source lines, empty
  * caption labels) and normalize caption text so the reader shows one clean block.
  */
 export function polishBbcReaderHtml(fragmentHtml: string): string {
-  const dom = new JSDOM(`<div id="bbc-reader-root">${fragmentHtml}</div>`);
+  const dom = {
+    window: {
+      document: parseHTML(`<!DOCTYPE html><html><body><div id="bbc-reader-root">${fragmentHtml}</div></body></html>`)
+        .document as unknown as Document,
+    },
+  };
   const root = dom.window.document.getElementById("bbc-reader-root");
   if (!root) return fragmentHtml;
 

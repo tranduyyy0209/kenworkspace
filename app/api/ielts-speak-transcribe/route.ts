@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
+import { requireOpenAiUser } from "@/lib/require-openai-user";
 import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { estimateDurationFromAudioBytes } from "@/lib/ielts-speaking-fluency";
 import {
   assertOpenAiBudget,
@@ -48,6 +50,8 @@ Output: English only. No quotation marks around everything, no "Here is…", no 
     return out && out.length > 0 ? out : trimmed;
 }
 export async function POST(req: Request) {
+    const user = await requireOpenAiUser(req);
+    if (user instanceof NextResponse) return user;
     const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey) {
         return NextResponse.json({ error: "Missing OPENAI_API_KEY" }, { status: 500 });
@@ -67,7 +71,7 @@ export async function POST(req: Request) {
         const buffer = Buffer.from(await file.arrayBuffer());
         const durationSec = estimateDurationFromAudioBytes(buffer.length);
         await assertOpenAiBudget(req, estimateWhisperCostUsd(durationSec));
-        const openai = new OpenAI({ apiKey });
+        const openai = createOpenAI({ apiKey });
         const transcription = await openai.audio.transcriptions.create({
             file,
             model: "whisper-1",
@@ -78,6 +82,8 @@ export async function POST(req: Request) {
         void recordWhisperUsage(durationSec);
         const raw = transcription.text ?? "";
         let text = raw;
+        // raw=1 (shadowing): what was actually said, mistakes included.
+        if (form.get("raw") === "1") return NextResponse.json({ text: raw.trim() });
         try {
             text = await refineIeltsTranscript(openai, raw);
         }

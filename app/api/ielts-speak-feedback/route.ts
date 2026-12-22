@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireOpenAiUser } from "@/lib/require-openai-user";
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import {
   speakingBandsLookUniformlyScored,
   speakingFeedbackRequestSchema,
@@ -44,7 +44,7 @@ export async function POST(req: Request) {
     durationSec: durationSecIn,
   } = parsed.data;
 
-  const openai = new OpenAI({ apiKey });
+  const openai = createOpenAI({ apiKey });
 
   try {
     if (!audioPathIn?.trim() && !transcriptIn?.trim()) {

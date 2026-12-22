@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getAuthUser } from "@/lib/get-auth-user";
 import { getSpeakingCamTest } from "@/lib/speaking-cam-data";
 import {
   fetchCamTestRecordingData,
@@ -83,6 +84,10 @@ export async function GET(req: Request) {
 
 /** Delete one history item: mock session, one question, or one attempt. */
 export async function DELETE(req: Request) {
+  // Changes shared data with server rights: signed-in users only.
+  if (!(await getAuthUser(req))) {
+    return NextResponse.json({ error: "Sign in to make this change." }, { status: 401 });
+  }
   const url = new URL(req.url);
   const setId = url.searchParams.get("setId")?.trim() ?? "";
   const testId = url.searchParams.get("testId")?.trim() ?? "";

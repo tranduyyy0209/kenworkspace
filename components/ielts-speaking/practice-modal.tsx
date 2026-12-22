@@ -1,4 +1,5 @@
 "use client";
+import { getIeltsGuestOrAuthHeaders } from "@/lib/ielts-guest-fetch";
 import { useI18n } from "@/components/i18n-provider";
 import { Part2CueCardDisplay } from "@/components/ielts-speaking/part2-cue-card";
 import { SpeakingFeedbackPanel } from "@/components/ielts-speaking/SpeakingFeedbackPanel";
@@ -461,6 +462,7 @@ export function PracticeModal({
                             formData.append("persist", "false");
                             const res = await fetch("/api/ielts-speaking/audio", {
                                 method: "POST",
+                                headers: getIeltsGuestOrAuthHeaders(),
                                 body: formData,
                             });
                             const data = await res.json();

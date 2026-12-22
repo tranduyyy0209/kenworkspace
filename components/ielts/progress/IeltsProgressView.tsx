@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 import { ArrowUpRight, Check, ClipboardCheck, Loader2, StickyNote } from "lucide-react";
 import { useAuthModal } from "@/lib/auth-context";
 import {
@@ -235,6 +236,12 @@ export function IeltsProgressView() {
           <ClipboardCheck className="h-4 w-4" aria-hidden />
         </span>
         <h1 className="text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-lg">{t("title")}</h1>
+        <Link
+          href="/ielts/weekly"
+          className="ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-500/10"
+        >
+          Báo cáo tuần <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
+        </Link>
       </div>
 
       {/* Per-skill progress; click a card to show / hide that skill in the table. */}

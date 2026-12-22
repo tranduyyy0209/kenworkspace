@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireOpenAiUser } from "@/lib/require-openai-user";
 import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { z } from "zod";
 import type { TranslationLookupResult } from "@/lib/types";
 
@@ -235,7 +236,7 @@ export async function POST(req: Request) {
         const openAiUser = await requireOpenAiUser(req);
         if (openAiUser instanceof NextResponse) return openAiUser;
 
-        const openai = new OpenAI({ apiKey });
+        const openai = createOpenAI({ apiKey });
 
         if (useDetailed) {
             const result = await translateDetailed(openai, trimmed, sourceLang, targetLang, context);

@@ -253,9 +253,10 @@ ${lang}
 
 ${
     textOnlyScoring
-      ? `AUDIO NOT AVAILABLE — use transcript and fluency metrics only:
-- Judge pronunciation from transcript cues (word choice, likely errors) and score conservatively.
-- Note in pronunciation summary that this is a text-based estimate, not from listening.`
+      ? `AUDIO NOT AVAILABLE — use the transcript and the fluency metrics only:
+- The transcript has been tidied (fillers removed); when the metrics say "measured on the recording", trust those numbers for fillers, pauses and restarts and use them in Fluency & Coherence.
+- Judge pronunciation from transcript cues (likely mishearings by the speech-to-text, odd word forms) and score conservatively; do not go above the Fluency band + 1.
+- Note in the pronunciation summary that this is a text-based estimate, not from listening.`
       : `YOU MUST LISTEN TO THE AUDIO:
 - Pronunciation must be judged from what you HEAR (stress, clarity, intonation, chunking, intelligibility) — not guessed from transcript alone.
 - Also use the transcript and fluency metrics for content, grammar, and vocabulary.
@@ -337,8 +338,24 @@ FLUENCY METRICS (computed locally — use as signals, not gospel):
 - Duration: ${fluency.durationSec}s
 - Words: ${fluency.wordCount}
 - Pace: ~${fluency.wordsPerMinute} WPM
-- Fillers detected in transcript: ${fluency.fillerCount}
-- Avg words/sentence: ${fluency.avgWordsPerSentence}`;
+- Fillers detected: ${fluency.fillerCount}${
+    fluency.speech
+      ? ` (measured on the recording: ${
+          Object.entries(fluency.speech.fillers)
+            .map(([w, n]) => `"${w}" ×${n}`)
+            .join(", ") || "none"
+        })`
+      : " (in the transcript)"
+  }
+- Avg words/sentence: ${fluency.avgWordsPerSentence}${
+    fluency.speech
+      ? `
+- Silences of 1.2 s+ between words: ${fluency.speech.pauseCount} (2.5 s+: ${fluency.speech.longPauseCount}; longest ${fluency.speech.longestPauseSec}s)
+- Delay before the first word: ${fluency.speech.startDelaySec}s
+- Words repeated / restarts: ${fluency.speech.repeats}
+These hesitation numbers come from the audio timing: weigh them in Fluency & Coherence (frequent long pauses mid-sentence or many fillers keep FC at 5–6; a few natural pauses are fine).`
+      : ""
+  }`;
 }
 
 export function parseSpeakingFeedbackJson(raw: string): SpeakingFeedbackResult {

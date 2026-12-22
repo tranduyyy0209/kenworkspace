@@ -1,5 +1,7 @@
 /** Shared mic + MediaRecorder helpers for speaking practice and exam runner. */
 
+import { getIeltsGuestOrAuthHeaders } from "@/lib/ielts-guest-fetch";
+
 export const IELTS_SPEAKING_MIC_GAIN_KEY = "ielts_speaking_mic_gain";
 export const DEFAULT_MIC_GAIN = 2;
 
@@ -345,6 +347,8 @@ export async function uploadSpeakingClip(input: {
   try {
     res = await fetch("/api/ielts-speaking/audio", {
       method: "POST",
+      // Login token: cloud transcription (OpenAI) needs a signed-in user.
+      headers: getIeltsGuestOrAuthHeaders(),
       body: formData,
       signal: controller.signal,
     });

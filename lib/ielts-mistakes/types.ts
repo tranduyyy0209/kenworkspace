@@ -56,7 +56,29 @@ export type IeltsParaphraseCard = {
   meaning: string;
   /** When the AI rewrote it as question wording → passage wording (null = not yet). */
   refinedAt: string | null;
+  /** Kind of paraphrase (see PARAPHRASE_PATTERNS); "" until the AI has tagged it. */
+  pattern: ParaphrasePattern | "";
+  /** One-line tip (Vietnamese) on how to spot this pair. */
+  tip: string;
+  /** Three near-miss wrong answers for the quiz (question-style wording). */
+  distractors: string[];
+  /** Set when the card (vocabulary, not a paraphrase) was copied to Flashcards. */
+  flashcardId: string | null;
 };
+
+/**
+ * How the test reworded the question's idea. Learning the kind, not just the
+ * pair, is what carries over to a new test.
+ */
+export const PARAPHRASE_PATTERNS = [
+  "synonym",
+  "negation",
+  "example",
+  "number",
+  "explanation",
+  "word-form",
+] as const;
+export type ParaphrasePattern = (typeof PARAPHRASE_PATTERNS)[number];
 
 export const IELTS_MISTAKE_SELECT =
   "id,skill,set_id,test_id,part,question_numbers,category,note,fix,user_answer,target_word,redo_stage,redo_due_at,redo_attempts,redo_last_correct,redo_last_at,source,created_at,updated_at";
@@ -65,7 +87,7 @@ export const IELTS_MISTAKE_SELECT =
 export const IELTS_PARAPHRASE_CARD_SELECT_BASE =
   "id,mistake_id,front,back,context,box,due_at,reviews,lapses,last_reviewed_at,created_at";
 /** Plus meaning / refined_at (scripts/sql/ielts_mistakes.sql, 2026-12-16). */
-export const IELTS_PARAPHRASE_CARD_SELECT = `${IELTS_PARAPHRASE_CARD_SELECT_BASE},meaning,refined_at`;
+export const IELTS_PARAPHRASE_CARD_SELECT = `${IELTS_PARAPHRASE_CARD_SELECT_BASE},meaning,refined_at,pattern,tip,distractors,flashcard_id`;
 
 export type IeltsMistakeRow = {
   id: string;
@@ -103,6 +125,10 @@ export type IeltsParaphraseCardRow = {
   created_at: string;
   meaning?: string | null;
   refined_at?: string | null;
+  pattern?: string | null;
+  tip?: string | null;
+  distractors?: unknown;
+  flashcard_id?: string | null;
 };
 
 export function mapIeltsMistakeRow(r: IeltsMistakeRow): IeltsMistake {
@@ -144,6 +170,14 @@ export function mapIeltsParaphraseCardRow(r: IeltsParaphraseCardRow): IeltsParap
     createdAt: r.created_at,
     meaning: r.meaning ?? "",
     refinedAt: r.refined_at ?? null,
+    pattern: (PARAPHRASE_PATTERNS as readonly string[]).includes(r.pattern ?? "")
+      ? (r.pattern as ParaphrasePattern)
+      : "",
+    tip: r.tip ?? "",
+    distractors: Array.isArray(r.distractors)
+      ? (r.distractors as unknown[]).filter((d): d is string => typeof d === "string" && d.trim() !== "").slice(0, 3)
+      : [],
+    flashcardId: r.flashcard_id ?? null,
   };
 }
 

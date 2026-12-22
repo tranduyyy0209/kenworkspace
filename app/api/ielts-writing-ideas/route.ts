@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { z } from "zod";
 import { requireOpenAiUser } from "@/lib/require-openai-user";
 
@@ -94,7 +95,7 @@ export async function POST(req: Request) {
         ]
       : text;
 
-  const openai = new OpenAI({ apiKey });
+  const openai = createOpenAI({ apiKey });
   const run = (content: typeof userContent) =>
     openai.chat.completions.create({
       model: ideasModel(),

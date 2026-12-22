@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireOpenAiUser } from "@/lib/require-openai-user";
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { isWritingSampleBand65Quality } from "@/lib/writing-sample-answers";
 import {
   buildWritingSampleAnswersBatchPrompt,
@@ -50,7 +50,7 @@ export async function POST(req: Request) {
   }
 
   const task = parsed.data.task as 1 | 2;
-  const openai = new OpenAI({ apiKey });
+  const openai = createOpenAI({ apiKey });
   const isBatch = parsed.data.action === "generate_batch";
   const userPrompt = isBatch
     ? buildWritingSampleAnswersBatchPrompt(parsed.data)

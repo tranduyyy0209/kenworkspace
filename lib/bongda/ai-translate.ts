@@ -4,6 +4,7 @@
  * user opens (titles in the list stay on the free Google translator).
  */
 import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 
 export const BONGDA_AI_MODEL = process.env.OPENAI_MODEL || "gpt-4.1-mini";
 
@@ -47,7 +48,7 @@ export async function aiTranslateSegments(
 ): Promise<AiTranslation> {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) throw new Error("OPENAI_API_KEY is not set");
-  const openai = new OpenAI({ apiKey });
+  const openai = createOpenAI({ apiKey });
   const chunks: string[][] = [];
   let cur: string[] = [];
   let size = 0;

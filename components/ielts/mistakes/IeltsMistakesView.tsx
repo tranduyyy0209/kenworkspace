@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BookOpenCheck, Layers, Loader2, NotebookPen, Plus, RotateCcw, SpellCheck } from "lucide-react";
 import { toast } from "react-toastify";
-import { useAuthModal } from "@/lib/auth-context";
+import { authFetch, useAuthModal } from "@/lib/auth-context";
+import { SPELLING_DAILY_LIMIT } from "@/lib/ielts-mistakes/spelling";
 import { REDO_DAILY_LIMIT, CARD_DAILY_LIMIT, REDO_DONE_STAGE } from "@/lib/ielts-mistakes/schedule";
 import type { IeltsMistake } from "@/lib/ielts-mistakes/types";
-import { useIeltsMistakes } from "@/components/ielts/mistakes/use-ielts-mistakes";
+import { isParaphraseCard, useIeltsMistakes } from "@/components/ielts/mistakes/use-ielts-mistakes";
 import { MistakeRules } from "@/components/ielts/mistakes/MistakeRules";
 import { MistakeList, type MistakeFilter } from "@/components/ielts/mistakes/MistakeList";
 import { CardList } from "@/components/ielts/mistakes/CardList";
@@ -100,6 +101,17 @@ export function IeltsMistakesView() {
       .catch(() => 0)
       .finally(() => setRefining(false));
   }, [needsRefine, refineCards]);
+
+  // Then, once per visit: vocabulary cards → Flashcards; paraphrase cards get
+  // their quiz data (pattern, tip, distractors).
+  const prepareStartedRef = useRef(false);
+  const { prepareCards } = api;
+  const readyToPrepare = api.state === "ready" && !needsRefine && !refining;
+  useEffect(() => {
+    if (!readyToPrepare || prepareStartedRef.current) return;
+    prepareStartedRef.current = true;
+    void prepareCards().catch(() => undefined);
+  }, [readyToPrepare, prepareCards]);
   const allDone = (dates: (string | null)[]) => {
     const next = nextDue(dates, api.now);
     return t("tileAllDone", { next: next ? t("tileNext", { when: due(next, api.now) }) : "" }).trim();
@@ -108,14 +120,22 @@ export function IeltsMistakesView() {
   const [session, setSession] = useState<Session>(null);
   const [filter, setFilter] = useState<MistakeFilter>({ skill: "all", category: "all", query: "" });
 
-  const spellingWords = useMemo(() => {
-    const seen = new Set<string>();
-    for (const m of api.mistakes) {
-      const w = m.targetWord.trim();
-      if (w && !seen.has(w.toLowerCase())) seen.add(w.toLowerCase());
-    }
-    return [...seen];
-  }, [api.mistakes]);
+  // Spelling words due today (seeded from the log, Listening near-misses and the common list).
+  const [spellingDue, setSpellingDue] = useState<number | null>(null);
+  const spellingSeedKey = api.state === "ready" ? api.mistakes.length : -1;
+  useEffect(() => {
+    if (spellingSeedKey < 0 || session?.kind === "spelling") return;
+    let cancelled = false;
+    void authFetch("/api/ielts-mistakes/spelling?count=1")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { due?: number } | null) => {
+        if (!cancelled && typeof data?.due === "number") setSpellingDue(Math.min(data.due, SPELLING_DAILY_LIMIT));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [spellingSeedKey, session?.kind]);
 
   const stats = useMemo(() => {
     const redoable = api.mistakes.filter((m) => m.redoDueAt || m.redoStage >= REDO_DONE_STAGE);
@@ -275,7 +295,7 @@ export function IeltsMistakesView() {
               icon={<SpellCheck className="h-4 w-4" aria-hidden />}
               tone="bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
               title={t("tileSpellingTitle")}
-              count={spellingWords.length}
+              count={spellingDue ?? 0}
               unit={t("tileSpellingUnit")}
               hint={t("tileSpellingHint")}
               action={t("practise")}
@@ -308,7 +328,7 @@ export function IeltsMistakesView() {
           </div>
 
           <CardList
-            cards={api.cards}
+            cards={api.cards.filter(isParaphraseCard)}
             now={api.now}
             onAdd={(v) => api.addCard({ ...v, context: t("ownCardContext") })}
             onEdit={(id, v) => api.patchCard(id, v)}
@@ -328,13 +348,15 @@ export function IeltsMistakesView() {
       {session?.kind === "cards" ? (
         <CardSession
           cards={api.dueCards}
+          allCards={api.cards.filter(isParaphraseCard)}
+          onCardsUpdated={api.mergeCards}
           onReview={(id, review) => api.patchCard(id, { review })}
           onEdit={(id, patch) => api.patchCard(id, patch)}
           onDelete={(id) => api.removeCard(id)}
           onClose={closeSession}
         />
       ) : null}
-      {session?.kind === "spelling" ? <SpellingSession words={spellingWords} onClose={closeSession} /> : null}
+      {session?.kind === "spelling" ? <SpellingSession onClose={closeSession} /> : null}
       {session?.kind === "add" ? (
         <MistakeFormModal onClose={closeSession} onSave={(input) => api.add(input)} />
       ) : null}

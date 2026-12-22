@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Loader2, Pencil, Trash2, Volume2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, Eye, Loader2, Pencil, Trash2, X } from "lucide-react";
 import { toast } from "react-toastify";
 import { authFetch } from "@/lib/auth-context";
 import { CARD_DAILY_LIMIT } from "@/lib/ielts-mistakes/schedule";
-import type { IeltsParaphraseCard } from "@/lib/ielts-mistakes/types";
+import type { IeltsParaphraseCard, ParaphrasePattern } from "@/lib/ielts-mistakes/types";
 import type { CardQuestionContext } from "@/lib/ielts-mistakes/question-types";
-import { speakEnglish } from "@/components/ielts/mistakes/speak";
+import { ClipAudioPlayer } from "@/components/ielts/mistakes/ClipAudioPlayer";
 import {
   AutoTextarea,
   ModalShell,
@@ -19,29 +19,21 @@ import {
 import { useMistakesT } from "@/components/ielts/mistakes/mistakes-i18n";
 
 type Props = {
+  /** Due cards, in review order (paraphrase cards only). */
   cards: IeltsParaphraseCard[];
+  /** Every paraphrase card: wrong answers come from here when a card has no distractors yet. */
+  allCards: IeltsParaphraseCard[];
   onReview: (id: string, review: "remember" | "forget") => Promise<unknown>;
-  onEdit: (
-    id: string,
-    patch: { front: string; back: string; meaning: string },
-  ) => Promise<IeltsParaphraseCard>;
+  onEdit: (id: string, patch: { front: string; back: string; meaning: string }) => Promise<IeltsParaphraseCard>;
   onDelete: (id: string) => Promise<unknown>;
+  /** Cards the quiz enriched (pattern, tip, distractors): saved back into the list. */
+  onCardsUpdated: (cards: IeltsParaphraseCard[]) => void;
   onClose: () => void;
 };
 
-const VIETNAMESE = /[ăâđêôơưàáảãạèéẻẽẹìíỉĩịòóỏõọùúủũụỳýỷỹỵ]/i;
+/** How long the quiz waits for its data before starting with what it has. */
+const PREPARE_TIMEOUT_MS = 15_000;
 
-/** Mostly-Latin text is English; anything with Vietnamese letters is not read aloud. */
-function looksEnglish(s: string): boolean {
-  return /[a-z]/i.test(s) && !VIETNAMESE.test(s);
-}
-
-/**
- * What the card asks, from the languages of its two sides:
- * - English → Vietnamese: a word to learn ("plague → bệnh dịch").
- * - Vietnamese → English: the test's wording for an idea ("đừng để đến phút cuối → must book in advance").
- * - English → English: a paraphrase ("hauled → pulled").
- */
 /** "laid on top of" → a regex that finds it in the test text (any case, ’ or ', any spacing). */
 function phraseRegex(phrase: string): RegExp | null {
   const p = phrase.trim();
@@ -53,7 +45,7 @@ function phraseRegex(phrase: string): RegExp | null {
   return new RegExp(body, "i");
 }
 
-/** The test text with `phrase` in bold (plain text when it is not in there). */
+/** The test text with `phrase` marked (plain text when it is not in there). */
 function Highlighted({ text, phrase }: { text: string; phrase: string }) {
   const re = phraseRegex(phrase);
   const m = re ? re.exec(text) : null;
@@ -69,71 +61,129 @@ function Highlighted({ text, phrase }: { text: string; phrase: string }) {
   );
 }
 
-/** Front is words from the question and back is words from the passage / transcript. */
-function isTestPair(card: IeltsParaphraseCard, ctx: CardQuestionContext | undefined): boolean {
-  if (!ctx || !card.back) return false;
-  const front = phraseRegex(card.front);
-  const back = phraseRegex(card.back);
-  return Boolean(
-    front && back && front.test(`${ctx.questionText} ${ctx.answer}`) && back.test(ctx.evidence),
-  );
+function shuffle<T>(items: T[]): T[] {
+  const a = [...items];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j]!, a[i]!];
+  }
+  return a;
 }
 
-function cardKind(card: IeltsParaphraseCard): "meaning" | "english" | "paraphrase" {
-  if (card.back && VIETNAMESE.test(card.back)) return "meaning";
-  if (VIETNAMESE.test(card.front)) return "english";
-  return "paraphrase";
+/** The right answer plus three wrong ones: the card's own traps, else other cards' wording. */
+function buildOptions(card: IeltsParaphraseCard, all: IeltsParaphraseCard[]): string[] {
+  const right = card.front.trim();
+  const seen = new Set([right.toLowerCase()]);
+  const wrong: string[] = [];
+  const add = (s: string) => {
+    const v = s.trim();
+    if (v && !seen.has(v.toLowerCase()) && wrong.length < 3) {
+      seen.add(v.toLowerCase());
+      wrong.push(v);
+    }
+  };
+  card.distractors.forEach(add);
+  for (const other of shuffle(all)) {
+    if (wrong.length >= 3) break;
+    if (other.id !== card.id) add(other.front);
+  }
+  return shuffle([right, ...wrong]);
 }
 
-export function CardSession({ cards, onReview, onEdit, onDelete, onClose }: Props) {
+export function CardSession({ cards, allCards, onReview, onEdit, onDelete, onCardsUpdated, onClose }: Props) {
   const { t, errorText } = useMistakesT();
   const [queue, setQueue] = useState(() => cards.slice(0, CARD_DAILY_LIMIT));
   const [index, setIndex] = useState(0);
-  const [flipped, setFlipped] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [tally, setTally] = useState({ remember: 0, forget: 0 });
+  const [preparing, setPreparing] = useState(true);
   const [contexts, setContexts] = useState<Record<string, CardQuestionContext>>({});
+  const [picked, setPicked] = useState<string | null>(null);
+  const [showText, setShowText] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [tally, setTally] = useState({ right: 0, wrong: 0 });
+  const [missed, setMissed] = useState<IeltsParaphraseCard[]>([]);
   const [editing, setEditing] = useState<{ front: string; back: string; meaning: string } | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  /** Options are fixed per card once shown, so they never reshuffle under the cursor. */
+  const optionsRef = useRef(new Map<string, string[]>());
   const card = queue[index] ?? null;
 
-  // The test question behind each card (one request for the whole session; optional).
+  // Before the first card: the question / sentence (with its audio) for every
+  // card, and quiz data for cards that have none yet. Capped, so a slow
+  // network only means fewer extras.
   useEffect(() => {
     const ids = queue.map((c) => c.id);
-    if (ids.length === 0) return;
+    if (ids.length === 0) {
+      setPreparing(false);
+      return;
+    }
     let cancelled = false;
-    void authFetch(`/api/ielts-mistakes/cards/context?ids=${ids.join(",")}`)
+    const needEnrich = queue.filter((c) => c.distractors.length < 3).map((c) => c.id);
+    const loadContexts = authFetch(`/api/ielts-mistakes/cards/context?audio=1&ids=${ids.join(",")}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { contexts?: Record<string, CardQuestionContext> } | null) => {
         if (!cancelled && data?.contexts) setContexts(data.contexts);
       })
-      .catch(() => {});
+      .catch(() => undefined);
+    const enrich = needEnrich.length
+      ? authFetch("/api/ielts-mistakes/cards/enrich", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ids: needEnrich }),
+        })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data: { cards?: IeltsParaphraseCard[] } | null) => {
+            if (cancelled || !data?.cards?.length) return;
+            const byId = new Map(data.cards.map((c) => [c.id, c]));
+            setQueue((q) => q.map((c) => byId.get(c.id) ?? c));
+            onCardsUpdated(data.cards);
+          })
+          .catch(() => undefined)
+      : Promise.resolve();
+    const timeout = new Promise((r) => setTimeout(r, PREPARE_TIMEOUT_MS));
+    void Promise.race([Promise.all([loadContexts, enrich]), timeout]).then(() => {
+      if (!cancelled) setPreparing(false);
+    });
     return () => {
       cancelled = true;
     };
-    // Only once: the queue is fixed when the session opens (edits keep the same ids).
+    // Only once: the queue is fixed when the session opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const moveOn = () => {
-    setFlipped(false);
-    setEditing(null);
-    setConfirmingDelete(false);
-  };
+  const options = useMemo(() => {
+    if (!card || preparing) return [];
+    const cached = optionsRef.current.get(card.id);
+    if (cached) return cached;
+    const built = buildOptions(card, allCards);
+    optionsRef.current.set(card.id, built);
+    return built;
+  }, [card, allCards, preparing]);
 
-  const answer = async (review: "remember" | "forget") => {
-    if (!card || saving || editing) return;
+  const answered = picked !== null;
+  const correct = answered && card ? picked!.trim().toLowerCase() === card.front.trim().toLowerCase() : false;
+
+  const pick = async (option: string) => {
+    if (!card || answered || saving) return;
+    setPicked(option);
+    const ok = option.trim().toLowerCase() === card.front.trim().toLowerCase();
+    setTally((s) => (ok ? { ...s, right: s.right + 1 } : { ...s, wrong: s.wrong + 1 }));
+    if (!ok) setMissed((m) => [...m, card]);
     setSaving(true);
     try {
-      await onReview(card.id, review);
-      setTally((t) => ({ ...t, [review]: t[review] + 1 }));
-      moveOn();
-      setIndex((i) => i + 1);
+      await onReview(card.id, ok ? "remember" : "forget");
     } catch (e) {
       toast.error(errorText(e, "saveFailed"));
     } finally {
       setSaving(false);
     }
+  };
+
+  const next = () => {
+    setPicked(null);
+    setShowText(false);
+    setEditing(null);
+    setConfirmingDelete(false);
+    setIndex((i) => i + 1);
   };
 
   const saveEdit = async () => {
@@ -145,14 +195,9 @@ export function CardSession({ cards, onReview, onEdit, onDelete, onClose }: Prop
     }
     setSaving(true);
     try {
-      const updated = await onEdit(card.id, {
-        front,
-        back: editing.back.trim(),
-        meaning: editing.meaning.trim(),
-      });
+      const updated = await onEdit(card.id, { front, back: editing.back.trim(), meaning: editing.meaning.trim() });
       setQueue((q) => q.map((c) => (c.id === updated.id ? updated : c)));
       setEditing(null);
-      setFlipped(true);
       toast.success(t("saved"));
     } catch (e) {
       toast.error(errorText(e, "saveFailed"));
@@ -166,9 +211,10 @@ export function CardSession({ cards, onReview, onEdit, onDelete, onClose }: Prop
     setSaving(true);
     try {
       await onDelete(card.id);
-      // The next card slides into this index.
       setQueue((q) => q.filter((c) => c.id !== card.id));
-      moveOn();
+      setPicked(null);
+      setShowText(false);
+      setConfirmingDelete(false);
       toast.success(t("deleted"));
     } catch (e) {
       toast.error(errorText(e, "saveFailed"));
@@ -177,24 +223,34 @@ export function CardSession({ cards, onReview, onEdit, onDelete, onClose }: Prop
     }
   };
 
-  // Keyboard: Space flips, 1 = forgot, 2 = remembered (off while editing).
+  // Keyboard: 1–4 pick an answer, Enter goes on.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA")) return;
-      if (editing) return;
-      if (e.key === " ") {
+      if (editing || preparing) return;
+      if (!answered && /^[1-4]$/.test(e.key)) {
+        const option = options[Number(e.key) - 1];
+        if (option) void pick(option);
+      } else if (answered && e.key === "Enter") {
         e.preventDefault();
-        setFlipped((f) => !f);
-      } else if (flipped && e.key === "1") {
-        void answer("forget");
-      } else if (flipped && e.key === "2") {
-        void answer("remember");
+        next();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
+
+  if (preparing) {
+    return (
+      <ModalShell title={t("cardSessionTitle")} onClose={onClose}>
+        <div className="flex flex-col items-center gap-3 py-10 text-sm text-zinc-500 dark:text-zinc-400">
+          <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
+          {t("quizPreparing")}
+        </div>
+      </ModalShell>
+    );
+  }
 
   if (!card) {
     return (
@@ -202,8 +258,22 @@ export function CardSession({ cards, onReview, onEdit, onDelete, onClose }: Prop
         <div className="py-6 text-center">
           <p className="text-lg font-bold text-zinc-900 dark:text-zinc-50">{t("doneToday")}</p>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">
-            {t("cardTally", { remember: tally.remember, forget: tally.forget })}
+            {t("quizTally", { right: tally.right, total: tally.right + tally.wrong })}
           </p>
+          {missed.length ? (
+            <div className="mx-auto mt-4 max-w-md rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-left text-sm dark:border-zinc-700 dark:bg-zinc-800/50">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-400">{t("quizMissedTitle")}</p>
+              <ul className="space-y-1.5">
+                {missed.map((c) => (
+                  <li key={c.id} className="leading-relaxed text-zinc-700 dark:text-zinc-200">
+                    <span className="font-semibold">{c.back}</span>
+                    <span className="text-zinc-400"> = </span>
+                    {c.front}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           <p className="mx-auto mt-3 max-w-sm text-xs text-zinc-500 dark:text-zinc-400">{t("cardDoneHint")}</p>
           <button type="button" className={`${btnPrimary} mt-5`} onClick={onClose}>
             {t("close")}
@@ -213,39 +283,12 @@ export function CardSession({ cards, onReview, onEdit, onDelete, onClose }: Prop
     );
   }
 
-  const speakable = (s: string) =>
-    looksEnglish(s) ? (
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          void speakEnglish(s);
-        }}
-        className="ml-2 inline-flex cursor-pointer rounded-full p-1 align-middle text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-        aria-label={t("listen")}
-      >
-        <Volume2 className="h-4 w-4" aria-hidden />
-      </button>
-    ) : null;
-
   const ctx = contexts[card.id];
-  const testPair = isTestPair(card, ctx);
-  const listening = ctx?.skill === "listening";
-  const kind = cardKind(card);
-  const prompt = testPair
-    ? t(listening ? "cardPromptRecording" : "cardPromptPassage")
-    : kind === "meaning"
-      ? t("cardPromptMeaning")
-      : kind === "english"
-        ? t("cardPromptEnglish")
-        : t("cardPrompt");
-  const thinkHint = testPair
-    ? t(listening ? "cardThinkRecording" : "cardThinkPassage")
-    : kind === "meaning"
-      ? t("cardThinkMeaning")
-      : kind === "english"
-        ? t("cardThinkEnglish")
-        : t("cardThinkFirst");
+  const audio = ctx?.skill === "listening" ? ctx.audio ?? null : null;
+  // The sentence from the test, when it really holds the card's wording.
+  const backRe = phraseRegex(card.back);
+  const sentence = ctx?.evidence && backRe?.test(ctx.evidence) ? ctx.evidence : "";
+  const textVisible = !audio || showText || answered;
 
   const footer = editing ? (
     <>
@@ -257,28 +300,14 @@ export function CardSession({ cards, onReview, onEdit, onDelete, onClose }: Prop
         {t("save")}
       </button>
     </>
-  ) : flipped ? (
-    <>
-      <button type="button" className={btnSecondary} onClick={() => void answer("forget")} disabled={saving}>
-        {t("forgot")} <span className="text-xs text-zinc-400">(1)</span>
-      </button>
-      <button type="button" className={btnPrimary} onClick={() => void answer("remember")} disabled={saving}>
-        {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-        {t("remembered")} <span className="text-xs opacity-70">(2)</span>
-      </button>
-    </>
-  ) : (
-    <button type="button" className={btnPrimary} onClick={() => setFlipped(true)}>
-      {t("showBack")} <span className="text-xs opacity-70">(Space)</span>
+  ) : answered ? (
+    <button type="button" className={btnPrimary} onClick={next} autoFocus>
+      {index + 1 < queue.length ? t("quizNext") : t("seeResult")} <span className="text-xs opacity-70">(Enter)</span>
     </button>
-  );
+  ) : null;
 
   return (
-    <ModalShell
-      title={`${t("cardSessionTitle")} · ${index + 1}/${queue.length}`}
-      onClose={onClose}
-      footer={footer}
-    >
+    <ModalShell title={`${t("cardSessionTitle")} · ${index + 1}/${queue.length}`} onClose={onClose} footer={footer}>
       {editing ? (
         <div className="space-y-3">
           <div>
@@ -315,51 +344,111 @@ export function CardSession({ cards, onReview, onEdit, onDelete, onClose }: Prop
               onChange={(e) => setEditing((d) => (d ? { ...d, meaning: e.target.value } : d))}
             />
           </div>
-          {ctx ? <QuestionContext ctx={ctx} /> : null}
         </div>
       ) : (
         <>
-          <div
-            className="flex min-h-[14rem] cursor-pointer flex-col items-center justify-center gap-4 rounded-2xl border border-sky-100 bg-gradient-to-br from-sky-50 to-white px-5 py-8 text-center dark:border-sky-500/20 dark:from-sky-500/10 dark:to-zinc-900"
-            onClick={() => setFlipped((f) => !f)}
-          >
+          {/* What the test said: heard (Listening) or read (Reading). */}
+          <div className="rounded-2xl border border-sky-100 bg-gradient-to-br from-sky-50 to-white px-5 py-5 dark:border-sky-500/20 dark:from-sky-500/10 dark:to-zinc-900">
             <p className="text-xs font-semibold uppercase tracking-wide text-sky-700/70 dark:text-sky-300/70">
-              {prompt}
+              {audio ? t("quizPromptListen") : t("quizPromptRead")}
             </p>
-            <p className="text-xl font-bold leading-snug text-zinc-900 dark:text-zinc-50">
-              {card.front}
-              {speakable(card.front)}
-            </p>
-            {testPair && ctx && !flipped ? (
-              <p className="max-w-md text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">
-                <Highlighted text={ctx.questionText} phrase={card.front} />
-              </p>
+            {audio ? (
+              <div className="mt-3">
+                <ClipAudioPlayer
+                  key={card.id}
+                  urls={audio.urls}
+                  startSec={audio.startSec}
+                  endSec={audio.endSec}
+                  approx={audio.approx}
+                  autoPlay
+                />
+              </div>
             ) : null}
-            {flipped ? (
-              <>
-                <div className="h-px w-16 bg-sky-200 dark:bg-sky-500/30" />
-                <p className="text-lg font-semibold leading-snug text-sky-800 dark:text-sky-200">
-                  {card.back || "—"}
-                  {card.back ? speakable(card.back) : null}
-                </p>
-                {card.meaning ? (
-                  <p className="text-sm text-zinc-500 dark:text-zinc-400">{card.meaning}</p>
-                ) : null}
-              </>
+            {textVisible ? (
+              <p className="mt-3 text-base leading-relaxed text-zinc-800 dark:text-zinc-100">
+                {sentence ? (
+                  <Highlighted text={sentence} phrase={card.back} />
+                ) : (
+                  <span className="text-xl font-bold text-zinc-900 dark:text-zinc-50">{card.back}</span>
+                )}
+              </p>
             ) : (
-              <p className="text-xs text-zinc-400">{thinkHint}</p>
+              <button type="button" className={`${btnGhost} mt-2`} onClick={() => setShowText(true)}>
+                <Eye className="h-4 w-4" aria-hidden />
+                {t("quizShowText")}
+              </button>
             )}
-            {card.context ? (
-              <p className="text-[11px] text-zinc-400">
-                {card.context}
-                {ctx && !card.context.includes(ctx.label) ? ` · ${ctx.label}` : ""}
+            {textVisible && sentence ? (
+              <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
+                {t("quizMarked")} <span className="font-semibold text-zinc-800 dark:text-zinc-100">{card.back}</span>
               </p>
             ) : null}
           </div>
 
-          {/* The question it came from: after the flip, so it never gives the answer away. */}
-          {flipped && ctx ? (
-            <QuestionContext ctx={ctx} front={testPair ? card.front : ""} back={testPair ? card.back : ""} />
+          <p className="mt-4 text-sm font-semibold text-zinc-800 dark:text-zinc-100">{t("quizQuestion")}</p>
+          <div className="mt-2 grid gap-2">
+            {options.map((option, i) => {
+              const isRight = option.trim().toLowerCase() === card.front.trim().toLowerCase();
+              const isPicked = picked === option;
+              const tone = !answered
+                ? "border-zinc-200 bg-white hover:border-sky-300 hover:bg-sky-50 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-sky-500/50 dark:hover:bg-sky-500/10"
+                : isRight
+                  ? "border-emerald-400 bg-emerald-50 text-emerald-900 dark:border-emerald-500/60 dark:bg-emerald-500/10 dark:text-emerald-100"
+                  : isPicked
+                    ? "border-rose-400 bg-rose-50 text-rose-900 dark:border-rose-500/60 dark:bg-rose-500/10 dark:text-rose-100"
+                    : "border-zinc-200 bg-white opacity-60 dark:border-zinc-700 dark:bg-zinc-900";
+              return (
+                <button
+                  key={option}
+                  type="button"
+                  disabled={answered}
+                  onClick={() => void pick(option)}
+                  className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-left text-sm transition ${tone}`}
+                >
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-current text-xs font-semibold opacity-70">
+                    {answered && isRight ? <Check className="h-3.5 w-3.5" aria-hidden /> : answered && isPicked ? <X className="h-3.5 w-3.5" aria-hidden /> : i + 1}
+                  </span>
+                  <span className="leading-snug">{option}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {answered ? (
+            <div
+              className={`mt-4 rounded-xl border px-4 py-3 text-sm ${
+                correct
+                  ? "border-emerald-200 bg-emerald-50/70 dark:border-emerald-500/30 dark:bg-emerald-500/10"
+                  : "border-rose-200 bg-rose-50/70 dark:border-rose-500/30 dark:bg-rose-500/10"
+              }`}
+            >
+              <p className="font-semibold text-zinc-900 dark:text-zinc-50">
+                {correct ? t("quizRight") : t("quizWrong")}{" "}
+                <span className="font-normal text-zinc-700 dark:text-zinc-200">
+                  «{card.back}» = «{card.front}»
+                </span>
+              </p>
+              {card.pattern ? (
+                <p className="mt-1.5">
+                  <span className="mr-2 inline-flex rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-semibold text-sky-800 ring-1 ring-sky-200 dark:bg-zinc-900/60 dark:text-sky-200 dark:ring-sky-500/30">
+                    {t(`pattern_${card.pattern}` as `pattern_${ParaphrasePattern}`)}
+                  </span>
+                  <span className="text-zinc-700 dark:text-zinc-200">{card.tip}</span>
+                </p>
+              ) : null}
+              {card.meaning ? <p className="mt-1.5 text-zinc-600 dark:text-zinc-300">{card.meaning}</p> : null}
+              {ctx ? (
+                <p className="mt-2 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+                  {t("cardInTest")} · {ctx.label}: <Highlighted text={ctx.questionText} phrase={card.front} />
+                  {ctx.answer ? (
+                    <>
+                      {" "}
+                      → <span className="font-semibold text-emerald-700 dark:text-emerald-300">{ctx.answer}</span>
+                    </>
+                  ) : null}
+                </p>
+              ) : null}
+            </div>
           ) : null}
 
           <div className="mt-3 flex items-center justify-end gap-1">
@@ -378,7 +467,7 @@ export function CardSession({ cards, onReview, onEdit, onDelete, onClose }: Prop
                   {t("confirmDelete")}
                 </button>
               </>
-            ) : (
+            ) : answered ? (
               <>
                 <button
                   type="button"
@@ -394,48 +483,10 @@ export function CardSession({ cards, onReview, onEdit, onDelete, onClose }: Prop
                   {t("delete")}
                 </button>
               </>
-            )}
+            ) : null}
           </div>
         </>
       )}
     </ModalShell>
-  );
-}
-
-function QuestionContext({
-  ctx,
-  front = "",
-  back = "",
-}: {
-  ctx: CardQuestionContext;
-  /** Phrases to mark in the question / evidence. */
-  front?: string;
-  back?: string;
-}) {
-  const { t } = useMistakesT();
-  const row = (label: string, text: string, strong = false, phrase = "") =>
-    text ? (
-      <div className="grid grid-cols-[5.5rem_1fr] gap-2">
-        <dt className="text-xs font-semibold leading-relaxed text-zinc-500 dark:text-zinc-400">{label}</dt>
-        <dd
-          className={`leading-relaxed ${
-            strong ? "font-semibold text-emerald-700 dark:text-emerald-300" : "text-zinc-700 dark:text-zinc-200"
-          }`}
-        >
-          <Highlighted text={text} phrase={phrase} />
-        </dd>
-      </div>
-    ) : null;
-  return (
-    <div className="mt-3 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm dark:border-zinc-700 dark:bg-zinc-800/50">
-      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
-        {t("cardInTest")} · {ctx.label}
-      </p>
-      <dl className="space-y-1.5">
-        {row(t("cardQuestion"), ctx.questionText, false, front)}
-        {row(t("cardEvidence"), ctx.evidence, false, back)}
-        {row(t("cardAnswer"), ctx.answer, true)}
-      </dl>
-    </div>
   );
 }

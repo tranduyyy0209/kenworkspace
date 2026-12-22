@@ -1,5 +1,6 @@
 "use client";
 
+import type { WritingBandSnapshot } from "@/lib/writing-band-history";
 import {
   AlertCircle,
   BookOpenCheck,
@@ -207,11 +208,67 @@ function CriterionBlock({
   );
 }
 
+const SNAPSHOT_KEY: Record<keyof WritingFeedbackResult["criteria"], keyof WritingBandSnapshot> = {
+  task_achievement: "ta",
+  coherence_cohesion: "cc",
+  lexical_resource: "lr",
+  grammatical_range: "gra",
+};
+
+/** "+0.5" / "−1" next to a band, against the attempt before. */
+function BandDelta({ now, before }: { now: number; before: number | undefined }) {
+  if (before == null) return null;
+  const d = Math.round((now - before) * 10) / 10;
+  if (d === 0) return <span className="text-[10px] font-semibold text-zinc-400">=</span>;
+  return (
+    <span
+      className={`text-[10px] font-bold tabular-nums ${
+        d > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
+      }`}
+    >
+      {d > 0 ? "▲ +" : "▼ −"}
+      {Math.abs(d)}
+    </span>
+  );
+}
+
+/** Overall band of each attempt, oldest → newest, as a small bar row. */
+function BandTrend({ history, t }: { history: WritingBandSnapshot[]; t: (key: TranslationKey) => string }) {
+  if (history.length < 2) return null;
+  const min = 3;
+  const max = 9;
+  return (
+    <div className="rounded-xl border border-zinc-200/90 bg-white px-4 py-3 dark:border-zinc-700 dark:bg-zinc-900/60">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+        {t("writingBandTrendTitle").replace("{n}", String(history.length))}
+      </p>
+      <div className="flex h-20 items-end gap-1.5">
+        {history.map((h, i) => {
+          const pct = Math.max(6, ((h.overall - min) / (max - min)) * 100);
+          const last = i === history.length - 1;
+          return (
+            <div key={`${h.at}-${i}`} className="flex min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${new Date(h.at).toLocaleDateString()} · ${h.words} words · TA ${h.ta} CC ${h.cc} LR ${h.lr} GRA ${h.gra}`}>
+              <span className="text-[10px] font-semibold tabular-nums text-zinc-600 dark:text-zinc-300">
+                {formatIeltsBand(h.overall)}
+              </span>
+              <div
+                className={`w-full max-w-8 rounded-t ${last ? "bg-amber-500" : "bg-zinc-300 dark:bg-zinc-600"}`}
+                style={{ height: `${pct}%` }}
+              />
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function WritingFeedbackPanel({
   task,
   feedback,
   imageFallback,
   uniformBands,
+  history,
   onDismiss,
   t,
 }: {
@@ -219,9 +276,12 @@ export function WritingFeedbackPanel({
   feedback: WritingFeedbackResult;
   imageFallback?: boolean;
   uniformBands?: boolean;
+  /** Every scored attempt, the current one last: shows the change since the one before. */
+  history?: WritingBandSnapshot[];
   onDismiss?: () => void;
   t: (key: TranslationKey) => string;
 }) {
+  const previous = history && history.length >= 2 ? history[history.length - 2] : undefined;
   return (
     <div
       className="mt-4 space-y-4 rounded-2xl border border-amber-200/80 bg-gradient-to-b from-amber-50/90 to-white p-4 shadow-sm dark:border-amber-900/50 dark:from-amber-950/30 dark:to-zinc-900"
@@ -273,7 +333,7 @@ export function WritingFeedbackPanel({
           <BandPill band={feedback.overall_band} large />
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-              {t("writingFeedbackOverallBand")}
+              {t("writingFeedbackOverallBand")} <BandDelta now={feedback.overall_band} before={previous?.overall} />
             </p>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
               {t("writingFeedbackOverallBandHint")}
@@ -287,6 +347,10 @@ export function WritingFeedbackPanel({
               className="flex flex-col items-center gap-1 rounded-lg bg-zinc-50 px-2 py-2 text-center dark:bg-zinc-800/80"
             >
               <BandPill band={feedback.criteria[c.id].band} />
+              <BandDelta
+                now={feedback.criteria[c.id].band}
+                before={previous ? (previous[SNAPSHOT_KEY[c.id]] as number) : undefined}
+              />
               <span className="text-[10px] font-medium leading-tight text-zinc-600 dark:text-zinc-400">
                 {t(task === 1 && c.task1Key ? c.task1Key : c.titleKey)}
               </span>
@@ -294,6 +358,8 @@ export function WritingFeedbackPanel({
           ))}
         </div>
       </div>
+
+      {history ? <BandTrend history={history} t={t} /> : null}
 
       <div className="grid gap-2 sm:grid-cols-2">
         {CRITERION_KEYS.map((c) => (

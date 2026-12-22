@@ -3,12 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, Square } from "lucide-react";
 import { compareDictation, dictationScore, type WordResult } from "@/lib/dictation-compare";
-import { getListeningTranscriptTimeline } from "@/lib/listening-transcript-timelines";
-import { engnovateTranscripts } from "@/lib/engnovate-listening-generated/transcripts";
+import type { ListeningTranscriptPartTimeline } from "@/lib/listening-transcript-timeline-types";
 
 const AUDIO_BASE = "https://pub-07cb27fc21e14030b9a45e98dc04b6ee.r2.dev";
 
-function audioUrl(setId: string, testId: string, part: number): string {
+export function audioUrl(setId: string, testId: string, part: number): string {
     const book = setId.replace("cambridge-", "");
     const testNum = testId.replace("test-", "");
     return `${AUDIO_BASE}/cambridge-${book}/test-${testNum}/part-${part}.mp3`;
@@ -37,7 +36,7 @@ function cleanSentenceText(text: string): string {
         .trim();
 }
 
-type Sentence = {
+export type Sentence = {
     text: string;
     /** Audio segment start — all sub-sentences of the same paragraph share this. */
     startSec: number;
@@ -51,13 +50,11 @@ type Sentence = {
  * timing is paragraph-accurate (Whisper), not sub-sentence-accurate.
  * Paragraphs with broken duration (≤0.5s) or examiner-instruction spans (>25s) are excluded.
  */
-function parseTranscriptSentences(
-    setId: string,
-    testId: string,
+export function parseTranscriptSentences(
+    html: string,
     part: number,
     paragraphTimings: Array<{ index: number; startSec: number; endSec: number }>,
 ): Sentence[] {
-    const html = engnovateTranscripts[`${setId}:${testId}`];
     if (!html) return [];
 
     const partRe = new RegExp(
@@ -116,7 +113,7 @@ type Props = {
     part: number;
 };
 
-function fmt(s: number): string {
+export function fmt(s: number): string {
     if (!isFinite(s) || s < 0) return "0:00";
     const m = Math.floor(s / 60);
     const sec = Math.floor(s % 60);
@@ -127,15 +124,40 @@ const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5] as const;
 type Speed = (typeof SPEEDS)[number];
 
 export function DictationPlayer({ setId, testId, part }: Props) {
-    const timeline = useMemo(
-        () => getListeningTranscriptTimeline(setId, testId, part),
-        [setId, testId, part],
-    );
+    // Only this test's transcript and timings, fetched on demand (they used
+    // to be bundled for every test: ~1.8 MB of JS on this page).
+    const [testData, setTestData] = useState<{
+        key: string;
+        html: string;
+        timelines: Record<string, ListeningTranscriptPartTimeline>;
+    } | null>(null);
+    const dataKey = `${setId}:${testId}`;
+    useEffect(() => {
+        let alive = true;
+        const q = (kind: string) =>
+            fetch(`/api/ielts-test-data?kind=${kind}&setId=${encodeURIComponent(setId)}&testId=${encodeURIComponent(testId)}`)
+                .then((r) => (r.ok ? r.json() : { data: null }))
+                .then((d: { data?: unknown }) => d.data ?? null)
+                .catch(() => null);
+        void Promise.all([q("listening-transcript"), q("listening-timeline")]).then(([html, timelines]) => {
+            if (!alive) return;
+            setTestData({
+                key: dataKey,
+                html: typeof html === "string" ? html : "",
+                timelines: (timelines ?? {}) as Record<string, ListeningTranscriptPartTimeline>,
+            });
+        });
+        return () => {
+            alive = false;
+        };
+    }, [setId, testId, dataKey]);
+    const loaded = testData?.key === dataKey ? testData : null;
+    const timeline = loaded?.timelines[String(part)];
 
     const sentences = useMemo(() => {
-        if (!timeline?.paragraphs) return [];
-        return parseTranscriptSentences(setId, testId, part, timeline.paragraphs);
-    }, [setId, testId, part, timeline]);
+        if (!loaded || !timeline?.paragraphs) return [];
+        return parseTranscriptSentences(loaded.html, part, timeline.paragraphs);
+    }, [loaded, part, timeline]);
 
     const [idx, setIdx] = useState(0);
     const [input, setInput] = useState("");
@@ -346,6 +368,14 @@ export function DictationPlayer({ setId, testId, part }: Props) {
         setCurrentSec(newTime);
         if (phase === "playing") scheduleStop(newTime);
     };
+
+    if (!loaded) {
+        return (
+            <div className="rounded-xl border border-zinc-200 bg-white p-6 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+                Loading the transcript…
+            </div>
+        );
+    }
 
     if (!timeline || sentences.length === 0) {
         return (

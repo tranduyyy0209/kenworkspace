@@ -1,5 +1,7 @@
 /** Upload a recorded speaking clip to Supabase (transcript already known). */
 
+import { getIeltsGuestOrAuthHeaders } from "@/lib/ielts-guest-fetch";
+
 export type UploadSpeakingClipCloudResult = {
   audioPath?: string;
   shareId?: string;
@@ -39,6 +41,7 @@ export async function uploadSpeakingClipToCloud(input: {
   try {
     const res = await fetch("/api/ielts-speaking/audio", {
       method: "POST",
+      headers: getIeltsGuestOrAuthHeaders(),
       body: formData,
     });
     const data = await res.json();

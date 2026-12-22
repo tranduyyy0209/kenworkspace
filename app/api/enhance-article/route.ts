@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireOpenAiUser } from "@/lib/require-openai-user";
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { z } from "zod";
 
 export const runtime = "nodejs";
@@ -49,7 +49,7 @@ function systemPrompt(mode: EnhanceMode): string {
 }
 
 async function callOpenAI(mode: EnhanceMode, content: string): Promise<string> {
-    const client = new OpenAI();
+    const client = createOpenAI();
     const res = await client.chat.completions.create({
         model: MODEL,
         messages: [

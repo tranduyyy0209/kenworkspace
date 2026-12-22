@@ -25,6 +25,16 @@ async function load(kind: string, setId: string, testId: string): Promise<unknow
       const m = await import("@/lib/engnovate-listening-generated/transcripts");
       return (m.engnovateTranscripts as Record<string, string>)[`${setId}:${testId}`] ?? null;
     }
+    case "listening-timeline": {
+      const m = await import("@/lib/listening-transcript-timelines-generated/timelines");
+      const all = m.listeningTranscriptTimelines as Record<string, unknown>;
+      const parts: Record<string, unknown> = {};
+      for (const part of [1, 2, 3, 4]) {
+        const key = `${setId}:${testId}|${part}`;
+        if (all[key] !== undefined) parts[String(part)] = all[key];
+      }
+      return parts;
+    }
     case "listening-playback": {
       const [a, p, d] = await Promise.all([
         import("@/lib/listening-playback-generated/answers"),

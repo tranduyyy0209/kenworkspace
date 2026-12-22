@@ -52,8 +52,7 @@ import {
   UserCircle,
   X,
   Youtube,
-  type LucideIcon,
-} from "lucide-react";
+  type LucideIcon, Heading } from "lucide-react";
 import Link from "next/link";
 import {
   dailyNewsHubHref,
@@ -401,6 +400,7 @@ function IeltsExpandedNavLinks({
           const isReadingLink = link.href === "/ielts/reading";
           const onReadingPath = isReadingLink && isIeltsReadingPath(pathname);
           const paraActive = pathname === "/reading/paraphrase";
+          const headingsActive = pathname === "/reading/headings";
           return (
             <div key={link.href}>
               <NavSidebarRow
@@ -411,18 +411,31 @@ function IeltsExpandedNavLinks({
                 active={active}
                 icon={Icon}
               />
-              {isReadingLink && (onReadingPath || paraActive) ? (
-                <Link
-                  href="/reading/paraphrase"
-                  onClick={onLinkClick}
-                  className={[
-                    "group flex items-center gap-3 rounded-r-xl py-2 pr-4 text-sm transition-all duration-200",
-                    paraActive ? NAV_LINK_SUB_ACTIVE : NAV_LINK_SUB_IDLE,
-                  ].join(" ")}
-                >
-                  <Layers className="h-3.5 w-3.5 shrink-0 opacity-70" />
-                  Paraphrase
-                </Link>
+              {isReadingLink && (onReadingPath || paraActive || headingsActive) ? (
+                <>
+                  <Link
+                    href="/reading/paraphrase"
+                    onClick={onLinkClick}
+                    className={[
+                      "group flex items-center gap-3 rounded-r-xl py-2 pr-4 text-sm transition-all duration-200",
+                      paraActive ? NAV_LINK_SUB_ACTIVE : NAV_LINK_SUB_IDLE,
+                    ].join(" ")}
+                  >
+                    <Layers className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                    Paraphrase
+                  </Link>
+                  <Link
+                    href="/reading/headings"
+                    onClick={onLinkClick}
+                    className={[
+                      "group flex items-center gap-3 rounded-r-xl py-2 pr-4 text-sm transition-all duration-200",
+                      headingsActive ? NAV_LINK_SUB_ACTIVE : NAV_LINK_SUB_IDLE,
+                    ].join(" ")}
+                  >
+                    <Heading className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                    Matching headings
+                  </Link>
+                </>
               ) : null}
             </div>
           );

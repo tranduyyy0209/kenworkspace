@@ -34,7 +34,6 @@ const eslintConfig = defineConfig([
         "build/**",
         "next-env.d.ts",
         "lib/**/*-generated/**",
-        "lib/listening_transcripts.ts",
         "lib/reading-data.ts",
         "public/engines/**",
         "public/pdf.worker.min.mjs",

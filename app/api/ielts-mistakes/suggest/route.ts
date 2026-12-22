@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiError } from "@/lib/ielts-mistakes/db.server";
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { z } from "zod";
 import { requireOpenAiUser } from "@/lib/require-openai-user";
 import { buildRedoQuestion } from "@/lib/ielts-mistakes/question-context.server";
@@ -104,7 +104,7 @@ export async function POST(req: Request) {
     .join("\n\n");
 
   try {
-    const openai = new OpenAI({ apiKey });
+    const openai = createOpenAI({ apiKey });
     const model = process.env.IELTS_QUESTION_TUTOR_MODEL?.trim() || "gpt-4o";
     const res = await openai.chat.completions.create({
       model,

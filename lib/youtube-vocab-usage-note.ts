@@ -1,6 +1,6 @@
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+const openai = createOpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
 function usageNoteModel(): string {
   return (

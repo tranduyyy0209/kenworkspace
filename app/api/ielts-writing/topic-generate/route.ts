@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireOpenAiUser } from "@/lib/require-openai-user";
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { generateWritingTopicPromptsReady } from "@/lib/writing-topic-generate-openai";
 import { writingTopicGenerateRequestSchema } from "@/lib/writing-topic-generate-api";
 
@@ -28,7 +28,7 @@ export async function POST(req: Request) {
   }
 
   const locale = parsed.data.locale ?? "en";
-  const openai = new OpenAI({ apiKey });
+  const openai = createOpenAI({ apiKey });
 
   try {
     const prompts = await generateWritingTopicPromptsReady(

@@ -1,4 +1,4 @@
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { z } from "zod";
 import type { DictionaryEntry } from "@/lib/types";
 
@@ -42,7 +42,7 @@ export async function fetchDictionaryEntryFromOpenAI(
     throw new Error("Missing OPENAI_API_KEY");
   }
   const trimmed = word.trim();
-  const openai = new OpenAI({ apiKey });
+  const openai = createOpenAI({ apiKey });
   const response = await openai.responses.create({
     model: process.env.OPENAI_MODEL || "gpt-4.1-mini",
     input: [
@@ -140,7 +140,7 @@ export async function fetchQuickDictionaryEntry(
 ): Promise<DictionaryEntry> {
   if (!apiKey?.trim()) throw new Error("Missing OPENAI_API_KEY");
   const trimmed = word.trim();
-  const openai = new OpenAI({ apiKey });
+  const openai = createOpenAI({ apiKey });
   const pos = ["n", "v", "adj", "adv", "prep", "pron", "conj", "det", "interj", "phrase", "other"];
   const response = await openai.responses.create({
     model: process.env.OPENAI_MODEL || "gpt-4.1-mini",

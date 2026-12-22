@@ -33,6 +33,10 @@ import {
   VOCAB_TASK_SET,
 } from "@/lib/daily-task-groups";
 import { isDailyTaskScheduledToday } from "@/lib/daily-task-schedule";
+import { IELTS_MISTAKE_LOG_DAILY_TASK_ID } from "@/lib/daily-ielts-mistake-log-task";
+
+/** Ticked only by doing the work (the page ticks them); a manual tick is refused. */
+const AUTO_ONLY_TASK_IDS = new Set<string>([IELTS_MISTAKE_LOG_DAILY_TASK_ID]);
 
 /** Built-in groups, or `custom:<name>` for user-made groups. */
 type DailyTaskGroupId = "reading" | "ielts" | "vocab" | "chess" | `custom:${string}`;
@@ -633,6 +637,7 @@ export function DailyTasksSidebar({
           if (counterCfg && target != null && !counterMet) {
             return;
           }
+          if (AUTO_ONLY_TASK_IDS.has(tmpl.id)) return;
           void markTask(tmpl.id);
         }}
         title={
@@ -642,6 +647,8 @@ export function DailyTasksSidebar({
             ? (isVi ? "Bỏ đánh dấu" : "Untick")
             : counterCfg && !counterMet
               ? (isVi ? "Chưa đủ điều kiện" : "Threshold not met yet")
+              : AUTO_ONLY_TASK_IDS.has(tmpl.id)
+              ? (isVi ? "Tự tick khi làm xong Mistake log hôm nay" : "Ticks itself when today's Mistake log is done")
               : (isVi ? "Đánh dấu xong" : "Mark done")
         }
         className="shrink-0 rounded p-0.5 text-zinc-400 transition hover:text-zinc-600 dark:hover:text-zinc-300"
@@ -685,7 +692,9 @@ export function DailyTasksSidebar({
                 ? bumpManual()
                 : done
                   ? unmarkTask(tmpl.id)
-                  : markTask(tmpl.id)
+                  : AUTO_ONLY_TASK_IDS.has(tmpl.id)
+                    ? undefined
+                    : markTask(tmpl.id)
             }
             className={`${labelClasses} text-left`}
           >

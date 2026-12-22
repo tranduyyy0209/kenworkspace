@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireOpenAiUser } from "@/lib/require-openai-user";
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { z } from "zod";
 import { parseFlashcardBilingualMeaning } from "@/lib/flashcard-bilingual-meaning";
 
@@ -43,7 +43,7 @@ export async function POST(req: Request) {
     return NextResponse.json({});
   }
 
-  const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+  const openai = createOpenAI({ apiKey: process.env.OPENAI_API_KEY });
   const parsedMeaning = parseFlashcardBilingualMeaning(body.meaning);
   const englishMeaning = parsedMeaning.english || body.meaning;
 

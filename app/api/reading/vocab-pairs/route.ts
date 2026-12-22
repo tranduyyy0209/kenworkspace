@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { readingTestsWithPassages } from "@/lib/reading-data";
 import { engnovateReadingEvidence } from "@/lib/engnovate-reading-generated/evidence";
 import { supabaseForUserData } from "@/lib/supabase-server";
@@ -14,7 +14,7 @@ export type VocabPair = {
   part: number;
 };
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+const openai = createOpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
 /**
  * Extract numbered question statements from passage content.

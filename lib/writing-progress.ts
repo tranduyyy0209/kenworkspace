@@ -11,6 +11,9 @@ import {
 export type WritingProgressFeedback = {
   task1?: unknown;
   task2?: unknown;
+  /** Bands of every scored attempt (WritingBandSnapshot[]), for the rewrite trend. */
+  task1History?: unknown;
+  task2History?: unknown;
   /** Legacy guided-writing progress (feature removed); kept only so old rows still type-check. */
   task1Guide?: unknown;
   task2Guide?: unknown;

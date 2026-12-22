@@ -20,8 +20,10 @@ export const CARD_INTERVAL_DAYS = [1, 1, 3, 7, 16, 35] as const;
 export const CARD_MAX_BOX = 5;
 
 /** How many redo questions / cards one daily session offers. */
-export const REDO_DAILY_LIMIT = 10;
-export const CARD_DAILY_LIMIT = 20;
+/** 2026-12-22: 10 → 5 a day (10 was too many). */
+export const REDO_DAILY_LIMIT = 5;
+/** 2026-12-22: 20 → 10 (the quiz takes a little longer per card). */
+export const CARD_DAILY_LIMIT = 10;
 
 /** Start of the user's local "tomorrow" is not known on the server, so a day is 20h:
  *  something reviewed in the evening is due again the next evening, not 24h later. */

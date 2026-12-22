@@ -1,5 +1,5 @@
 import "server-only";
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { z } from "zod";
 import type { CardQuestionContext } from "@/lib/ielts-mistakes/question-types";
 
@@ -46,7 +46,7 @@ export async function refineCardPairs(
   apiKey: string,
   items: RefineItem[],
 ): Promise<{ updates: Map<string, { front: string; back: string; meaning: string }>; failedIds: Set<string> }> {
-  const openai = new OpenAI({ apiKey });
+  const openai = createOpenAI({ apiKey });
   const model = process.env.IELTS_QUESTION_TUTOR_MODEL?.trim() || "gpt-4o";
   const batches: RefineItem[][] = [];
   for (let i = 0; i < items.length; i += BATCH) batches.push(items.slice(i, i + BATCH));

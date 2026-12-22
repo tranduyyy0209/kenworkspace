@@ -2232,6 +2232,7 @@ export const enTranslations = {
     writingFeedbackDisclaimer:
       "Estimated bands for reference only — not an official exam score. Edit your draft yourself, then share with your tutor. No full model answer.",
     writingFeedbackOverallBand: "Estimated overall",
+    writingBandTrendTitle: "Overall band of your last {n} attempts",
     writingFeedbackOverallBandHint: "Average of the four criteria (IELTS rounding)",
     writingFeedbackUniformBandsWarning:
       "All four criteria scored the same — AI often defaults to one number (e.g. 6.0). Treat bands as rough; your tutor’s score matters more. Try again or ignore if it looks off.",
@@ -2315,6 +2316,9 @@ export const enTranslations = {
     speakingFluencyWpm: "Pace (WPM)",
     speakingFluencyWords: "Words",
     speakingFluencyFillers: "Fillers",
+    speakingHesitationTitle: "Hesitation (from the recording)",
+    speakingHesitationNoFillers: "no fillers",
+    speakingHesitationPauses: "{n} pauses of 1.2 s+ ({long} over 2.5 s, longest {max} s)",
     speakingFluencyDuration: "Duration",
     speakingAiLiveTitle: "Live Q&A with AI",
     speakingAiLiveHint:

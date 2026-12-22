@@ -2,6 +2,7 @@
  * Server-side indexing + retrieval for the work KB AI search (`kb_chunks`, scripts/sql/kb_chunks.sql).
  */
 import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const KB_EMBED_MODEL = "text-embedding-3-small";
@@ -183,7 +184,7 @@ export async function kbIndexDocument(
   if (!apiKey) throw new Error("Missing OPENAI_API_KEY");
   const chunks = kbHtmlToChunks(opts.html);
   const embeddings = chunks.length
-    ? await kbEmbed(new OpenAI({ apiKey }), chunks.map((c) => kbEmbedInput(opts.title, c)))
+    ? await kbEmbed(createOpenAI({ apiKey }), chunks.map((c) => kbEmbedInput(opts.title, c)))
     : [];
 
   const del = await db.from("kb_chunks").delete().eq("doc_id", opts.docId).eq("user_id", opts.userId);

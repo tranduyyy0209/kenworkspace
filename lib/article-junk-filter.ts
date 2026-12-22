@@ -201,11 +201,12 @@ async function parseArticleRoot(
     return { container };
   }
 
-  const { JSDOM } = await import("jsdom");
-  const dom = new JSDOM(wrapped);
-  const container = dom.window.document.getElementById("__article_root__");
+  // linkedom on the server: jsdom crashes Netlify functions.
+  const { parseHTML } = await import("linkedom");
+  const doc = parseHTML(`<!DOCTYPE html><html><body>${wrapped}</body></html>`).document as unknown as Document;
+  const container = doc.getElementById("__article_root__");
   if (!container) throw new Error("parse failed");
-  return { container, cleanup: () => dom.window.close() };
+  return { container };
 }
 
 export type SanitizedArticleHtml = {

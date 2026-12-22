@@ -29,6 +29,8 @@ export async function GET(req: Request) {
     const contexts = await loadCardContexts(
       user.id,
       (cards ?? []) as { id: string; mistake_id: string | null }[],
+      // ?audio=1: also the Listening sentence's audio clip (the paraphrase quiz).
+      { audio: new URL(req.url).searchParams.get("audio") === "1" },
     );
     return NextResponse.json({ contexts });
   } catch (e) {

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getAuthUser } from "@/lib/get-auth-user";
 import { z } from "zod";
 import { addCustomRssSource } from "@/lib/rss-sources";
 
@@ -11,6 +12,10 @@ const bodySchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  // Changes shared data with server rights: signed-in users only.
+  if (!(await getAuthUser(req))) {
+    return NextResponse.json({ error: "Sign in to make this change." }, { status: 401 });
+  }
     let parsed: z.infer<typeof bodySchema>;
     try {
         const raw: unknown = await req.json();

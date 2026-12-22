@@ -17,7 +17,7 @@ import {
   type AiTranslateStyle,
 } from "@/lib/bongda/ai-translate";
 import { getStoredTranslation, storeTranslation } from "@/lib/bongda/translation-store";
-import { assertOpenAiBudget, recordOpenAiSpend } from "@/lib/openai-usage-budget";
+import { assertOpenAiBudget } from "@/lib/openai-usage-budget";
 
 export type TranslateEngine = "openai" | "google" | "none";
 
@@ -98,8 +98,8 @@ export async function translatedReadResponse(
   // 1) OpenAI (signed-in user with access, within the daily budget).
   try {
     await assertOpenAiBudget(req, estimateAiTranslateUsd(segs));
+    // Spend is recorded by the OpenAI client itself (lib/openai-client.ts).
     const ai = await aiTranslateSegments(segs, style);
-    await recordOpenAiSpend(ai.usd);
     const p: TranslatedReadPayload = {
       ...base,
       title: ai.segments[0] || a.titleVi,

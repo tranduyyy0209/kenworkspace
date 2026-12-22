@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getAuthUser } from "@/lib/get-auth-user";
 import { createClient } from "@supabase/supabase-js";
 function getSupabase() {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -41,6 +42,10 @@ export async function POST(req: Request, { params }: {
         topicId: string;
     }>;
 }) {
+  // Changes shared data with server rights: signed-in users only.
+  if (!(await getAuthUser(req))) {
+    return NextResponse.json({ error: "Sign in to make this change." }, { status: 401 });
+  }
     const { topicId } = await params;
     try {
         const body = await req.json();

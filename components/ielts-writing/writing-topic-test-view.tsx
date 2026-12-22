@@ -19,6 +19,7 @@ import {
 import { useWritingFeedback } from "@/components/ielts/use-writing-feedback";
 import { WritingTask1SplitLayout } from "@/components/ielts-writing/WritingTask1SplitLayout";
 import { WritingIdeasPanel } from "@/components/ielts-writing/WritingIdeasPanel";
+import { Task1DataCheck } from "@/components/ielts-writing/Task1DataCheck";
 import { useAutoRenderTask1Diagrams } from "@/components/ielts-writing/use-auto-render-task1-diagrams";
 import { WritingTopicReviewLayer } from "@/components/ielts-writing/writing-topic-review-layer";
 import { writingTaskAccent } from "@/lib/writing-task-accent";
@@ -437,6 +438,13 @@ export function WritingTopicTestView({
                                   });
                                 }}
                                 t={t}
+                              />
+                              <Task1DataCheck
+                                prompt={currentPrompt.promptText}
+                                imageUrl={currentImageUrl}
+                                essayHtml={essayHtml}
+                                locale={locale === "vi" ? "vi" : "en"}
+                                disabled={wordCount < 30}
                               />
                             </div>
                             {displayedFeedback ? (

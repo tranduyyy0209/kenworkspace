@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireOpenAiUser } from "@/lib/require-openai-user";
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { z } from "zod";
 
 const historyItemSchema = z.object({
@@ -59,7 +59,7 @@ export async function POST(req: Request) {
     followUpCount,
   } = parsed.data;
 
-  const openai = new OpenAI({ apiKey });
+  const openai = createOpenAI({ apiKey });
   const maxFollowUps = part === "1" ? 1 : 2;
 
   if (followUpCount >= maxFollowUps) {

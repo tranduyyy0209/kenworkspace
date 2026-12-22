@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { computeSpeechMetrics, type SpeechMetrics } from "@/lib/ielts-speaking-fluency";
 
 const REFINE_MODEL =
   process.env.IELTS_SPEAK_REFINE_MODEL?.trim() ||
@@ -9,6 +10,8 @@ export type TranscribeAudioResult = {
   raw: string;
   text: string;
   durationSec: number;
+  /** Fillers and pauses, from Whisper's word timings (null when it gave none). */
+  speech: SpeechMetrics | null;
 };
 
 /** Whisper often invents paragraphs on silence / sub-second clips. */
@@ -31,8 +34,13 @@ export function isLikelySilentHallucination(
   return false;
 }
 
+/**
+ * The filler words in the prompt make Whisper keep "um" / "uh" instead of
+ * cleaning them away, so they can be counted (the tidy-up pass removes them
+ * from the text that is scored).
+ */
 const WHISPER_EN_PROMPT =
-  "IELTS Speaking examination. The candidate speaks English only. Transcribe English words only.";
+  "IELTS Speaking examination. The candidate speaks English only. Transcribe English words only, verbatim, including fillers: Umm, let me think, uh... like, hmm. Okay, so, um, I mean, er, you know.";
 
 export class SpeakingNoSpeechError extends Error {
   readonly code = "no_speech" as const;
@@ -105,21 +113,24 @@ Output: English only. No quotation marks around everything, no "Here is…", no 
 async function runWhisper(
   openai: OpenAI,
   file: File,
-): Promise<{ raw: string; durationSec?: number }> {
+): Promise<{ raw: string; durationSec?: number; speech: SpeechMetrics | null }> {
   try {
     const verbose = await openai.audio.transcriptions.create({
       file,
       model: "whisper-1",
       language: "en",
       response_format: "verbose_json",
+      timestamp_granularities: ["word"],
       prompt: WHISPER_EN_PROMPT,
     });
+    const words = Array.isArray(verbose.words) ? verbose.words : [];
     return {
       raw: verbose.text ?? "",
       durationSec:
         typeof verbose.duration === "number" && verbose.duration > 0
           ? verbose.duration
           : undefined,
+      speech: words.length >= 3 ? computeSpeechMetrics(words) : null,
     };
   } catch (firstErr) {
     try {
@@ -130,7 +141,7 @@ async function runWhisper(
         response_format: "json",
         prompt: WHISPER_EN_PROMPT,
       });
-      return { raw: simple.text ?? "" };
+      return { raw: simple.text ?? "", speech: null };
     } catch {
       throw firstErr;
     }
@@ -143,7 +154,7 @@ export async function transcribeSpeakingAudio(
   fallbackDurationSec: number,
 ): Promise<TranscribeAudioResult> {
   let durationSec = fallbackDurationSec;
-  const { raw, durationSec: whisperDur } = await runWhisper(openai, file);
+  const { raw, durationSec: whisperDur, speech } = await runWhisper(openai, file);
   if (whisperDur != null) durationSec = whisperDur;
 
   const trimmedRaw = raw.trim();
@@ -172,5 +183,5 @@ export async function transcribeSpeakingAudio(
     throw new SpeakingNonEnglishError();
   }
 
-  return { raw: trimmedRaw, text, durationSec };
+  return { raw: trimmedRaw, text, durationSec, speech };
 }

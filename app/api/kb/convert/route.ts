@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { z } from "zod";
 import { requireOpenAiUser } from "@/lib/require-openai-user";
 import { sanitizeTiptapUserHtml } from "@/lib/sanitize-html-app";
@@ -73,7 +73,7 @@ export async function POST(req: Request) {
   const model = process.env.KB_OCR_MODEL?.trim() || "gpt-4.1-mini";
 
   try {
-    const openai = new OpenAI({ apiKey });
+    const openai = createOpenAI({ apiKey });
     const res = await openai.chat.completions.create({
       model,
       temperature: 0,

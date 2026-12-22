@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, Pause, Play, RotateCcw } from "lucide-react";
+import { Loader2, Pause, Play, RotateCcw, RotateCw } from "lucide-react";
 import { btnPrimary, btnSecondary } from "@/components/ielts/mistakes/mistake-ui";
 import { useMistakesT } from "@/components/ielts/mistakes/mistakes-i18n";
 
@@ -19,12 +19,15 @@ export function ClipAudioPlayer({
   startSec,
   endSec,
   approx = false,
+  autoPlay = false,
 }: {
   urls: string[];
   startSec: number;
   endSec: number | null;
   /** The clip window was estimated from the transcript, not word timings. */
   approx?: boolean;
+  /** Start the clip at once (the quiz: the user has just pressed a button). */
+  autoPlay?: boolean;
 }) {
   const { t } = useMistakesT();
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -35,6 +38,8 @@ export function ClipAudioPlayer({
   const [time, setTime] = useState(startSec);
   /** "clip" stops at endSec; "full" plays on to the end of the part. */
   const [mode, setMode] = useState<"clip" | "full">("clip");
+  /** Length of the whole part, once the audio's metadata has loaded. */
+  const [duration, setDuration] = useState<number | null>(null);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -62,6 +67,31 @@ export function ClipAudioPlayer({
     [],
   );
 
+  /**
+   * Move to any point of the part (the estimated clip is not always right).
+   * Keeps playing if it was playing, and stops cutting off at the clip end.
+   */
+  const seekTo = useCallback((sec: number) => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    setMode("full");
+    const target = Math.max(0, sec);
+    setTime(target);
+    if (audio.readyState >= 1) {
+      audio.currentTime = Math.min(target, Number.isFinite(audio.duration) ? audio.duration : target);
+    } else {
+      audio.addEventListener("loadedmetadata", () => { audio.currentTime = target; }, { once: true });
+      audio.load();
+    }
+  }, []);
+
+  const autoPlayedRef = useRef(false);
+  useEffect(() => {
+    if (!autoPlay || autoPlayedRef.current) return;
+    autoPlayedRef.current = true;
+    playFrom(startSec, "clip");
+  }, [autoPlay, playFrom, startSec]);
+
   const onTimeUpdate = () => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -79,9 +109,9 @@ export function ClipAudioPlayer({
     );
   }
 
-  const clipLength = endSec != null ? endSec - startSec : null;
-  const progress =
-    clipLength && clipLength > 0 ? Math.min(1, Math.max(0, (time - startSec) / clipLength)) : 0;
+  // The bar covers the whole part; the estimated clip is the darker band.
+  const barMax = duration ?? (endSec != null ? endSec + 30 : startSec + 120);
+  const pct = (sec: number) => `${Math.min(100, Math.max(0, (sec / barMax) * 100))}%`;
 
   return (
     <div className="rounded-xl border border-amber-200/70 bg-amber-50/60 p-3 dark:border-amber-500/20 dark:bg-amber-500/5">
@@ -93,6 +123,10 @@ export function ClipAudioPlayer({
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}
         onTimeUpdate={onTimeUpdate}
+        onLoadedMetadata={(e) => {
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d) && d > 0) setDuration(d);
+        }}
         onError={() => {
           setLoading(false);
           if (urlIndex + 1 < urls.length) setUrlIndex((i) => i + 1);
@@ -111,9 +145,13 @@ export function ClipAudioPlayer({
             className={btnPrimary}
             onClick={() => {
               const audio = audioRef.current;
-              // Resume inside the clip; otherwise start the clip over.
+              // After a seek ("full"), play from where the bar is. Otherwise
+              // resume inside the clip, or start the clip over.
               const resume =
-                audio && audio.currentTime > startSec && (endSec == null || audio.currentTime < endSec - 0.3);
+                audio &&
+                (mode === "full"
+                  ? audio.currentTime < (Number.isFinite(audio.duration) ? audio.duration - 0.3 : Infinity)
+                  : audio.currentTime > startSec && (endSec == null || audio.currentTime < endSec - 0.3));
               playFrom(resume ? audio!.currentTime : startSec, mode);
             }}
           >
@@ -130,14 +168,50 @@ export function ClipAudioPlayer({
         </button>
         <span className="ml-auto text-xs tabular-nums text-amber-800/80 dark:text-amber-200/80">
           {fmt(time)}
-          {endSec != null && mode === "clip" ? ` / ${fmt(endSec)}` : ""}
+          {endSec != null && mode === "clip" ? ` / ${fmt(endSec)}` : duration ? ` / ${fmt(duration)}` : ""}
         </span>
       </div>
-      {clipLength ? (
-        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-amber-200/60 dark:bg-amber-500/20">
-          <div className="h-full rounded-full bg-amber-500 transition-[width]" style={{ width: `${progress * 100}%` }} />
+      <div className="mt-3 flex items-center gap-2">
+        <button
+          type="button"
+          className="shrink-0 rounded-md p-1 text-amber-800/80 transition hover:bg-amber-100 dark:text-amber-200/80 dark:hover:bg-amber-500/10"
+          onClick={() => seekTo(time - 10)}
+          title="-10s"
+          aria-label="Back 10 seconds"
+        >
+          <RotateCcw className="h-4 w-4" aria-hidden />
+        </button>
+        <div className="relative h-5 flex-1">
+          <div className="pointer-events-none absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-amber-200/60 dark:bg-amber-500/20">
+            {endSec != null ? (
+              <div
+                className="absolute inset-y-0 bg-amber-300/80 dark:bg-amber-500/30"
+                style={{ left: pct(startSec), width: `calc(${pct(endSec)} - ${pct(startSec)})` }}
+              />
+            ) : null}
+            <div className="absolute inset-y-0 left-0 rounded-full bg-amber-500" style={{ width: pct(time) }} />
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={barMax}
+            step={0.5}
+            value={Math.min(time, barMax)}
+            onChange={(e) => seekTo(Number(e.target.value))}
+            aria-label="Seek"
+            className="absolute inset-0 h-5 w-full cursor-pointer appearance-none bg-transparent accent-amber-600 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-amber-600 [&::-webkit-slider-thumb]:shadow"
+          />
         </div>
-      ) : null}
+        <button
+          type="button"
+          className="shrink-0 rounded-md p-1 text-amber-800/80 transition hover:bg-amber-100 dark:text-amber-200/80 dark:hover:bg-amber-500/10"
+          onClick={() => seekTo(time + 10)}
+          title="+10s"
+          aria-label="Forward 10 seconds"
+        >
+          <RotateCw className="h-4 w-4" aria-hidden />
+        </button>
+      </div>
       <p className="mt-2 text-[11px] text-amber-800/70 dark:text-amber-200/70">
         {endSec == null
           ? t("audioNoTiming")

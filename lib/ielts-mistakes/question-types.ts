@@ -38,4 +38,6 @@ export type CardQuestionContext = {
   evidence: string;
   /** Correct answer, variants joined with " / ". */
   answer: string;
+  /** Listening: the sentence with the answer, to play in the quiz (null when unknown). */
+  audio?: { urls: string[]; startSec: number; endSec: number | null; approx: boolean } | null;
 };

@@ -20,7 +20,8 @@ import {
   persistPracticeDraftAndShare,
   upsertSpeakingPublicShare,
 } from "@/lib/ielts-speaking-public-share";
-import type { SpeakingFluencyMetrics } from "@/lib/ielts-speaking-fluency";
+import type { SpeakingFluencyMetrics, SpeechMetrics } from "@/lib/ielts-speaking-fluency";
+import { loadSpeechMetrics, saveSpeechMetrics } from "@/lib/ielts-speaking-speech-store";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import { transcribeSpeakingAudio } from "@/lib/ielts-speaking-transcribe";
 
@@ -28,7 +29,13 @@ function isAudioOnlyModel(model: string): boolean {
   return /audio|realtime/i.test(model);
 }
 
+/**
+ * Scoring listens to the audio only when OPENAI_SPEAKING_AUDIO_SCORING=1 (the
+ * audio models cost many times more). By default the answer is scored from the
+ * transcript plus the hesitation measured on the recording (fillers, pauses).
+ */
 function feedbackAudioModel(): string | null {
+  if (process.env.OPENAI_SPEAKING_AUDIO_SCORING !== "1") return null;
   const m = process.env.OPENAI_SPEAKING_FEEDBACK_MODEL?.trim();
   if (m && feedbackModelSupportsInputAudio(m)) return m;
   return null;
@@ -46,14 +53,13 @@ function feedbackModelSupportsInputAudio(model: string): boolean {
 
 function feedbackTextFallbackModel(): string {
   const candidates = [
-    process.env.OPENAI_WRITING_FEEDBACK_MODEL?.trim(),
-    process.env.OPENAI_MODEL?.trim(),
-    "gpt-4o",
+    process.env.OPENAI_SPEAKING_TEXT_MODEL?.trim(),
+    "gpt-4.1-mini",
   ];
   for (const m of candidates) {
     if (m && !isAudioOnlyModel(m)) return m;
   }
-  return "gpt-4o";
+  return "gpt-4.1-mini";
 }
 
 function isFeedbackModelOrAudioError(err: unknown): boolean {
@@ -82,6 +88,12 @@ async function requestSpeakingFeedback(
   const baseSystem = buildSpeakingFeedbackSystemPrompt(part, locale, textOnlyScoring);
   const system = extraSystem ? `${baseSystem}\n\n${extraSystem}` : baseSystem;
 
+  // Text only: two halves in parallel. One call writing the whole JSON takes
+  // 25–30 s on gpt-4.1-mini, past Netlify's 30 s limit; each half takes ~12 s.
+  if (userParts.every((p) => p.type === "text")) {
+    return requestSpeakingFeedbackInHalves(openai, model, system, userParts, locale);
+  }
+
   const response = await openai.chat.completions.create({
     model,
     temperature: 0.35,
@@ -96,6 +108,76 @@ async function requestSpeakingFeedback(
   const raw = response.choices[0]?.message?.content?.trim();
   if (!raw) throw new Error("empty_response");
   return parseSpeakingFeedbackJson(raw);
+}
+
+/**
+ * The bands need the stronger model (gpt-4.1-mini gives 6 / 6 / 6 / 6 to almost
+ * anything); the edits and model answer are fine on the mini model.
+ */
+function speakingBandsModel(): string {
+  return process.env.OPENAI_SPEAKING_SCORE_MODEL?.trim() || "gpt-4.1";
+}
+
+const SPEAKING_HALVES = [
+  {
+    keys: ["overall_band", "criteria", "next_steps"],
+    maxTokens: 1800,
+    strong: true,
+  },
+  {
+    keys: ["edits", "improved_answer"],
+    maxTokens: 2000,
+    strong: false,
+  },
+] as const;
+
+async function requestSpeakingFeedbackInHalves(
+  openai: OpenAI,
+  model: string,
+  system: string,
+  userParts: ChatCompletionContentPart[],
+  locale: "en" | "vi",
+): Promise<SpeakingFeedbackResult> {
+  const userText = userParts.map((p) => (p.type === "text" ? p.text : "")).join("\n\n");
+  const results = await Promise.allSettled(
+    SPEAKING_HALVES.map(async (half) => {
+      const response = await openai.chat.completions.create({
+        model: half.strong ? speakingBandsModel() : model,
+        temperature: half.strong ? 0.2 : 0.35,
+        messages: [
+          { role: "system", content: system },
+          {
+            role: "user",
+            content: `${userText}\n\nTHIS REQUEST: return ONLY a JSON object with the keys ${half.keys
+              .map((k) => `"${k}"`)
+              .join(", ")} (same shapes as above). Leave every other key out.${
+              locale === "vi" ? " Write every comment in Vietnamese." : ""
+            }`,
+          },
+        ],
+        response_format: { type: "json_object" },
+        max_tokens: half.maxTokens,
+      });
+      const raw = response.choices[0]?.message?.content?.trim();
+      if (!raw) throw new Error("empty_response");
+      return JSON.parse(raw) as Record<string, unknown>;
+    }),
+  );
+  const [scores, rewrite] = results;
+  if (scores.status === "rejected") throw scores.reason;
+  const merged: Record<string, unknown> = {
+    edits: [],
+    improved_answer:
+      locale === "vi"
+        ? "(Lần này chưa tạo được bài nói mẫu. Bấm chấm lại để xem.)"
+        : "(The model answer could not be made this time. Score again to see it.)",
+    ...(rewrite.status === "fulfilled" ? rewrite.value : {}),
+    ...scores.value,
+  };
+  if (rewrite.status === "rejected") {
+    console.warn("speaking feedback: edits / model answer half failed", rewrite.reason);
+  }
+  return parseSpeakingFeedbackJson(JSON.stringify(merged));
 }
 
 async function requestSpeakingFeedbackSafe(
@@ -226,6 +308,8 @@ export async function scoreSpeakingAnswer(
       : 30;
   let resolvedAudioPath = input.audioPath?.trim() ?? "";
   let userParts: ChatCompletionContentPart[];
+  // Fillers / pauses measured when the recording was uploaded (or just now).
+  let speech: SpeechMetrics | null = resolvedAudioPath ? await loadSpeechMetrics(resolvedAudioPath) : null;
 
   if (resolvedAudioPath) {
     const storage = requireServiceStorage();
@@ -240,9 +324,11 @@ export async function scoreSpeakingAnswer(
       const tr = await transcribeSpeakingAudio(openai, audioFile, 30);
       transcript = tr.text;
       durationSec = tr.durationSec;
+      speech = tr.speech ?? speech;
+      if (tr.speech) void saveSpeechMetrics(resolvedAudioPath, tr.speech);
     }
 
-    const fluencyForAudio = computeSpeakingFluency(transcript, durationSec);
+    const fluencyForAudio = computeSpeakingFluency(transcript, durationSec, speech);
     const userText = buildSpeakingFeedbackUserText(
       input.part,
       input.question,
@@ -284,7 +370,7 @@ export async function scoreSpeakingAnswer(
     resolvedAudioPath = "";
   }
 
-  const fluency = computeSpeakingFluency(transcript, durationSec);
+  const fluency = computeSpeakingFluency(transcript, durationSec, speech);
   const textOnlyUserText = buildSpeakingFeedbackUserText(
     input.part,
     input.question,

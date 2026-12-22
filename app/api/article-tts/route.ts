@@ -5,6 +5,7 @@ import {
   OPENAI_TTS_ARTICLE_MODEL,
   OPENAI_TTS_ARTICLE_SPEED,
   OPENAI_TTS_VOICE,
+  openAiTtsEnabled,
 } from "@/lib/openai-tts-config";
 import {
   assertOpenAiBudget,
@@ -26,7 +27,7 @@ export const maxDuration = 60;
 
 export async function GET() {
   return NextResponse.json({
-    available: Boolean(process.env.OPENAI_API_KEY?.trim()),
+    available: openAiTtsEnabled(),
   });
 }
 
@@ -58,9 +59,9 @@ function ttsErrorMessage(err: unknown): string {
 }
 
 export async function POST(req: Request) {
-  if (!process.env.OPENAI_API_KEY?.trim()) {
+  if (!openAiTtsEnabled()) {
     return NextResponse.json(
-      { error: "Article audio unavailable (missing API key)" },
+      { error: "Article audio: paid OpenAI voice is turned off (OPENAI_TTS_ENABLED)." },
       { status: 503 },
     );
   }

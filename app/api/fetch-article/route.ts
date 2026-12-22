@@ -1,30 +1,8 @@
 import { Readability } from "@mozilla/readability";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { parseHTML } from "linkedom";
 import { sanitizeArticlePayload } from "@/lib/article-junk-filter";
-
-// jsdom is loaded lazily — on Netlify's Node runtime its require chain
-// pulls in @exodus/bytes (ESM-only) and crashes the whole route module
-// with ERR_REQUIRE_ESM at import time. Dynamic-importing inside the
-// extractor lets us catch the failure instead of crashing the route.
-type JSDOMCtor = typeof import("jsdom").JSDOM;
-let cachedJSDOM: JSDOMCtor | null | "failed" = null;
-async function loadJSDOM(): Promise<JSDOMCtor | null> {
-    if (cachedJSDOM === "failed") return null;
-    if (cachedJSDOM) return cachedJSDOM;
-    try {
-        const mod = await import("jsdom");
-        cachedJSDOM = mod.JSDOM;
-        return cachedJSDOM;
-    } catch (e) {
-        console.error(
-            "[fetch-article] jsdom load failed",
-            e instanceof Error ? e.message : String(e),
-        );
-        cachedJSDOM = "failed";
-        return null;
-    }
-}
 
 export const runtime = "nodejs";
 
@@ -338,13 +316,8 @@ async function extractArticle(
     html: string,
     url: string,
 ): Promise<ArticlePayload | null> {
-    // Lazy-load JSDOM. On Netlify the import can throw ERR_REQUIRE_ESM —
-    // when that happens, bail cleanly instead of crashing the route.
-    const JSDOM = await loadJSDOM();
-    if (!JSDOM) return null;
-
-    const dom = new JSDOM(html, { url });
-    const doc = dom.window.document;
+    // linkedom, not jsdom: jsdom's require chain breaks on Netlify.
+    const doc = parseHTML(html).document as unknown as Document;
     const reader = new Readability(doc);
     const parsed = reader.parse();
 

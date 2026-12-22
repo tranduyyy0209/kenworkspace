@@ -67,7 +67,10 @@ export function VnexpressDailyNewsPanel() {
     setRefreshing(true);
     fetch("/api/vnexpress/list", { cache: "no-store" })
       .then(async (r) => {
-        const d = (await r.json()) as { items?: VnexpressListItemEn[]; error?: string };
+        // A timeout returns an HTML page, not JSON: say so plainly.
+        const d = (await r.json().catch(() => ({
+          error: `The news server took too long (HTTP ${r.status}). Press refresh to try again.`,
+        }))) as { items?: VnexpressListItemEn[]; error?: string };
         if (!alive) return;
         if (!r.ok || d.error) setError(d.error ?? `HTTP ${r.status}`);
         else {

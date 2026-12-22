@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { OPENAI_TTS_MODEL, OPENAI_TTS_VOICE } from "@/lib/openai-tts-config";
+import { OPENAI_TTS_MODEL, OPENAI_TTS_VOICE, openAiTtsEnabled } from "@/lib/openai-tts-config";
 import {
   assertOpenAiBudget,
   estimateTtsCostUsd,
@@ -15,7 +15,7 @@ import { isValidOpenAiTtsVoice } from "@/lib/tts-voice-preference";
 
 export async function GET() {
   return NextResponse.json({
-    available: Boolean(process.env.OPENAI_API_KEY?.trim()),
+    available: openAiTtsEnabled(),
   });
 }
 
@@ -25,9 +25,9 @@ const bodySchema = z.object({
 });
 
 export async function POST(req: Request) {
-  if (!process.env.OPENAI_API_KEY?.trim()) {
+  if (!openAiTtsEnabled()) {
     return NextResponse.json(
-      { error: "Examiner voice unavailable (missing API key)" },
+      { error: "Examiner voice: paid OpenAI voice is turned off (OPENAI_TTS_ENABLED)." },
       { status: 503 },
     );
   }

@@ -35,6 +35,7 @@ function clip(s: string): string {
 export async function loadCardContexts(
   userId: string,
   cards: { id: string; mistake_id: string | null }[],
+  opts: { audio?: boolean } = {},
 ): Promise<Record<string, CardQuestionContext>> {
   const mistakeIds = [...new Set(cards.map((c) => c.mistake_id).filter(Boolean))] as string[];
   if (mistakeIds.length === 0) return {};
@@ -53,7 +54,10 @@ export async function loadCardContexts(
       const skill = m.skill as string;
       if ((skill !== "reading" && skill !== "listening") || !m.set_id || !m.test_id || !q) return;
       try {
-        const built = await buildRedoQuestion(skill, m.set_id, m.test_id, q, { light: true });
+        const built = await buildRedoQuestion(skill, m.set_id, m.test_id, q, {
+          light: true,
+          tightClip: Boolean(opts.audio) && skill === "listening",
+        });
         if (!built || (!built.questionText && !built.evidence)) return;
         byMistake.set(m.id as string, {
           skill,
@@ -61,6 +65,7 @@ export async function loadCardContexts(
           questionText: clip(built.questionText),
           evidence: clip(built.evidence),
           answer: clip(answerWithOptions(built.expected, built.options)),
+          audio: opts.audio && built.audio && built.audio.endSec != null ? built.audio : null,
         });
       } catch {
         /* no context for this one */

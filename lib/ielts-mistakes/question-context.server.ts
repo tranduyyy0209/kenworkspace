@@ -183,13 +183,17 @@ function listeningClip(
   q: number,
   rawHtml: string | undefined,
   evidence: string,
+  /** Tight: just the sentence (paraphrase cards, spelling), not 30 s of lead-in. */
+  tight = false,
 ): Clip | null {
   const key = `${setId}:${testId}|${part}`;
   const duration = listeningAudioDurations[key];
 
   const dol = getDolListeningReviewForTest(setId, testId)?.[q]?.audioClip;
   if (dol && Number.isFinite(dol[0]) && Number.isFinite(dol[1]) && dol[1] > dol[0]) {
-    return { startSec: Math.max(0, dol[0] - 20), endSec: dol[1] + 3, approx: false };
+    return tight
+      ? { startSec: Math.max(0, dol[0] - 2), endSec: dol[1] + 1.5, approx: false }
+      : { startSec: Math.max(0, dol[0] - 20), endSec: dol[1] + 3, approx: false };
   }
 
   const stored = listeningAnswerTimelines[key];
@@ -208,8 +212,8 @@ function listeningClip(
       const from = sentenceOk ? t.sentenceStartSec! : t.startSec;
       const to = sentenceOk ? t.sentenceEndSec! : t.endSec + 3;
       return {
-        startSec: Math.max(0, from - 30),
-        endSec: to + 4,
+        startSec: Math.max(0, from - (tight ? 0.6 : 30)),
+        endSec: to + (tight ? 1 : 4),
         approx: false,
         // Timeline sentences carry the question marker as " 1 ," — drop it.
         answerSentence: sentenceOk
@@ -245,11 +249,9 @@ function listeningClip(
   const firstPara = listeningParagraphTimelines[key]?.[0]?.startSec;
   const speechStart = firstPara != null && firstPara < 120 ? firstPara : 20;
   const at = speechStart + (bestAt / total) * Math.max(1, duration - speechStart);
-  return {
-    startSec: Math.max(0, at - 40),
-    endSec: Math.min(duration, at + 30),
-    approx: true,
-  };
+  return tight
+    ? { startSec: Math.max(0, at - 12), endSec: Math.min(duration, at + 15), approx: true }
+    : { startSec: Math.max(0, at - 40), endSec: Math.min(duration, at + 30), approx: true };
 }
 
 /** Everything the redo screen needs for one question, from the bundled test data. */
@@ -258,8 +260,11 @@ export async function buildRedoQuestion(
   setId: string,
   testId: string,
   q: number,
-  /** light: question + evidence only (no transcript, no audio clip), for card context. */
-  opts: { light?: boolean } = {},
+  /**
+   * light: question + evidence only (no transcript, no audio clip), for card context.
+   * tightClip: with light, still find the audio, cut to just the answer's sentence.
+   */
+  opts: { light?: boolean; tightClip?: boolean } = {},
 ): Promise<RedoQuestion | null> {
   const key = answerKeyFor(skill, setId, testId);
   const expected = key?.[q];
@@ -318,7 +323,7 @@ export async function buildRedoQuestion(
     const evidenceRows = engnovateListeningEvidence[`${setId}|${testId}`];
     const evidenceText = plain(evidenceRows?.[q]?.evidence);
     let transcriptHtml: string | undefined;
-    if (!opts.light || !evidenceText) {
+    if (!opts.light || !evidenceText || opts.tightClip) {
       try {
         transcriptHtml = await getListeningTranscriptHtmlAsync(setId, testId, part);
       } catch {
@@ -326,9 +331,9 @@ export async function buildRedoQuestion(
       }
     }
     const transcript = opts.light ? "" : plain(transcriptHtml);
-    const clip = opts.light && evidenceText
+    const clip = opts.light && evidenceText && !opts.tightClip
       ? null
-      : listeningClip(setId, testId, part, q, transcriptHtml, evidenceText);
+      : listeningClip(setId, testId, part, q, transcriptHtml, evidenceText, Boolean(opts.tightClip));
     const options = decodeEntities(ctx.options ?? "");
     return {
       skill,

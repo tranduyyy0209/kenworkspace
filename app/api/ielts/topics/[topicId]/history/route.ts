@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getAuthUser } from "@/lib/get-auth-user";
 import { createClient } from "@supabase/supabase-js";
 import { loadTopicPracticeHistory } from "@/lib/speaking-topic-practice-history";
 import {
@@ -120,6 +121,10 @@ export async function DELETE(
   req: Request,
   { params }: { params: Promise<{ topicId: string }> },
 ) {
+  // Changes shared data with server rights: signed-in users only.
+  if (!(await getAuthUser(req))) {
+    return NextResponse.json({ error: "Sign in to make this change." }, { status: 401 });
+  }
   const { topicId } = await params;
   const url = new URL(req.url);
   const scope = url.searchParams.get("scope")?.trim() ?? "";

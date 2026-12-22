@@ -1,4 +1,4 @@
-import { JSDOM } from "jsdom";
+import { parseHTML } from "linkedom";
 
 /** Primary article column — excludes promos, “Elsewhere”, nav, etc. */
 function getBbcArticleRoot(doc: globalThis.Document): Element | null {
@@ -254,11 +254,8 @@ export function supplementBbcArticleImages(
 /** Resolve relative URLs in extracted fragment (BBC sometimes uses // or relative src). */
 export function absolutizeArticleHtml(html: string, baseHref: string): string {
   try {
-    const dom = new JSDOM(`<div id="__root">${html}</div>`, {
-      url: baseHref,
-      contentType: "text/html",
-    });
-    const root = dom.window.document.getElementById("__root");
+    const doc = parseHTML(`<!DOCTYPE html><html><body><div id="__root">${html}</div></body></html>`).document;
+    const root = doc.getElementById("__root");
     if (!root) return html;
     for (const el of root.querySelectorAll("[src]")) {
       const s = el.getAttribute("src");

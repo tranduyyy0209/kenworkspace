@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 export async function GET() {
@@ -17,6 +18,10 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  // Writes use the service role: only signed-in users may add.
+  if (!(await getAuthUser(req))) {
+    return NextResponse.json({ error: "Sign in to add writing topics." }, { status: 401 });
+  }
   try {
     const body = await req.json();
     const name =

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireOpenAiUser } from "@/lib/require-openai-user";
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { z } from "zod";
 
 const schema = z.object({
@@ -79,7 +79,7 @@ export async function POST(req: Request) {
     : `Selected text:\n"${selectedText}"`;
 
   try {
-    const openai = new OpenAI({ apiKey });
+    const openai = createOpenAI({ apiKey });
     const response = await openai.chat.completions.create({
       model:
         process.env.OPENAI_INLINE_REVIEW_MODEL ||

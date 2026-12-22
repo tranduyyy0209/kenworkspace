@@ -37,6 +37,37 @@ export default async function NewsIndexPage({
   if (params.gsection) hubParams.set("gsection", params.gsection);
   const guardianHubSection = parseGuardianHubSectionParam(hubParams);
 
+  return (
+    <Suspense
+      fallback={
+        <HomeSkeleton
+          layout={isGuardian || isExports || isBongda ? "category" : "featured"}
+        />
+      }
+    >
+      <NewsHubWithData
+        isGuardian={isGuardian}
+        loadEngoo={!isGuardian && !isExports && !isBongda}
+        guardianHubSection={guardianHubSection}
+      />
+    </Suspense>
+  );
+}
+
+/**
+ * Fetches the first list inside the Suspense boundary, so the page shell and
+ * skeleton reach the browser at once instead of waiting for Engoo / the
+ * Guardian (this await used to sit above the Suspense and hold the whole page).
+ */
+async function NewsHubWithData({
+  isGuardian,
+  loadEngoo,
+  guardianHubSection,
+}: {
+  isGuardian: boolean;
+  loadEngoo: boolean;
+  guardianHubSection: ReturnType<typeof parseGuardianHubSectionParam>;
+}) {
   let guardianHubInitialBySection: GuardianHubInitialBySection | null = null;
   let engooInitial: EngooListApiResponse | null = null;
 
@@ -49,22 +80,14 @@ export default async function NewsIndexPage({
     if (sectionItems?.length) {
       guardianHubInitialBySection[guardianHubSection] = sectionItems;
     }
-  } else if (!isExports && !isBongda) {
+  } else if (loadEngoo) {
     engooInitial = await fetchEngooDefaultItems(18).catch(() => null);
   }
 
   return (
-    <Suspense
-      fallback={
-        <HomeSkeleton
-          layout={isGuardian || isExports || isBongda ? "category" : "featured"}
-        />
-      }
-    >
-      <DailyNewsHub
-        guardianHubInitialBySection={guardianHubInitialBySection}
-        engooInitial={engooInitial}
-      />
-    </Suspense>
+    <DailyNewsHub
+      guardianHubInitialBySection={guardianHubInitialBySection}
+      engooInitial={engooInitial}
+    />
   );
 }

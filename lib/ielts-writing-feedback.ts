@@ -8,7 +8,7 @@ import {
 export const WRITING_FEEDBACK_MIN_WORDS_TASK1 = 50;
 export const WRITING_FEEDBACK_MIN_WORDS_TASK2 = 80;
 
-const task1ImageUrlSchema = z
+export const task1ImageUrlSchema = z
   .string()
   .max(800_000)
   .refine(
@@ -122,7 +122,8 @@ export const writingFeedbackResponseSchema = z.object({
     )
     .max(12),
   next_steps: z.array(z.string()).max(8),
-  improved_answer: z.string().min(40).max(12_000),
+  // May be empty: it is written in its own part, which can fail or time out.
+  improved_answer: z.string().max(12_000),
   paragraph_feedback: z.array(paragraphFeedbackSchema).max(6).optional(),
   structure_guide: structureGuideSchema.optional(),
   vocabulary: z.array(vocabularyItemSchema).max(10).optional(),

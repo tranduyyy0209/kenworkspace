@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { z } from "zod";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { openAiAccessDeniedResponse, userHasOpenAiAccess } from "@/lib/openai-feature-access";
@@ -98,7 +98,7 @@ export async function POST(req: Request) {
     example: htmlToPlain(r.example ?? "").slice(0, 240),
   }));
 
-  const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+  const openai = createOpenAI({ apiKey: process.env.OPENAI_API_KEY });
   const batches: (typeof items)[] = [];
   for (let i = 0; i < items.length; i += BATCH) batches.push(items.slice(i, i + BATCH));
 

@@ -3,6 +3,7 @@ import { runCalendarReminderSweep } from "@/lib/push/send-calendar-reminder";
 import { runVocabGateReminderSweepForAllUsers } from "@/lib/push/send-vocab-gate-sweep";
 import { runVocabReminderSweep } from "@/lib/push/send-vocab-reminder";
 import { runDailyTasksReminderSweep } from "@/lib/push/send-daily-tasks-reminder";
+import { runWeeklyReportSweep } from "@/lib/push/send-weekly-report";
 import { isWebPushConfigured } from "@/lib/push/web-push-config";
 import { getSiteUrl } from "@/lib/site-url";
 import { getSupabaseServiceClient } from "@/lib/supabase-server";
@@ -47,7 +48,7 @@ export async function GET(req: Request) {
     }
     const siteUrl = getSiteUrl();
     // Isolated sweeps: one throwing (DB blip, bad row) must not take down the others.
-    const [calendar, vocab, vocabGate, dailyTasks] = await Promise.all([
+    const [calendar, vocab, vocabGate, dailyTasks, weeklyReport] = await Promise.all([
       runCalendarReminderSweep(db, siteUrl).catch((e) => {
         console.error("calendar-reminders: calendar sweep", e);
         return { checked: 0, sent: 0, errors: 0 };
@@ -64,18 +65,21 @@ export async function GET(req: Request) {
         console.error("calendar-reminders: daily-tasks sweep", e);
         return { sent: 0, errors: 0, skipped: `error: ${e instanceof Error ? e.message : String(e)}` };
       }),
+      // Sunday 19:00 only (no-op the rest of the week).
+      runWeeklyReportSweep(db, siteUrl),
     ]);
     return NextResponse.json({
       ok: true,
       // If false on Netlify, sweeps no-op — still HTTP 200. Set NEXT_PUBLIC_VAPID_PUBLIC_KEY + VAPID_PRIVATE_KEY + VAPID_SUBJECT and redeploy.
       webPushConfigured: isWebPushConfigured(),
       checked: calendar.checked,
-      sent: calendar.sent + vocab.sent + vocabGate.sent + dailyTasks.sent,
-      errors: calendar.errors + vocab.errors + vocabGate.errors + dailyTasks.errors,
+      sent: calendar.sent + vocab.sent + vocabGate.sent + dailyTasks.sent + weeklyReport.sent,
+      errors: calendar.errors + vocab.errors + vocabGate.errors + dailyTasks.errors + weeklyReport.errors,
       calendar,
       vocab,
       vocabGate,
       dailyTasks,
+      weeklyReport,
     });
   } catch (e) {
     console.error("calendar-reminders cron", e);

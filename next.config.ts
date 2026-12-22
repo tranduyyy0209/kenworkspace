@@ -52,6 +52,13 @@ const nextConfig: NextConfig = {
             "**/data/progress.sqlite",
             "**/data/lichess_db_puzzle.csv",
             "**/data/lichess_db_puzzle.csv.zst",
+            // ffmpeg (37 MB) only packages videos, which cannot finish in a
+            // 30 s Netlify function: keep it out of the deployed bundle.
+            ...(process.env.NETLIFY ? ["**/node_modules/@ffmpeg-installer/**"] : []),
+            // jsdom is no longer imported by any route (linkedom instead).
+            "**/node_modules/jsdom/**",
+            // Local runtime caches (e.g. Google TTS clips): never part of a deploy.
+            "**/.data/**",
         ],
     },
     serverExternalPackages: [

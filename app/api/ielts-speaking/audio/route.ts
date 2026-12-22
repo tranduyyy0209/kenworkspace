@@ -1,5 +1,7 @@
+import type { SpeechMetrics } from "@/lib/ielts-speaking-fluency";
+import { saveSpeechMetrics } from "@/lib/ielts-speaking-speech-store";
 import { NextResponse } from "next/server";
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { z } from "zod";
 import {
   audioExtensionFromMime,
@@ -245,6 +247,7 @@ export async function POST(req: Request) {
     const fallbackDuration = estimateDurationFromAudioBytes(buffer.length);
     let clipText: string;
     let durationSec: number;
+    let speech: SpeechMetrics | null = null;
 
     if (skipTranscribe && clipTextFromForm) {
       clipText = clipTextFromForm;
@@ -263,7 +266,7 @@ export async function POST(req: Request) {
         );
       }
       await assertOpenAiBudget(req, estimateWhisperCostUsd(durationSec));
-      const openai = new OpenAI({ apiKey });
+      const openai = createOpenAI({ apiKey });
       const whisperFile = whisperFileFromBuffer(buffer, ext, contentType);
       const transcribed = await transcribeSpeakingAudio(
         openai,
@@ -272,6 +275,7 @@ export async function POST(req: Request) {
       );
       clipText = transcribed.text;
       durationSec = transcribed.durationSec;
+      speech = transcribed.speech;
       void recordWhisperUsage(durationSec);
     }
 
@@ -280,6 +284,7 @@ export async function POST(req: Request) {
       text: clipText,
       durationSec,
       recordedAt,
+      speech,
     };
 
     if (!persist) {
@@ -304,6 +309,7 @@ export async function POST(req: Request) {
       replacePrevious,
     });
 
+    if (persisted.audioPath) await saveSpeechMetrics(persisted.audioPath, speech);
     return NextResponse.json({
       ...base,
       transcript: persisted.transcript,

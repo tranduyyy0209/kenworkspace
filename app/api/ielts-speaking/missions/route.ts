@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireOpenAiUser } from "@/lib/require-openai-user";
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import type { SpeakingPart } from "@/lib/ielts-speaking-feedback";
 import {
   buildSpeakingMissionsSystemPrompt,
@@ -64,7 +64,7 @@ export async function POST(req: Request) {
       });
     }
 
-    const openai = new OpenAI({ apiKey });
+    const openai = createOpenAI({ apiKey });
     try {
       const response = await openai.chat.completions.create({
         model: missionsModel(),
@@ -134,7 +134,7 @@ export async function POST(req: Request) {
       });
     }
 
-    const openai = new OpenAI({ apiKey });
+    const openai = createOpenAI({ apiKey });
     try {
       const response = await openai.chat.completions.create({
         model: missionsModel(),
@@ -186,7 +186,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, missions: fallback, fallback: true });
   }
 
-  const openai = new OpenAI({ apiKey });
+  const openai = createOpenAI({ apiKey });
   try {
     const response = await openai.chat.completions.create({
       model: missionsModel(),

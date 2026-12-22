@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireOpenAiUser } from "@/lib/require-openai-user";
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { z } from "zod";
 import type { MockScoredQuestion } from "@/lib/ielts-speaking-mock-score";
 import {
@@ -82,7 +82,7 @@ export async function POST(req: Request) {
   }
 
   const { questions, locale = "en" } = parsed.data;
-  const openai = new OpenAI({ apiKey });
+  const openai = createOpenAI({ apiKey });
   const db = supabaseForUserData();
 
   const scored = await runPool(questions, 2, async (q: MockScoreQuestionInput) => {

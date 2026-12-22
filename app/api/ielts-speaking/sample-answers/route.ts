@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireOpenAiUser } from "@/lib/require-openai-user";
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import type { SpeakingPart } from "@/lib/ielts-speaking-feedback";
 import { isSampleAnswerBand65Quality } from "@/lib/speaking-sample-answers";
 import {
@@ -52,7 +52,7 @@ export async function POST(req: Request) {
   }
 
   const part = parsed.data.part as SpeakingPart;
-  const openai = new OpenAI({ apiKey });
+  const openai = createOpenAI({ apiKey });
   const isBatch = parsed.data.action === "generate_batch";
   const userPrompt = isBatch
     ? buildSampleAnswersBatchPrompt(parsed.data)

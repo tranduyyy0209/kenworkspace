@@ -1,6 +1,6 @@
 import { Readability } from "@mozilla/readability";
 import { NextRequest, NextResponse } from "next/server";
-import { JSDOM } from "jsdom";
+import { parseHTML } from "linkedom";
 import {
   absolutizeArticleHtml,
   mergeReadabilityWithBbcMainFallback,
@@ -82,7 +82,8 @@ export async function GET(req: NextRequest) {
         );
       }
 
-      const dom = new JSDOM(html, { url: articleUrl.toString() });
+      // linkedom, not jsdom: jsdom crashes the Netlify function on import.
+      const dom = { window: { document: parseHTML(html).document as unknown as Document } };
       let parsed: ReturnType<Readability["parse"]>;
       try {
         const reader = new Readability(dom.window.document);

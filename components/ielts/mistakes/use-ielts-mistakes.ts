@@ -186,6 +186,43 @@ export function useIeltsMistakes() {
     return changed;
   }, []);
 
+  /**
+   * Gets the cards ready for the quiz, once per visit:
+   * 1. vocabulary cards (a word with its Vietnamese meaning) are copied to
+   *    Flashcards and left out of the paraphrase review;
+   * 2. paraphrase cards without a pattern get one, plus a tip and three
+   *    distractors (a few rounds of up to 36 cards).
+   * Quietly does nothing on errors: the quiz falls back to other cards' wording.
+   */
+  const prepareCards = useCallback(async (): Promise<void> => {
+    const res = await authFetch("/api/ielts-mistakes/cards/move-vocab", { method: "POST" });
+    if (res.ok) {
+      const data = await readJson<{ moved: number }>(res);
+      if (data.moved > 0) await reload();
+    }
+    for (let round = 0; round < 4; round++) {
+      const r = await authFetch("/api/ielts-mistakes/cards/enrich", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      if (!r.ok) break;
+      const data = await readJson<{ cards: IeltsParaphraseCard[]; remaining: boolean }>(r);
+      if (data.cards.length) {
+        const byId = new Map(data.cards.map((c) => [c.id, c]));
+        setCards((prev) => prev.map((c) => byId.get(c.id) ?? c));
+      }
+      if (!data.remaining) break;
+    }
+  }, [reload]);
+
+  /** Cards updated elsewhere (e.g. enriched by the quiz) replace their old copies. */
+  const mergeCards = useCallback((updated: IeltsParaphraseCard[]) => {
+    if (!updated.length) return;
+    const byId = new Map(updated.map((c) => [c.id, c]));
+    setCards((prev) => prev.map((c) => byId.get(c.id) ?? c));
+  }, []);
+
   const refreshNow = useCallback(() => setNow(Date.now()), []);
 
   const derived = useMemo(() => {
@@ -193,7 +230,7 @@ export function useIeltsMistakes() {
       .filter((m) => m.redoStage < REDO_DONE_STAGE && isDue(m.redoDueAt, now))
       .sort((a, b) => Date.parse(a.redoDueAt!) - Date.parse(b.redoDueAt!));
     const dueCards = cards
-      .filter((c) => isDue(c.dueAt, now))
+      .filter((c) => isParaphraseCard(c) && isDue(c.dueAt, now))
       .sort((a, b) => a.box - b.box || Date.parse(a.dueAt) - Date.parse(b.dueAt));
     return { dueRedo, dueCards };
   }, [mistakes, cards, now]);
@@ -215,7 +252,16 @@ export function useIeltsMistakes() {
     patchCard,
     removeCard,
     refineCards,
+    prepareCards,
+    mergeCards,
   };
+}
+
+const VIETNAMESE = /[ăâđêôơưàáảãạèéẻẽẹìíỉĩịòóỏõọùúủũụỳýỷỹỵ]/i;
+
+/** A real paraphrase pair (both sides English), not a vocabulary card. */
+export function isParaphraseCard(c: IeltsParaphraseCard): boolean {
+  return !c.flashcardId && !VIETNAMESE.test(c.front) && !VIETNAMESE.test(c.back);
 }
 
 export type IeltsMistakesApi = ReturnType<typeof useIeltsMistakes>;

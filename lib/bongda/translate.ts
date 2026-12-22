@@ -99,8 +99,7 @@ export async function translateTitles(titles: string[]): Promise<string[]> {
     }
   }
   const { aiTranslateSegments } = await import("@/lib/bongda/ai-translate");
-  const { recordOpenAiSpend } = await import("@/lib/openai-usage-budget");
+  // Spend is recorded by the OpenAI client itself (lib/openai-client.ts).
   const ai = await aiTranslateSegments(titles, "news");
-  await recordOpenAiSpend(ai.usd).catch(() => undefined);
   return ai.segments;
 }

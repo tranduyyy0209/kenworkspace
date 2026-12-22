@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { requireOpenAiUser } from "@/lib/require-openai-user";
 import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { Chess } from "chess.js";
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+const openai = createOpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
 type RequestBody =
   | {

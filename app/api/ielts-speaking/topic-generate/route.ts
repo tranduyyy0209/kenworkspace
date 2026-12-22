@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireOpenAiUser } from "@/lib/require-openai-user";
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import {
   buildTopicGenerateSystemPrompt,
   buildTopicQuestionsPrompt,
@@ -53,7 +53,7 @@ export async function POST(req: Request) {
           parsed.data.existingVocab ?? [],
         );
 
-  const openai = new OpenAI({ apiKey });
+  const openai = createOpenAI({ apiKey });
 
   try {
     const response = await openai.chat.completions.create({

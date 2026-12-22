@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireOpenAiUser } from "@/lib/require-openai-user";
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { isValidOpenAiTtsVoice } from "@/lib/tts-voice-preference";
 
 async function createRealtimeEphemeralKey(voiceParam: string | null) {
@@ -11,7 +11,7 @@ async function createRealtimeEphemeralKey(voiceParam: string | null) {
             { status: 500 },
         );
     }
-    const client = new OpenAI({ apiKey });
+    const client = createOpenAI({ apiKey });
     const tools =
         process.env.HOME_ASSISTANT_MCP_ENDPOINT && process.env.HOME_ASSISTANT_TOKEN
             ? [

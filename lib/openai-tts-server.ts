@@ -1,4 +1,4 @@
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import {
   OPENAI_TTS_ARTICLE_CHUNK_MAX,
   OPENAI_TTS_MODEL,
@@ -23,7 +23,7 @@ export async function synthesizeOpenAiSpeechMp3(
     throw new Error("OpenAI API key not configured");
   }
   const maxInput = opts?.maxInputChars ?? OPENAI_TTS_ARTICLE_CHUNK_MAX;
-  const openai = new OpenAI({ apiKey });
+  const openai = createOpenAI({ apiKey });
   const speech = await openai.audio.speech.create({
     model: opts?.model ?? OPENAI_TTS_MODEL,
     voice: opts?.voice ?? OPENAI_TTS_VOICE,

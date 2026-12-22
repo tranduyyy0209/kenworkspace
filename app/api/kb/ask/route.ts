@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { z } from "zod";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { openAiAccessDeniedResponse, userHasOpenAiAccess } from "@/lib/openai-feature-access";
@@ -202,7 +203,7 @@ export async function POST(req: Request) {
   // Answering needs care (right topic, no mixing of procedures): gpt-4.1 is clearly better than mini here.
   const model = process.env.KB_ANSWER_MODEL?.trim() || "gpt-4.1";
   const condenseModel = "gpt-4.1-mini";
-  const openai = new OpenAI({ apiKey });
+  const openai = createOpenAI({ apiKey });
   const db = supabaseForUserData();
 
   try {

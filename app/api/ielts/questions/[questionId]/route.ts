@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getAuthUser } from "@/lib/get-auth-user";
 import { createClient } from "@supabase/supabase-js";
 function getSupabase() {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -12,6 +13,10 @@ export async function PATCH(req: Request, { params }: {
         questionId: string;
     }>;
 }) {
+  // Changes shared data with server rights: signed-in users only.
+  if (!(await getAuthUser(req))) {
+    return NextResponse.json({ error: "Sign in to make this change." }, { status: 401 });
+  }
     const { questionId } = await params;
     try {
         const body = await req.json();
@@ -40,11 +45,15 @@ export async function PATCH(req: Request, { params }: {
         return NextResponse.json({ error: "Failed to update question" }, { status: 500 });
     }
 }
-export async function DELETE(_req: Request, { params }: {
+export async function DELETE(req: Request, { params }: {
     params: Promise<{
         questionId: string;
     }>;
 }) {
+  // Changes shared data with server rights: signed-in users only.
+  if (!(await getAuthUser(req))) {
+    return NextResponse.json({ error: "Sign in to make this change." }, { status: 401 });
+  }
     const { questionId } = await params;
     try {
         const supabase = getSupabase();

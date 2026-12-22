@@ -11,6 +11,18 @@ import { createArticleReadLoadGeneration } from "@/lib/article-read-load-generat
 import { TRANSLATED_READ_BODY_CLASS } from "@/lib/translated-read-body-class";
 import type { StoryClient } from "@/lib/translated-story-client";
 
+/**
+ * Some translations come back with "2. 7 billion" for 2.7: the voice reads
+ * "2." as a sentence end and stops. Join them, but only before a unit or
+ * amount word, so a real sentence end ("…in 2025. 5 people") is left alone.
+ */
+function joinSplitDecimals(html: string): string {
+  return html.replace(
+    /(\b\d{1,3})\. (\d+)(?=\s*(?:%|percent|billion|million|trillion|thousand|times|km|m2|kg|ha|tonnes?|tons?|points?|degrees?|meters?|metres?|square|hectares?|USD|VND|dong|years?|months?|days?|hours?)\b|%)/gi,
+    "$1.$2",
+  );
+}
+
 export interface TranslatedNewsReaderProps {
   client: StoryClient;
   /** Hub link and its label ("← Football"). */
@@ -84,7 +96,7 @@ function TranslatedReadInner({ client, backHref, backLabel, site, onRead }: Tran
   const untranslated = data?.translated === false;
 
   const title = data?.title;
-  const html = data?.html;
+  const html = data?.html ? joinSplitDecimals(data.html) : data?.html;
 
   return (
     <div className="relative min-h-screen w-full bg-zinc-100/90 pb-20 font-sans text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">

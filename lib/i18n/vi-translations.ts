@@ -2218,6 +2218,7 @@ export const viTranslations = {
     writingFeedbackDisclaimer:
       "Band ước lượng chỉ để tham khảo — không phải điểm thi chính thức. Tự sửa bài rồi gửi cô. Không có bài mẫu viết hộ.",
     writingFeedbackOverallBand: "Overall ước lượng",
+    writingBandTrendTitle: "Điểm tổng {n} lần chấm gần nhất",
     writingFeedbackOverallBandHint: "Trung bình 4 tiêu chí (làm tròn theo chuẩn IELTS)",
     writingFeedbackUniformBandsWarning:
       "Bốn tiêu chí cùng một band — AI hay gom về một số (vd 6.0). Band chỉ tham khảo; điểm cô chữa quan trọng hơn. Thử bấm gợi ý lại nếu thấy lạ.",
@@ -2301,6 +2302,9 @@ export const viTranslations = {
     speakingFluencyWpm: "Tốc độ (WPM)",
     speakingFluencyWords: "Từ",
     speakingFluencyFillers: "Filler",
+    speakingHesitationTitle: "Ngập ngừng (đo trên bản ghi)",
+    speakingHesitationNoFillers: "không có từ đệm",
+    speakingHesitationPauses: "{n} lần ngừng từ 1,2 giây ({long} lần trên 2,5 giây, lâu nhất {max} giây)",
     speakingFluencyDuration: "Thời lượng",
     speakingAiLiveTitle: "Hỏi đáp trực tiếp với AI",
     speakingAiLiveHint:

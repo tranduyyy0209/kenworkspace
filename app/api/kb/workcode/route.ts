@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { z } from "zod";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { openAiAccessDeniedResponse, userHasOpenAiAccess } from "@/lib/openai-feature-access";
@@ -54,7 +54,7 @@ export async function POST(req: Request) {
   const note = parsed.data.note?.trim();
 
   try {
-    const r = await new OpenAI({ apiKey }).chat.completions.create({
+    const r = await createOpenAI({ apiKey }).chat.completions.create({
       model: "gpt-4.1-mini",
       temperature: 0,
       max_tokens: 200,

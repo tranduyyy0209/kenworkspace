@@ -11,6 +11,10 @@ import { resolveTask1ImageForFeedback } from "@/lib/writing-task1-chart/storage"
 
 export type WritingFeedbackState = {
   feedback: WritingFeedbackResult;
+  /** Just scored now (not loaded from storage): the page adds it to the band history. */
+  fresh?: boolean;
+  /** Word count of the essay that was scored. */
+  words?: number;
   imageFallback?: boolean;
   uniformBands?: boolean;
 };
@@ -93,6 +97,8 @@ export function useWritingFeedback(locale: "en" | "vi") {
 
         const state: WritingFeedbackState = {
           feedback: data.feedback,
+          fresh: true,
+          words,
           imageFallback: data.imageFallback,
           uniformBands: data.uniformBands,
         };

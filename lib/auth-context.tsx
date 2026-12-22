@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode, } from "react";
 import { dedupeClientFetch } from "@/lib/client-api-dedupe";
 import { bustShellInit, fetchShellInit } from "@/lib/shell-init";
+import { installFriendlyJsonErrors } from "@/lib/friendly-json-errors";
 export type AuthUser = {
     id: string;
     username: string;
@@ -35,6 +36,53 @@ export function getLastStoredUsername(): string | null {
 export function getAuthToken(): string | null {
     return getStored().token;
 }
+/**
+ * Every request from this app to its own /api/ routes carries the login token,
+ * even when a call site uses plain fetch(). Many IELTS calls (Speaking upload,
+ * scoring, sample answers, examiner…) forgot it: they only worked in local dev,
+ * where AI routes skip the login check, and failed on Netlify as "OpenAI
+ * features are limited to authorized accounts".
+ */
+function installAuthFetch(): void {
+    if (typeof window === "undefined")
+        return;
+    const w = window as Window & { __kenAuthFetch?: boolean };
+    if (w.__kenAuthFetch)
+        return;
+    w.__kenAuthFetch = true;
+    const original = window.fetch.bind(window);
+    window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+        try {
+            const token = window.localStorage.getItem(AUTH_TOKEN_KEY);
+            if (token) {
+                const rawUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+                const url = new URL(rawUrl, window.location.href);
+                if (url.origin === window.location.origin && url.pathname.startsWith("/api/")) {
+                    if (input instanceof Request && !init) {
+                        if (!input.headers.has("Authorization")) {
+                            const headers = new Headers(input.headers);
+                            headers.set("Authorization", `Bearer ${token}`);
+                            return original(new Request(input, { headers }));
+                        }
+                    }
+                    else {
+                        const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+                        if (!headers.has("Authorization")) {
+                            headers.set("Authorization", `Bearer ${token}`);
+                            return original(input, { ...init, headers });
+                        }
+                    }
+                }
+            }
+        }
+        catch {
+            /* fall through to the plain request */
+        }
+        return original(input, init);
+    };
+}
+installAuthFetch();
+installFriendlyJsonErrors();
 export function getAuthHeaders(): Record<string, string> {
     const token = getAuthToken();
     return token ? { Authorization: `Bearer ${token}` } : {};

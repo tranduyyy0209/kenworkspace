@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { openAiAccessDeniedResponse, userHasOpenAiAccess } from "@/lib/openai-feature-access";
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { z } from "zod";
 import {
   buildDiaryTitledEntry,
@@ -9,7 +9,7 @@ import {
 import { getAuthUser } from "@/lib/get-auth-user";
 import { diaryHtmlToCheckText } from "@/lib/diary-check-text";
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+const openai = createOpenAI({ apiKey: process.env.OPENAI_API_KEY });
 const MODEL = process.env.OPENAI_MODEL ?? "gpt-4.1-mini";
 
 const DIARY_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;

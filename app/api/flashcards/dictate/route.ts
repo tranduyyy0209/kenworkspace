@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { getAuthUser } from "@/lib/get-auth-user";
 import {
   assertOpenAiBudget,
@@ -44,7 +44,7 @@ export async function POST(req: Request) {
     const durationSec = estimateDurationFromAudioBytes(buffer.length);
     await assertOpenAiBudget(req, estimateWhisperCostUsd(durationSec));
 
-    const openai = new OpenAI({ apiKey });
+    const openai = createOpenAI({ apiKey });
     const transcription = await openai.audio.transcriptions.create({
       file,
       model: "whisper-1",

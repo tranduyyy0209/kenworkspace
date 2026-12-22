@@ -155,6 +155,25 @@ function FluencyStats({
         </p>
         <p className="text-zinc-500">{t("speakingFluencyDuration")}</p>
       </div>
+      {fluency.speech ? (
+        <div className="col-span-2 border-t border-zinc-100 pt-2 text-left text-zinc-600 dark:border-zinc-700 dark:text-zinc-300 sm:col-span-4">
+          <p>
+            <span className="font-semibold text-zinc-800 dark:text-zinc-100">{t("speakingHesitationTitle")}: </span>
+            {Object.entries(fluency.speech.fillers).length
+              ? Object.entries(fluency.speech.fillers)
+                  .sort((a, b) => b[1] - a[1])
+                  .map(([w, n]) => `“${w}” ×${n}`)
+                  .join(" · ")
+              : t("speakingHesitationNoFillers")}
+          </p>
+          <p className="mt-0.5">
+            {t("speakingHesitationPauses")
+              .replace("{n}", String(fluency.speech.pauseCount))
+              .replace("{long}", String(fluency.speech.longPauseCount))
+              .replace("{max}", String(fluency.speech.longestPauseSec))}
+          </p>
+        </div>
+      ) : null}
     </div>
   );
 }

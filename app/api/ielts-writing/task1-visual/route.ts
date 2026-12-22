@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireOpenAiUser } from "@/lib/require-openai-user";
-import OpenAI from "openai";
+import { createOpenAI } from "@/lib/openai-client";
 import { generateTask1ChartImageUrl } from "@/lib/writing-task1-chart/generate-visual";
 import { task1VisualRequestSchema } from "@/lib/writing-task1-chart-api";
 
@@ -28,7 +28,7 @@ export async function POST(req: Request) {
   }
 
   const locale = parsed.data.locale ?? "en";
-  const openai = new OpenAI({ apiKey });
+  const openai = createOpenAI({ apiKey });
 
   try {
     const imageUrl = await generateTask1ChartImageUrl(
