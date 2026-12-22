@@ -73,7 +73,6 @@ const nextConfig: NextConfig = {
         // pure JS, but we keep it external so webpack doesn't try to
         // bundle the connection-pool internals).
         "pg",
-        "playwright-core",
         // ws bundles optional native bindings (bufferutil/utf-8-validate) that
         // webpack stubs incorrectly, causing "bufferUtil.mask is not a function".
         "ws",
@@ -200,11 +199,6 @@ const nextConfig: NextConfig = {
         proxyClientMaxBodySize: "25gb",
         serverActions: { bodySizeLimit: "100mb" },
         optimizePackageImports: [
-            "@radix-ui/react-slot",
-            "@radix-ui/react-dialog",
-            "@radix-ui/react-dropdown-menu",
-            "@radix-ui/react-select",
-            "@radix-ui/react-icons",
             "lucide-react",
             "date-fns",
             "date-fns-tz",

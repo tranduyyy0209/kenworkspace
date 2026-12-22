@@ -3,7 +3,7 @@
  * `Date.UTC`, never local-machine time, so results never depend on server or
  * browser timezone (same house style as `addCalendarDaysYmd` in
  * lib/push/send-calendar-reminder.ts). Calendar events already store wall-clock
- * date/time strings (see lib/calendar/wall-storage-convert.ts); this module
+ * date/time strings (wall-clock date/time strings); this module
  * only ever manipulates the date *string*, never an instant.
  */
 
