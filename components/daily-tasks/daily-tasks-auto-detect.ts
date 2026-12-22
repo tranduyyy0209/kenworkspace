@@ -1,5 +1,9 @@
 import { ieltsGuestFetch } from "@/lib/ielts-guest-fetch";
-import { IELTS_MISTAKE_LOG_COUNTER_KEY, IELTS_MISTAKE_LOG_DAILY_TASK_ID } from "@/lib/daily-ielts-mistake-log-task";
+import {
+  IELTS_MISTAKE_LOG_COUNTER_KEY,
+  IELTS_MISTAKE_LOG_DAILY_TARGET,
+  IELTS_MISTAKE_LOG_DAILY_TASK_ID,
+} from "@/lib/daily-ielts-mistake-log-task";
 import { dailyTaskLocalDate } from "@/lib/daily-task-date";
 import { broadcastDailyCounterUpdate } from "@/lib/daily-task-counter-broadcast";
 import { VNEXPRESS_READ_COUNTER_KEY, VNEXPRESS_READ_TASK_ID } from "@/lib/daily-vnexpress-read";
@@ -90,7 +94,7 @@ async function incrementDailyCounter(counterKey: string, taskKey: string): Promi
 export function syncMistakeLogCounter(tilesDone: number): void {
   void postCounter(IELTS_MISTAKE_LOG_COUNTER_KEY, IELTS_MISTAKE_LOG_DAILY_TASK_ID, {
     mode: "setMax",
-    value: Math.max(0, Math.min(3, Math.floor(tilesDone))),
+    value: Math.max(0, Math.min(IELTS_MISTAKE_LOG_DAILY_TARGET, Math.floor(tilesDone))),
   });
 }
 

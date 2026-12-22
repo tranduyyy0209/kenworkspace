@@ -4,6 +4,18 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { authFetch, useAuth } from "@/lib/auth-context";
 import { isDue, REDO_DONE_STAGE } from "@/lib/ielts-mistakes/schedule";
 import type { IeltsMistake, IeltsParaphraseCard } from "@/lib/ielts-mistakes/types";
+
+/** The day a question fell due: questions due the same day are mixed, not taken in import order. */
+function dueDay(iso: string): number {
+  return Math.floor(Date.parse(iso) / 86_400_000);
+}
+
+/** A number for `id` that changes each day, so the order among equals differs day to day (same on every device). */
+function mixOfDay(id: string, day: string): number {
+  let h = 2166136261;
+  for (const c of `${day}:${id}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return h >>> 0;
+}
 import { MistakeApiError } from "@/components/ielts/mistakes/mistakes-i18n";
 
 export type MistakesLoadState = "loading" | "ready" | "missing_table" | "signed_out" | "error";
@@ -114,11 +126,12 @@ export function useIeltsMistakes() {
     setMistakes((prev) => prev.filter((m) => m.id !== id));
   }, []);
 
-  const recordRedo = useCallback(async (id: string, correct: boolean) => {
+  /** `correct`: the result of a redo; "skip": not now, it comes back tomorrow. */
+  const recordRedo = useCallback(async (id: string, correct: boolean | "skip") => {
     const res = await authFetch(`/api/ielts-mistakes/${id}/redo`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ correct }),
+      body: JSON.stringify(correct === "skip" ? { skip: true } : { correct }),
     });
     const data = await readJson<{ mistake: IeltsMistake }>(res);
     if (!res.ok) apiFail(data);
@@ -226,9 +239,10 @@ export function useIeltsMistakes() {
   const refreshNow = useCallback(() => setNow(Date.now()), []);
 
   const derived = useMemo(() => {
+    const today = new Date(now).toLocaleDateString("en-CA");
     const dueRedo = mistakes
       .filter((m) => m.redoStage < REDO_DONE_STAGE && isDue(m.redoDueAt, now))
-      .sort((a, b) => Date.parse(a.redoDueAt!) - Date.parse(b.redoDueAt!));
+      .sort((a, b) => dueDay(a.redoDueAt!) - dueDay(b.redoDueAt!) || mixOfDay(a.id, today) - mixOfDay(b.id, today));
     const dueCards = cards
       .filter((c) => isParaphraseCard(c) && isDue(c.dueAt, now))
       .sort((a, b) => a.box - b.box || Date.parse(a.dueAt) - Date.parse(b.dueAt));

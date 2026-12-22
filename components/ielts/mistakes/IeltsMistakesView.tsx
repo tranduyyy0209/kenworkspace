@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BookOpenCheck, Check, Layers, Loader2, NotebookPen, Plus, RotateCcw, SpellCheck } from "lucide-react";
+import { BookOpenCheck, Check, Layers, Loader2, NotebookPen, PenLine, Plus, RotateCcw, SpellCheck } from "lucide-react";
 import { toast } from "react-toastify";
 import { authFetch, useAuthModal } from "@/lib/auth-context";
 import { SPELLING_DAILY_LIMIT } from "@/lib/ielts-mistakes/spelling";
@@ -19,7 +19,10 @@ import { SpellingSession, isPart1DrillDoneToday, markPart1DrillDoneToday } from 
 import { btnPrimary, btnSecondary } from "@/components/ielts/mistakes/mistake-ui";
 import { useMistakesT } from "@/components/ielts/mistakes/mistakes-i18n";
 import { dailyTaskLocalDate } from "@/lib/daily-task-date";
-import { syncMistakeLogDailyTask } from "@/lib/daily-ielts-mistake-log-task";
+import { IELTS_MISTAKE_LOG_DAILY_TARGET, syncMistakeLogDailyTask } from "@/lib/daily-ielts-mistake-log-task";
+import { VOCAB_AI_COUNTER_KEY, VOCAB_AI_DAILY_TARGET } from "@/lib/vocab-ai-daily";
+import { requestOpenVocabGatePopup } from "@/lib/vocab-gate-open";
+import { useDailyTasks } from "@/components/daily-tasks/daily-tasks-context";
 
 type Session =
   | { kind: "redo"; items: IeltsMistake[] }
@@ -173,6 +176,10 @@ export function IeltsMistakesView() {
 
   // Today's share of each tile: what is due now plus what was already done
   // today, up to the daily limit. Done = that share answered; nothing more today.
+  // Check words (write a sentence with the day's words) counts on the daily-task counter.
+  const daily = useDailyTasks();
+  const dailyLoaded = !daily.loading;
+  const checkWordsCount = daily.counters[VOCAB_AI_COUNTER_KEY] ?? 0;
   const today = useMemo(() => {
     const day = dailyTaskLocalDate(new Date(api.now));
     const isToday = (iso: string | null) => Boolean(iso) && dailyTaskLocalDate(new Date(iso!)) === day;
@@ -188,7 +195,11 @@ export function IeltsMistakesView() {
     // Spelling = today's words; on a day with none due, one Part 1 drill round instead.
     const drillDay = words != null && words.target === 0;
     const spellingDone = words != null && words.left === 0 && (!drillDay || drillDone);
+    const checkWords = { done: Math.min(checkWordsCount, VOCAB_AI_DAILY_TARGET), target: VOCAB_AI_DAILY_TARGET };
+    const checkWordsDone = checkWords.done >= checkWords.target;
     return {
+      checkWords,
+      checkWordsDone,
       redo,
       cards,
       words,
@@ -196,13 +207,13 @@ export function IeltsMistakesView() {
       cardsDone,
       spellingDone,
       drillDay,
-      count: Number(redoDone) + Number(cardsDone) + Number(spellingDone),
+      count: Number(checkWordsDone) + Number(redoDone) + Number(cardsDone) + Number(spellingDone),
     };
-  }, [api.now, api.mistakes, api.cards, api.dueRedo, api.dueCards, spelling, drillDone]);
-  const todayCleared = api.state === "ready" && today.count === 3;
+  }, [api.now, api.mistakes, api.cards, api.dueRedo, api.dueCards, spelling, drillDone, checkWordsCount]);
+  const todayCleared = api.state === "ready" && today.count === IELTS_MISTAKE_LOG_DAILY_TARGET;
 
-  // Daily task "Mistake log" counts the tiles done: 0/3 → 3/3.
-  const tilesReady = api.state === "ready" && spelling != null;
+  // Daily task "Mistake log" counts the tiles done: 0/4 → 4/4.
+  const tilesReady = api.state === "ready" && spelling != null && dailyLoaded;
   useEffect(() => {
     if (tilesReady && today.count > 0) syncMistakeLogDailyTask(today.count);
   }, [tilesReady, today.count]);
@@ -286,7 +297,7 @@ export function IeltsMistakesView() {
                   }`}
                 >
                   {todayCleared ? <Check className="h-3 w-3" strokeWidth={3} aria-hidden /> : null}
-                  {todayCleared ? t("tileDone") : `${today.count}/3`}
+                  {todayCleared ? t("tileDone") : `${today.count}/${IELTS_MISTAKE_LOG_DAILY_TARGET}`}
                 </span>
               ) : null}
             </h1>
@@ -318,7 +329,18 @@ export function IeltsMistakesView() {
       ) : (
         <>
           {/* Today */}
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <TodayTile
+              icon={<PenLine className="h-4 w-4" aria-hidden />}
+              tone="bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300"
+              title={t("tileCheckWordsTitle")}
+              done={dailyLoaded ? today.checkWords.done : null}
+              target={today.checkWords.target}
+              unit={t("tileCheckWordsUnit")}
+              complete={today.checkWordsDone}
+              action={t("start")}
+              onStart={requestOpenVocabGatePopup}
+            />
             <TodayTile
               icon={<RotateCcw className="h-4 w-4" aria-hidden />}
               tone="bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300"

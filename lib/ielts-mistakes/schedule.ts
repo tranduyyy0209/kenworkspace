@@ -20,9 +20,13 @@ export const CARD_INTERVAL_DAYS = [1, 1, 3, 7, 16, 35] as const;
 export const CARD_MAX_BOX = 5;
 
 /** How many redo questions / cards one daily session offers. */
-/** About 7 minutes each, so the three Today tiles weigh the same (2026-12-22). */
-export const REDO_DAILY_LIMIT = 7;
-export const CARD_DAILY_LIMIT = 15;
+/**
+ * About 7 minutes each, so the three Today tiles weigh the same, at the pace
+ * measured on 2026-12-22: a card ~45 s (10 ≈ 7–8 min), a spelt word ~35 s
+ * (12 ≈ 7 min), a redo question with its audio ~1.5 min (5 ≈ 7–8 min).
+ */
+export const REDO_DAILY_LIMIT = 5;
+export const CARD_DAILY_LIMIT = 10;
 
 /** Start of the user's local "tomorrow" is not known on the server, so a day is 20h:
  *  something reviewed in the evening is due again the next evening, not 24h later. */

@@ -1,14 +1,15 @@
 /**
- * Daily task: clear today's Mistake log, i.e. its three Today tiles: the wrong
- * questions and paraphrase cards due today up to the daily limits (7 questions,
- * 15 cards), and spelling (words due + one Part 1 drill round). Ticked
- * automatically from /ielts/mistakes; anything over the limit waits for tomorrow.
+ * Daily task: Mistake log, counted 0/4 by its Today tiles: Check words (5 words,
+ * a sentence each), the wrong questions and paraphrase cards due today up to the
+ * daily limits (5 questions, 10 cards), and spelling (the words due, or one
+ * Part 1 drill round on a day with none).
+ * Counted automatically from /ielts/mistakes; anything over the limit waits for tomorrow.
  */
 export const IELTS_MISTAKE_LOG_DAILY_TASK_ID = "ielts_mistake_log";
 export const IELTS_MISTAKE_LOG_DAILY_LABEL = "Mistake log";
 export const IELTS_MISTAKE_LOG_HREF = "/ielts/mistakes";
 /** One per Today tile (Redo, Paraphrases, Spelling): the task shows 0/3 → 3/3. */
-export const IELTS_MISTAKE_LOG_DAILY_TARGET = 3;
+export const IELTS_MISTAKE_LOG_DAILY_TARGET = 4;
 export const IELTS_MISTAKE_LOG_COUNTER_KEY = "mistake_log";
 
 /** Today's tiles done so far (0–3); the task completes at 3. Never goes down. */

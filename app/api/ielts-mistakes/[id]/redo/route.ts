@@ -10,9 +10,12 @@ import {
 
 export const runtime = "nodejs";
 
-const bodySchema = z.object({ correct: z.boolean() });
+const bodySchema = z.union([z.object({ correct: z.boolean() }), z.object({ skip: z.literal(true) })]);
 
-/** POST — record one redo attempt and move the question along its schedule. */
+/** A skipped question comes back tomorrow (not counted as an attempt). */
+const SKIP_DELAY_MS = 20 * 60 * 60 * 1000;
+
+/** POST — record one redo attempt and move the question along its schedule; or skip it until tomorrow. */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser(req);
   if (user instanceof NextResponse) return user;
@@ -35,18 +38,25 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (readErr) throw readErr;
     if (!current) return apiError("not_found", 404);
 
-    const next = nextRedoState(current.redo_stage ?? 0, parsed.data.correct);
     const now = new Date().toISOString();
+    const update =
+      "skip" in parsed.data
+        ? { redo_due_at: new Date(Date.now() + SKIP_DELAY_MS).toISOString(), updated_at: now }
+        : (() => {
+            const correct = (parsed.data as { correct: boolean }).correct;
+            const next = nextRedoState(current.redo_stage ?? 0, correct);
+            return {
+              redo_stage: next.stage,
+              redo_due_at: next.dueAt,
+              redo_attempts: (current.redo_attempts ?? 0) + 1,
+              redo_last_correct: correct,
+              redo_last_at: now,
+              updated_at: now,
+            };
+          })();
     const { data, error } = await db()
       .from("ielts_mistakes")
-      .update({
-        redo_stage: next.stage,
-        redo_due_at: next.dueAt,
-        redo_attempts: (current.redo_attempts ?? 0) + 1,
-        redo_last_correct: parsed.data.correct,
-        redo_last_at: now,
-        updated_at: now,
-      })
+      .update(update)
       .eq("id", id)
       .eq("user_id", user.id)
       .select(IELTS_MISTAKE_SELECT)

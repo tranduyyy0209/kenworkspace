@@ -20,7 +20,7 @@ import { useMistakesT } from "@/components/ielts/mistakes/mistakes-i18n";
 type Props = {
   /** Mistakes to redo, in order (the page passes today's due list, or one chosen mistake). */
   items: IeltsMistake[];
-  onRecord: (id: string, correct: boolean) => Promise<unknown>;
+  onRecord: (id: string, correct: boolean | "skip") => Promise<unknown>;
   onClose: () => void;
 };
 
@@ -79,6 +79,23 @@ export function RedoSession({ items, onRecord, onClose }: Props) {
     [current, finalCorrect],
   );
 
+  /** Closing after answering still saves the answer. */
+  const close = async () => {
+    if (current && allAnswered && !saving) {
+      setSaving(true);
+      await onRecord(current.id, finalCorrect).catch(() => undefined);
+    }
+    onClose();
+  };
+
+  const skip = async () => {
+    if (!current) return;
+    setSaving(true);
+    await onRecord(current.id, "skip").catch(() => undefined);
+    setSaving(false);
+    setIndex((i) => i + 1);
+  };
+
   const next = async (record: boolean) => {
     if (!current) return;
     if (record) {
@@ -119,7 +136,7 @@ export function RedoSession({ items, onRecord, onClose }: Props) {
   return (
     <ModalShell
       wide
-      onClose={onClose}
+      onClose={() => void close()}
       title={
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span>
@@ -130,7 +147,7 @@ export function RedoSession({ items, onRecord, onClose }: Props) {
       }
       footer={
         <>
-          <button type="button" className={`${btnGhost} mr-auto`} onClick={() => void next(false)} disabled={saving}>
+          <button type="button" className={`${btnGhost} mr-auto`} onClick={() => void skip()} disabled={saving}>
             {t("skip")}
           </button>
           {allAnswered || loaded.status === "error" ? (

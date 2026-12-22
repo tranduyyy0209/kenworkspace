@@ -8,8 +8,8 @@ import { isDailyTaskScheduledToday } from "@/lib/daily-task-schedule";
 
 export const READING_TASK_IDS = ["read_vnexpress", "read_football"] as const;
 
+/** Mistake log is a task of its own (2026-12-22), beside the IELTS group, not in it. */
 export const IELTS_TASK_IDS = [
-  "ielts_mistake_log",
   "ielts_reading_passage",
   "ielts_listening_part",
   "ielts_speaking_practice",
@@ -18,17 +18,21 @@ export const IELTS_TASK_IDS = [
 
 /** Tick-once tasks — sidebar shows 0/1 until completed (no counter progress). */
 export const ONE_SHOT_DAILY_TASK_IDS = new Set<string>([
-  "ielts_mistake_log",
   "ielts_reading_passage",
   "ielts_listening_part",
   "ielts_watch",
   "ielts_speaking_practice",
 ]);
 
-export const VOCAB_TASK_IDS = [
-  "vocab_10",
-  "vocab_practice_daily",
-] as const;
+/** Empty since 2026-12-22: Check words is a part of Mistake log, Word practice is retired. */
+export const VOCAB_TASK_IDS = [] as readonly string[];
+
+/**
+ * Kept in the database (its counter still counts the day's words) but not listed:
+ * Check words is one of Mistake log's four parts since 2026-12-22.
+ */
+export const MERGED_INTO_MISTAKE_LOG_TASK_IDS = ["vocab_10"] as const;
+const MERGED_TASK_ID_SET = new Set<string>(MERGED_INTO_MISTAKE_LOG_TASK_IDS);
 
 /** Removed from defaults — purged on template fetch for existing users. */
 export const RETIRED_DAILY_TASK_IDS = [
@@ -46,13 +50,15 @@ export const RETIRED_DAILY_TASK_IDS = [
   "read_guardian",
   // Replaced by VnExpress International (read_vnexpress), 2026-12-06; Engoo stays in News.
   "read_engoo",
+  // Choose-the-meaning quiz; Check words (write a sentence) covers vocabulary, 2026-12-22.
+  "vocab_practice_daily",
 ] as const;
 
 const RETIRED_DAILY_TASK_ID_SET = new Set<string>(RETIRED_DAILY_TASK_IDS);
 
 /** Hide merged/legacy rows so Vocabulary group does not overlap "Other". */
 export function isVisibleDailyTaskTemplate(id: string): boolean {
-  return !RETIRED_DAILY_TASK_ID_SET.has(id);
+  return !RETIRED_DAILY_TASK_ID_SET.has(id) && !MERGED_TASK_ID_SET.has(id);
 }
 
 export function filterVisibleDailyTaskTemplates<T extends { id: string }>(
