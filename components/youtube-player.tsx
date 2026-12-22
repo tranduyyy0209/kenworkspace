@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { readVideoResume, saveVideoResume } from "@/lib/yt-resume";
+import { fetchVideoResume, readVideoResume, saveVideoResume } from "@/lib/yt-resume";
 import { addYoutubeWatchMinute } from "@/components/daily-tasks/daily-tasks-auto-detect";
 import {
   FastForward, Maximize2, Minimize2, Pause, Play, Rewind, Volume2, VolumeX, X,
@@ -11,6 +11,7 @@ import {
   loadYoutubeIframeApi,
   YT_STATE_BUFFERING,
   YT_STATE_ENDED,
+  YT_STATE_PAUSED,
   YT_STATE_PLAYING,
   type YtPlayerApi,
 } from "@/lib/youtube-watch";
@@ -130,7 +131,7 @@ export function YouTubePlayer({
       try {
         const finalTime = playerRef.current?.getCurrentTime() ?? latestCurrentTimeRef.current;
         if (playerRef.current) {
-          saveVideoResume(videoIdRef.current, finalTime, playerRef.current.getDuration());
+          saveVideoResume(videoIdRef.current, finalTime, playerRef.current.getDuration(), true);
           releaseSoftPause(playerRef.current);
         }
         updatePlaybackState({ currentTime: finalTime, playing: false, ready: false });
@@ -149,9 +150,13 @@ export function YouTubePlayer({
 
     setErrorCode(null);
     // Resume where the dock (same video) left off, else where this video was
-    // last stopped (lib/yt-resume).
+    // last stopped on any device (lib/yt-resume: newest of local and server).
     const handoffTime = latestCurrentTimeRef.current;
-    const resumeTime = handoffTime > 2 ? handoffTime : readVideoResume(videoId);
+    let resumeTime = handoffTime > 2 ? handoffTime : readVideoResume(videoId);
+    const resumeReady: Promise<void> =
+      handoffTime > 2
+        ? Promise.resolve()
+        : fetchVideoResume(videoId).then((t) => { resumeTime = t; });
 
     let captionsSettled = false;
     /**
@@ -167,7 +172,7 @@ export function YouTubePlayer({
       applyYoutubeCaptionsPreference(p, false);
     };
 
-    loadYoutubeIframeApi().then(() => {
+    Promise.all([loadYoutubeIframeApi(), resumeReady]).then(() => {
       if (cancelled || !window.YT?.Player) return;
 
       const player = new window.YT.Player(host, {
@@ -243,7 +248,11 @@ export function YouTubePlayer({
           onStateChange: (e) => {
             if (cancelled) return;
             if (e.data === YT_STATE_ENDED) {
-              saveVideoResume(videoId, 0, 0);
+              // Watched to the end: start over next time, on every device.
+              try {
+                const dEnd = e.target.getDuration();
+                saveVideoResume(videoId, dEnd, dEnd, true);
+              } catch { /* ignore */ }
               releaseSoftPause(e.target);
               setPlaying(false);
               updatePlaybackState({ playing: false });
@@ -254,6 +263,10 @@ export function YouTubePlayer({
               setPlaying(false);
               updatePlaybackState({ playing: false });
               return;
+            }
+            if (e.data === YT_STATE_PAUSED) {
+              // Paused: send the spot to the server now so another device can pick it up.
+              try { saveVideoResume(videoId, e.target.getCurrentTime(), e.target.getDuration(), true); } catch { /* ignore */ }
             }
             const isPlaying = e.data === YT_STATE_PLAYING || e.data === YT_STATE_BUFFERING;
             // The captions module loads once playback starts: switch it off then.
@@ -285,7 +298,7 @@ export function YouTubePlayer({
       cancelled = true;
       if (playerRef.current) {
         try {
-          saveVideoResume(videoId, playerRef.current.getCurrentTime(), playerRef.current.getDuration());
+          saveVideoResume(videoId, playerRef.current.getCurrentTime(), playerRef.current.getDuration(), true);
         } catch { /* player not ready */ }
         releaseSoftPause(playerRef.current);
       }
@@ -294,6 +307,23 @@ export function YouTubePlayer({
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [videoId]);
+
+  // Tab hidden / phone locked / page closing: send the spot to the server now,
+  // so opening the clip on another device resumes right here.
+  useEffect(() => {
+    const flush = () => {
+      if (document.visibilityState !== "hidden") return;
+      const p = playerRef.current;
+      if (!p) return;
+      try { saveVideoResume(videoIdRef.current, p.getCurrentTime(), p.getDuration(), true); } catch { /* ignore */ }
+    };
+    document.addEventListener("visibilitychange", flush);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      document.removeEventListener("visibilitychange", flush);
+      window.removeEventListener("pagehide", flush);
+    };
+  }, []);
 
   // Tick: push currentTime to shared context so dock seek bar stays in sync
   useEffect(() => {

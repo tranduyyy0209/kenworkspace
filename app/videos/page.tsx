@@ -6,7 +6,7 @@ import {
   RefreshCw, ChevronLeft, ChevronRight as ChevronRightIcon,
   Bookmark, BookmarkCheck, ListVideo,
   ChevronDown, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen,
-  Search, UserPlus, UserCheck,
+  Search, UserPlus, UserCheck, History,
 } from "lucide-react";
 import { toast } from "react-toastify";
 import {
@@ -21,6 +21,9 @@ import { parseYouTubeVideoId } from "@/lib/youtube-watch";
 import { YouTubePlayer } from "@/components/youtube-player";
 import { YoutubeLearnSidebar } from "@/components/youtube/youtube-learn-sidebar";
 import { useYTPlayerControls, type YTQueueItem } from "@/lib/yt-player-context";
+import {
+  fetchWatchHistory, recordVideoOpened, removeFromWatchHistory, type WatchHistoryEntry,
+} from "@/lib/yt-resume";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
@@ -54,13 +57,25 @@ type View =
   | { type: "channel"; id: string }
   | { type: "playlist"; id: string }
   | { type: "saved" }
+  | { type: "history" }
   | { type: "myPlaylist"; id: string };
+
+function fmtClock(sec: number) {
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
 
 // ─── VideoCard ─────────────────────────────────────────────────────────────────
 
 function VideoCard({
   video, saved, subscribedChannelIds, followingChannelId, onPlay, onSave, onUnsave, onAddToPlaylist, onRemoveFromPlaylist, onFollowChannel,
+  watch,
 }: {
+  /** Recently watched: where it was left off (bar over the thumbnail). */
+  watch?: { t: number; d: number };
   video: YTVideo | YTSavedVideo | MyPlaylistItem;
   saved: boolean;
   /** Set of channelIds the user is already subscribed to. */
@@ -94,6 +109,19 @@ function VideoCard({
           <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/30">
             <Play className="h-10 w-10 text-white fill-white drop-shadow-lg" />
           </div>
+          {watch && (
+            <>
+              <span className="absolute bottom-2 right-2 rounded bg-black/75 px-1.5 py-0.5 text-[11px] font-medium text-white">
+                {watch.t > 0 ? `${fmtClock(watch.t)}${watch.d > 0 ? ` / ${fmtClock(watch.d)}` : ""}` : "Watched"}
+              </span>
+              <div className="absolute inset-x-0 bottom-0 h-1 bg-white/40">
+                <div
+                  className="h-full bg-red-600"
+                  style={{ width: `${watch.d > 0 ? (watch.t > 0 ? Math.min(100, (watch.t / watch.d) * 100) : 100) : 0}%` }}
+                />
+              </div>
+            </>
+          )}
         </div>
         <div className="p-3 pr-8">
           <p
@@ -305,6 +333,16 @@ export default function VideosPage() {
   const [liveVideos, setLiveVideos] = useState<YTLiveVideo[]>([]);
   const [myPlaylists, setMyPlaylists] = useState<MyPlaylist[]>([]);
   const [myPlaylistItems, setMyPlaylistItems] = useState<MyPlaylistItem[]>([]);
+  const [history, setHistory] = useState<WatchHistoryEntry[]>([]);
+  const historyVideos: YTVideo[] = history.map((h) => ({
+    videoId: h.videoId,
+    title: h.title || "YouTube video",
+    thumbnail: h.thumbnail,
+    channelId: "",
+    channelTitle: h.channelTitle,
+    publishedAt: h.watchedAt,
+  }));
+  const historyById = new Map(history.map((h) => [h.videoId, h]));
   // Add-to-playlist modal state
   const [addToPlModal, setAddToPlModal] = useState<(YTVideo | YTSavedVideo | YTLiveVideo) | null>(null);
   const [newPlName, setNewPlName] = useState("");
@@ -366,6 +404,17 @@ export default function VideosPage() {
       setLiveVideos([]);
       setVideos([]);
       return;
+    }
+    if (view.type === "history") {
+      let cancelled = false;
+      setLiveVideos([]);
+      setVideos([]);
+      setLoadingFeed(true);
+      fetchWatchHistory()
+        .then((items) => { if (!cancelled) setHistory(items); })
+        .catch(() => { if (!cancelled) toast.error("Failed to load watch history"); })
+        .finally(() => { if (!cancelled) setLoadingFeed(false); });
+      return () => { cancelled = true; };
     }
     if (view.type === "myPlaylist") {
       setLiveVideos([]);
@@ -482,6 +531,20 @@ export default function VideosPage() {
     if (playingVideo) writeLastVideo(playingVideo);
   }, [playingVideo]);
 
+  // Every opened video goes to the top of "Recently watched" (all devices).
+  useEffect(() => {
+    if (!playingVideo) return;
+    recordVideoOpened(playingVideo);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playingVideo?.videoId]);
+
+  async function handleRemoveFromHistory(videoId: string) {
+    try {
+      await removeFromWatchHistory(videoId);
+      setHistory((prev) => prev.filter((h) => h.videoId !== videoId));
+    } catch { toast.error("Failed to remove"); }
+  }
+
   // Keep inline player in sync when queue auto-advances (dock or ended handler).
   useEffect(() => {
     if (!playingVideo || !ytCtx.current) return;
@@ -503,6 +566,7 @@ export default function VideosPage() {
     // Build queue from current displayed videos so dock can advance
     const allItems: (YTVideo | YTSavedVideo | MyPlaylistItem)[] =
       view.type === "saved" ? savedVideos
+      : view.type === "history" ? historyVideos
       : view.type === "myPlaylist" ? myPlaylistItems
       : videos;
     const queue = allItems.length > 0 ? allItems : [v];
@@ -657,6 +721,7 @@ export default function VideosPage() {
 
   function viewLabel() {
     if (view.type === "saved") return "Saved";
+    if (view.type === "history") return "Recently watched";
     if (view.type === "channel") return channels.find((c) => c.channelId === view.id)?.title ?? "Channel";
     if (view.type === "playlist") return playlists.find((p) => p.playlistId === view.id)?.title ?? "Playlist";
     if (view.type === "myPlaylist") return myPlaylists.find((p) => p.id === view.id)?.name ?? "My Playlist";
@@ -666,6 +731,7 @@ export default function VideosPage() {
   // ── displayed items ──────────────────────────────────────────────────────────
   const displayedVideos: (YTVideo | YTSavedVideo | MyPlaylistItem)[] =
     view.type === "saved" ? savedVideos
+    : view.type === "history" ? historyVideos
     : view.type === "myPlaylist" ? myPlaylistItems
     : view.type === "all" ? videos.slice(0, allChannelsLimit)
     : videos;
@@ -716,6 +782,15 @@ export default function VideosPage() {
       >
         <Youtube className="h-4 w-4 shrink-0" />
         All channels
+      </button>
+
+      {/* Recently watched — synced across devices, with where each clip was left off */}
+      <button
+        onClick={() => selectView({ type: "history" })}
+        className={`w-full ${navBtn(view.type === "history")} py-2.5`}
+      >
+        <History className="h-4 w-4 shrink-0" />
+        Recently watched
       </button>
 
       {/* ── MY PLAYLISTS ── Watch Later pinned + custom */}
@@ -1032,6 +1107,8 @@ export default function VideosPage() {
                   <p className="text-sm text-zinc-500 dark:text-zinc-400">
                     {view.type === "saved"
                       ? "No saved videos yet. Use the bookmark on each card to save."
+                      : view.type === "history"
+                        ? "No videos watched yet. Videos you open show up here, on every device."
                       : channels.length === 0 && playlists.length === 0
                         ? "Add a channel, playlist, or video to get started"
                         : "No videos found"}
@@ -1098,7 +1175,12 @@ export default function VideosPage() {
                             onSave={handleSaveVideo}
                             onUnsave={handleUnsaveVideo}
                             onAddToPlaylist={setAddToPlModal}
-                            onRemoveFromPlaylist={view.type === "myPlaylist" ? handleRemoveFromPlaylist : undefined}
+                            onRemoveFromPlaylist={
+                              view.type === "myPlaylist" ? handleRemoveFromPlaylist
+                              : view.type === "history" ? handleRemoveFromHistory
+                              : undefined
+                            }
+                            watch={view.type === "history" ? historyById.get(v.videoId) : undefined}
                           />
                         ))}
                       </div>
