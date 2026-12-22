@@ -36,7 +36,7 @@ export type VocabYoutubeExample = {
   contextPending?: boolean;
 };
 
-export type VocabYoutubeCaptionsPatch = Pick<
+type VocabYoutubeCaptionsPatch = Pick<
   VocabYoutubeExample,
   | "start"
   | "target"
@@ -48,7 +48,7 @@ export type VocabYoutubeCaptionsPatch = Pick<
   | "contextPending"
 >;
 
-export type VocabYoutubeExamplesResult = {
+type VocabYoutubeExamplesResult = {
   examples: VocabYoutubeExample[];
 };
 
@@ -65,7 +65,7 @@ const MATCHES_PER_VIDEO = 1;
 const CONTEXT_WINDOW = 2;
 
 /** Netlify/Vercel default Lambda limit is ~10s — stay under it. */
-export const VOCAB_YOUTUBE_SERVERLESS_DEADLINE_MS = 8500;
+const VOCAB_YOUTUBE_SERVERLESS_DEADLINE_MS = 8500;
 const VOCAB_YOUTUBE_LOCAL_DEADLINE_MS = 45_000;
 
 /** In-memory transcript cache — captions rarely change. */

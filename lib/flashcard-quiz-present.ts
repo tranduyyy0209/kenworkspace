@@ -2,7 +2,6 @@ import type {
   AiCardQuiz,
   AiContextQuestion,
   AiGapQuestion,
-  AiPassageClozeQuestion,
   AiSentencePickQuestion,
   DrillStepKind,
 } from "@/lib/flashcard-quiz-ai";
@@ -108,7 +107,7 @@ export function quizStepKinds(quiz: AiCardQuiz): DrillStepKind[] {
 /** MC steps shown immediately while AI quiz loads in the background. */
 const INSTANT_MC_STEPS: DrillStepKind[] = ["context", "sentence", "gap"];
 
-export function pickInstantMcPracticeStep(
+function pickInstantMcPracticeStep(
   steps: DrillStepKind[],
 ): DrillStepKind | null {
   for (const kind of INSTANT_MC_STEPS) {
@@ -157,7 +156,7 @@ export function prepareInstantPracticeRound(
 }
 
 /** One random exercise per word → 10 words ≈ 10 questions in a session. */
-export function narrowQuizToOneRandomStep(quiz: AiCardQuiz): AiCardQuiz {
+function narrowQuizToOneRandomStep(quiz: AiCardQuiz): AiCardQuiz {
   const steps = quizStepKinds(quiz);
   if (steps.length === 0) return quiz;
   if (steps.length === 1) {
@@ -225,10 +224,4 @@ export function correctOptionLabel(
   return (
     block.options.find((o) => o.id === block.correctId)?.label.trim() ?? null
   );
-}
-
-export function shufflePassageQuestion(
-  passage: AiPassageClozeQuestion,
-): AiPassageClozeQuestion {
-  return shufflePassageBlanks(passage);
 }

@@ -26,7 +26,7 @@ import {
 
 export type { FlashcardSavePayload };
 
-export type FlashcardCardItemProps = {
+type FlashcardCardItemProps = {
   card: Flashcard;
   /** Shown in the All collection view. */
   setName?: string;

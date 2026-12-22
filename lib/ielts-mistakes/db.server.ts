@@ -38,7 +38,7 @@ export async function cardSelect(): Promise<string> {
  * Error codes the client translates (see mistakes-i18n `err_*`). The English
  * message is only a fallback for logs and unknown clients.
  */
-export const MISTAKE_API_ERRORS = {
+const MISTAKE_API_ERRORS = {
   unauthorized: "Please log in.",
   missing_table:
     "The mistake log tables don't exist yet. Run scripts/sql/ielts_mistakes.sql in the Supabase SQL editor.",
@@ -60,7 +60,7 @@ export const MISTAKE_API_ERRORS = {
   needs_migration: "Run scripts/sql/ielts_mistakes.sql again in Supabase to add the new card columns.",
 } as const;
 
-export type MistakeApiErrorCode = keyof typeof MISTAKE_API_ERRORS;
+type MistakeApiErrorCode = keyof typeof MISTAKE_API_ERRORS;
 
 export function apiError(code: MistakeApiErrorCode, status: number): NextResponse {
   return NextResponse.json({ error: MISTAKE_API_ERRORS[code], code }, { status });
@@ -73,7 +73,7 @@ export async function requireUser(req: Request): Promise<AuthUser | NextResponse
 }
 
 /** True when the error means the SQL migration has not been run yet. */
-export function isMissingTable(e: unknown): boolean {
+function isMissingTable(e: unknown): boolean {
   const err = e as { code?: string; message?: string } | null;
   const code = err?.code ?? "";
   const msg = err?.message ?? "";

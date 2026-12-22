@@ -1,4 +1,3 @@
-import { formatIeltsBand } from "@/lib/ielts-writing-feedback";
 import { parseStoredWritingFeedback } from "@/lib/ielts-writing-feedback-parse";
 import type { IeltsExamHubStatus } from "@/lib/ielts-exam-progress-shared";
 import type { IeltsHubCard } from "@/lib/ielts-hub-types";
@@ -113,10 +112,6 @@ export function formatWritingHubRelativeTime(iso: string | null): string | null 
   const months = Math.floor(days / 30);
   if (months <= 1) return "1 month ago";
   return `${months} months ago`;
-}
-
-export function formatWritingCriterionLine(scores: WritingCriterionScores): string {
-  return `Band ${formatIeltsBand(scores.overall)}`;
 }
 
 export function writingScoresForCard(

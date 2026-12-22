@@ -3,12 +3,12 @@ import type React from "react";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- runtime component shape checks
 type ReactComponent = React.FC<any> | React.ComponentClass<any, any>;
 
-export const isFunctionComponent = (
+const isFunctionComponent = (
   component: unknown,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): component is React.FC<any> => typeof component === "function";
 
-export const isClassComponent = (
+const isClassComponent = (
   component: unknown,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): component is React.ComponentClass<any, any> =>
@@ -18,7 +18,7 @@ export const isClassComponent = (
       (component as React.ComponentClass).prototype?.render,
   );
 
-export const isForwardRefComponent = (
+const isForwardRefComponent = (
   component: unknown,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): component is React.ForwardRefExoticComponent<any> =>

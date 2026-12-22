@@ -13,10 +13,6 @@ export function isHlsPlaybackUrl(url: string): boolean {
     }
 }
 
-export function playbackKindFromUrl(url: string): WatchPlaybackKind {
-    return isHlsPlaybackUrl(url) ? "hls" : "progressive";
-}
-
 /** Derive sibling HLS manifest URL from an R2 MP4 URL. */
 export function hlsUrlFromMp4Url(mp4Url: string): string | null {
     try {

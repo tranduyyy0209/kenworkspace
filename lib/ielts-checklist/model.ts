@@ -70,7 +70,7 @@ export function resolvePartCell(entry: ChecklistEntry | undefined): PartCell {
 }
 
 /** IELTS rounding: x.25 goes up to x.5, x.75 up to the next whole band. */
-export function roundBand(x: number): number {
+function roundBand(x: number): number {
   return Math.floor(x * 2 + 0.5) / 2;
 }
 
@@ -115,7 +115,7 @@ export function partHref(skill: ChecklistSkill, setId: string, testId: string, p
   return skill === "writing" ? `${base}?task=${part}` : `${base}?part=${part}`;
 }
 
-export function testHref(skill: ChecklistSkill, setId: string, testId: string): string {
+function testHref(skill: ChecklistSkill, setId: string, testId: string): string {
   switch (skill) {
     case "reading":
       return `/reading/${setId}/${testId}`;

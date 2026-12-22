@@ -3,7 +3,7 @@ import {
   parseYoutubeGoogleApiError,
 } from "@/lib/youtube-api-key";
 
-export type YoutubeChannelInfo = {
+type YoutubeChannelInfo = {
   channelId: string;
   title: string;
   thumbnail: string;
@@ -15,7 +15,7 @@ type ResolveResult =
   | { ok: false; error: string; status: number };
 
 /** Normalize pasted channel URL / @handle / UC… id into lookup hints. */
-export function normalizeYoutubeChannelQuery(input: string): {
+function normalizeYoutubeChannelQuery(input: string): {
   channelId?: string;
   handle?: string;
   searchFallback?: string;

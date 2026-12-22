@@ -169,7 +169,7 @@ function ingestQuestion(
   }
 }
 
-export function parseDolUserTestPayload(
+function parseDolUserTestPayload(
   payload: DolUserTestPayload,
   kenKeyOverride?: string,
 ): { kenKey: string; rows: Record<number, DolListeningReviewRow> } {
@@ -213,7 +213,7 @@ export function mergeDolReviewMeta(
   };
 }
 
-export function parseDolUserTestJson(
+function parseDolUserTestJson(
   raw: unknown,
   kenKeyOverride?: string,
 ): { kenKey: string; rows: Record<number, DolListeningReviewRow> } {

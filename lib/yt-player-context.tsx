@@ -18,7 +18,7 @@ export type YTQueueItem = {
   publishedAt?: string;
 };
 
-export type PlaybackState = {
+type PlaybackState = {
   currentTime: number;
   duration: number;
   playing: boolean;
@@ -255,10 +255,4 @@ export function useYTPlayerControls(): Omit<YTPlayerCtx, "playbackState"> {
 /** {@link useYTPlayerControls} outside a provider too (null there). */
 export function useYTPlayerControlsOptional(): Omit<YTPlayerCtx, "playbackState"> | null {
   return useContext(Ctx);
-}
-
-export function useYTPlayerOptional(): YTPlayerCtx | null {
-  const ctx = useContext(Ctx);
-  const playbackState = useContext(PlaybackCtx);
-  return useMemo(() => (ctx ? { ...ctx, playbackState } : null), [ctx, playbackState]);
 }

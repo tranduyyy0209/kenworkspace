@@ -3,7 +3,7 @@ import { formatInTimeZone, fromZonedTime, toZonedTime } from "date-fns-tz";
 import { getCalendarEventStorageTimeZone } from "@/lib/calendar/event-start-utc";
 
 /** Minutes after a passed word before the next vocab push may fire. */
-export const VOCAB_PASS_DELAY_MINUTES = 15;
+const VOCAB_PASS_DELAY_MINUTES = 15;
 
 /** Wait before one retry push for the same pending word. */
 export const VOCAB_RETRY_DELAY_MS = 60 * 60 * 1000;
@@ -45,7 +45,7 @@ export function isVocabPushQuietNow(now = new Date()): boolean {
 }
 
 /** Next instant (UTC) at or after `from` that is outside quiet hours. */
-export function clampOutOfVocabQuietHours(from: Date): Date {
+function clampOutOfVocabQuietHours(from: Date): Date {
   const quiet = readQuietWindow();
   if (!quiet) return from;
 
@@ -77,8 +77,4 @@ export function scheduleAfterVocabPass(from = new Date()): Date {
   return clampOutOfVocabQuietHours(
     addMinutes(from, VOCAB_PASS_DELAY_MINUTES),
   );
-}
-
-export function scheduleImmediateIfAllowed(from = new Date()): Date {
-  return clampOutOfVocabQuietHours(from);
 }

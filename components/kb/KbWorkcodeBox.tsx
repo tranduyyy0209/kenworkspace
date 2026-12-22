@@ -5,7 +5,7 @@ import { Check, Copy, Loader2, Sparkles } from "lucide-react";
 import { getKbChatMessages } from "@/components/kb/KbAskPanel";
 import { authFetch } from "@/lib/auth-context";
 
-export type KbWorkcodeValue = { workcode: string; topic: string };
+type KbWorkcodeValue = { workcode: string; topic: string };
 
 function CopyBtn({ text }: { text: string }) {
   const [done, setDone] = useState(false);

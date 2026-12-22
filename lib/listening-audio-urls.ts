@@ -6,8 +6,8 @@ function path(book: number, test: number, part: number): string {
   return `audios/cambridge-${book}/test-${test}/part-${part}.mp3`;
 }
 
-export type AudioSet = { cambridgeNumber: number; customAudioUrl?: string };
-export type AudioTest = { testNumber: number };
+type AudioSet = { cambridgeNumber: number; customAudioUrl?: string };
+type AudioTest = { testNumber: number };
 
 export function getListeningAudioUrlsFromMeta(
   set: AudioSet,

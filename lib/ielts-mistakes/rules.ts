@@ -152,7 +152,7 @@ export const IELTS_MISTAKE_RULES: readonly IeltsMistakeRule[] = [
   },
 ];
 
-export const IELTS_MISTAKE_RULE_IDS = IELTS_MISTAKE_RULES.map((r) => r.id);
+const IELTS_MISTAKE_RULE_IDS = IELTS_MISTAKE_RULES.map((r) => r.id);
 
 export const IELTS_MISTAKE_RULE_GROUP_LABELS: Record<
   IeltsMistakeRule["group"],
@@ -163,7 +163,7 @@ export const IELTS_MISTAKE_RULE_GROUP_LABELS: Record<
   both: { en: "Both", vi: "Cả hai" },
 };
 
-export const IELTS_MISTAKE_CATEGORY_LABELS: Record<
+const IELTS_MISTAKE_CATEGORY_LABELS: Record<
   IeltsMistakeCategory,
   Record<IeltsMistakeLocale, string>
 > = {

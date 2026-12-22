@@ -1,13 +1,4 @@
-import type { EngnovateReadingSubmitResponse } from "@/lib/ielts-explanation/map-submit-results";
 
-const ENGNOVATE_AJAX_URL = "https://engnovate.com/wp-admin/admin-ajax.php";
-
-const ENGNOVATE_FETCH_HEADERS = {
-  "User-Agent":
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-  Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-  "Accept-Language": "en-US,en;q=0.9",
-};
 
 export type ListeningEngnovateQuestionField = {
   questionNumber: number;
@@ -31,7 +22,7 @@ const LISTENING_SUBMIT_ACTIONS = [
 ] as const;
 
 /** e.g. cambridge-10 + test-1 → cambridge-ielts-10-academic-listening-test-1 */
-export function listeningEngnovatePageSlug(setId: string, testId: string): string {
+function listeningEngnovatePageSlug(setId: string, testId: string): string {
   const book = setId.match(/^cambridge-(\d+)$/)?.[1];
   const test = testId.match(/^test-(\d+)$/)?.[1];
   if (!book || !test) {
@@ -157,37 +148,4 @@ export function buildListeningEngnovateSubmitBody(
   }
 
   return body;
-}
-
-export async function postListeningEngnovateSubmit(
-  body: URLSearchParams,
-  options?: { timeoutMs?: number },
-): Promise<EngnovateReadingSubmitResponse> {
-  const res = await fetch(ENGNOVATE_AJAX_URL, {
-    method: "POST",
-    headers: {
-      ...ENGNOVATE_FETCH_HEADERS,
-      "Content-Type": "application/x-www-form-urlencoded",
-      Accept: "application/json, text/plain, */*",
-      Origin: "https://engnovate.com",
-      Referer: "https://engnovate.com/",
-    },
-    body,
-    signal: AbortSignal.timeout(options?.timeoutMs ?? 20_000),
-  });
-
-  if (!res.ok) {
-    throw new Error(`Engnovate listening submit returned HTTP ${res.status}.`);
-  }
-
-  const payload = (await res.json()) as {
-    success?: boolean;
-    data?: EngnovateReadingSubmitResponse;
-  };
-
-  if (!payload.success || !payload.data?.results?.length) {
-    throw new Error("Engnovate listening submit returned an invalid response.");
-  }
-
-  return payload.data;
 }

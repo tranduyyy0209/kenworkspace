@@ -9,7 +9,7 @@ import { IELTS_READING_PDF_CSS, scopeReadingPdfCss } from "@/lib/ielts-reading-p
  * Fine segments: cover → part header → passage → questions block per part.
  * Avoids one tall screenshot (empty bands when slicing).
  */
-export function collectIeltsReadingPdfSegments(root: HTMLElement): HTMLElement[] {
+function collectIeltsReadingPdfSegments(root: HTMLElement): HTMLElement[] {
   const sheet =
     root.querySelector(".ielts-reading-print-sheet") ?? root;
   const segments: HTMLElement[] = [];
@@ -38,12 +38,7 @@ export function collectIeltsReadingPdfSegments(root: HTMLElement): HTMLElement[]
   return [sheet instanceof HTMLElement ? sheet : root];
 }
 
-/** @deprecated Use collectIeltsReadingPdfSegments */
-export function collectIeltsReadingPdfChunks(root: HTMLElement): HTMLElement[] {
-  return collectIeltsReadingPdfSegments(root);
-}
-
-export function collectIeltsListeningPdfSegments(root: HTMLElement): HTMLElement[] {
+function collectIeltsListeningPdfSegments(root: HTMLElement): HTMLElement[] {
   const sheet = root.querySelector(".ielts-exam-print-sheet");
   const segments: HTMLElement[] = [];
 
@@ -58,24 +53,6 @@ export function collectIeltsListeningPdfSegments(root: HTMLElement): HTMLElement
 
   if (segments.length > 0) return segments;
   return [root];
-}
-
-export async function exportIeltsReadingToPdf(
-  sourceElement: HTMLElement,
-  fileNameBase: string,
-): Promise<void> {
-  const exportOpts: ExportDomToPdfOptions = {
-    root: sourceElement,
-    fileNameBase: safePdfFileBase(fileNameBase),
-    extraStyles: IELTS_READING_PDF_CSS,
-    layoutMinWidthPx: 720,
-    layoutMaxWidthPx: 720,
-    segmentElements: collectIeltsReadingPdfSegments(sourceElement),
-    preferredScale: 1.5,
-    skipInlineComputedStyles: true,
-    segmentGapMm: 2,
-  };
-  await exportDomToPdf(exportOpts);
 }
 
 export async function exportIeltsExamToPdf(

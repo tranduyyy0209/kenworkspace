@@ -6,7 +6,7 @@ import {
 
 export type TurnEndReason = "silence" | "max_time" | "manual" | "cancelled";
 
-export type WaitForCandidateTurnOptions = {
+type WaitForCandidateTurnOptions = {
   stream: MediaStream;
   maxSec: number;
   /** Consecutive silence after speech before ending turn. */

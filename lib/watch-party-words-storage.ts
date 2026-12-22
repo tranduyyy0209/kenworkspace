@@ -1,6 +1,6 @@
 /** Words saved to flashcards while watching (localStorage, per media). */
 
-export type WatchPartySavedWord = {
+type WatchPartySavedWord = {
   word: string;
   example: string;
   savedAt: string;
@@ -39,7 +39,7 @@ export function exampleWithWatchTimestamp(sec: number, sentence: string): string
   return `[${formatWatchMediaTimestamp(sec)}] ${sentence.trim()}`;
 }
 
-export function loadWatchPartyWords(mediaKey: string): WatchPartySavedWord[] {
+function loadWatchPartyWords(mediaKey: string): WatchPartySavedWord[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = localStorage.getItem(storageKey(mediaKey));

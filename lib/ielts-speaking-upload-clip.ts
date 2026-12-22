@@ -2,7 +2,7 @@
 
 import { getIeltsGuestOrAuthHeaders } from "@/lib/ielts-guest-fetch";
 
-export type UploadSpeakingClipCloudResult = {
+type UploadSpeakingClipCloudResult = {
   audioPath?: string;
   shareId?: string;
   persistFailed: boolean;

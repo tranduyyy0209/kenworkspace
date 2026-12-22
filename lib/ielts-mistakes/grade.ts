@@ -1,6 +1,6 @@
 import { normalizeListeningAnswer } from "@/lib/listening-utils";
 
-export type RedoAnswerKind = "tfng" | "yng" | "letters" | "text";
+type RedoAnswerKind = "tfng" | "yng" | "letters" | "text";
 
 export const TFNG = ["TRUE", "FALSE", "NOT GIVEN"] as const;
 export const YNNG = ["YES", "NO", "NOT GIVEN"] as const;

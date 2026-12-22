@@ -13,7 +13,7 @@ import type { ReactNode } from "react";
  *   - horizontal padding: 40px
  *   - vertical scroll inside the page
  */
-export const CHESS_LIST_PAGE_MAX = 1200;
+const CHESS_LIST_PAGE_MAX = 1200;
 
 export function ChessListPage({
   children,

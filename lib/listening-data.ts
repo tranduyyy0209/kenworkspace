@@ -2224,35 +2224,6 @@ export function getListeningTest(setId: string, testId: string): (ListeningTest 
     return { ...test, correctAnswers, set };
 }
 const AUDIO_BASE_URL = "https://pub-07cb27fc21e14030b9a45e98dc04b6ee.r2.dev";
-export function getAllAudios(): {
-    book: number;
-    test: number;
-    part: number;
-    url: string;
-}[] {
-    const audios: {
-        book: number;
-        test: number;
-        part: number;
-        url: string;
-    }[] = [];
-    const base = AUDIO_BASE_URL.replace(/\/$/, "");
-    for (let book = 11; book <= 20; book++) {
-        for (let test = 1; test <= 4; test++) {
-            for (let part = 1; part <= 4; part++) {
-                audios.push({
-                    book,
-                    test,
-                    part,
-                    url: base
-                        ? `${base}/cambridge-${book}/test-${test}/part-${part}.mp3`
-                        : `/${path(book, test, part)}`,
-                });
-            }
-        }
-    }
-    return audios;
-}
 function path(book: number, test: number, part: number): string {
     return `audios/cambridge-${book}/test-${test}/part-${part}.mp3`;
 }

@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 
-export const APP_SIDEBAR_OPEN_STORAGE_KEY = "sidebarOpen";
-export const APP_SIDEBAR_OPEN_EVENT = "app-sidebar-open-change";
+const APP_SIDEBAR_OPEN_STORAGE_KEY = "sidebarOpen";
+const APP_SIDEBAR_OPEN_EVENT = "app-sidebar-open-change";
 
 function readSidebarOpen(): boolean {
     if (typeof window === "undefined") return true;

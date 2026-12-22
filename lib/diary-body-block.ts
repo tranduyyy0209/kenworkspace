@@ -1,9 +1,4 @@
-function escapeDiaryHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-}
+
 
 const DIARY_PROMPT_BLOCK_RE = /<p>\s*<strong>Prompt:<\/strong>[\s\S]*?<\/p>/i;
 
@@ -27,7 +22,7 @@ export function splitDiaryPromptBlock(html: string): {
   return { promptHtml, restHtml };
 }
 
-export function composeDiaryBody(parts: {
+function composeDiaryBody(parts: {
   promptHtml?: string | null;
   restHtml?: string;
 }): string {
@@ -39,16 +34,6 @@ export function composeDiaryBody(parts: {
     blocks.push(parts.restHtml.trim());
   }
   return blocks.join("");
-}
-
-/** Topic line always first; existing prompt block (if any) is replaced. */
-export function insertDiaryTopicAtTop(html: string, topic: string): string {
-  const { restHtml } = splitDiaryPromptBlock(html);
-  const escaped = escapeDiaryHtml(topic.trim()).replace(/\n/g, "<br/>");
-  return composeDiaryBody({
-    promptHtml: `<p><strong>Prompt:</strong> ${escaped}</p>`,
-    restHtml,
-  });
 }
 
 /** Quick-mode templates sit below the prompt, not above it. */

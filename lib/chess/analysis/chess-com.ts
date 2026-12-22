@@ -17,14 +17,6 @@ export interface ChessComGame {
   rules: string; // chess | chess960 | …
 }
 
-export interface ChessComArchiveResult {
-  games: ChessComGame[];
-  /** Next-newer month than the requested one, if it exists in archives. */
-  nextMonth?: { year: number; month: number };
-  /** Next-older month, if any. */
-  prevMonth?: { year: number; month: number };
-}
-
 const drawResults = new Set([
   "agreed",
   "repetition",
@@ -151,43 +143,4 @@ export function shiftMonth(
 export function currentYearMonth(): { year: number; month: number } {
   const d = new Date();
   return { year: d.getFullYear(), month: d.getMonth() + 1 };
-}
-
-/** Newest finished standard game for a Chess.com user (walks archives newest-first). */
-export async function fetchLatestChessComGame(
-  username: string,
-  signal?: AbortSignal,
-): Promise<ChessComGame | null> {
-  const archives = await fetchChessComArchives(username, signal);
-  if (archives.length === 0) return null;
-
-  for (let i = archives.length - 1; i >= 0; i--) {
-    const { year, month } = archives[i]!;
-    const games = await fetchChessComGames(username, year, month, signal);
-    if (games.length > 0) return games[0]!;
-  }
-  return null;
-}
-
-/**
- * Find one of `username`'s games by its Chess.com URL, scanning monthly
- * archives newest-first (at most `maxMonths`). Used to open a game-puzzle's
- * full game in Game Analysis.
- */
-export async function findChessComGameByUrl(
-  username: string,
-  gameUrl: string,
-  maxMonths = 6,
-  signal?: AbortSignal,
-): Promise<ChessComGame | null> {
-  const target = gameUrl.trim();
-  if (!target) return null;
-  const archives = await fetchChessComArchives(username, signal);
-  const months = archives.slice(-maxMonths).reverse();
-  for (const { year, month } of months) {
-    const games = await fetchChessComGames(username, year, month, signal);
-    const hit = games.find((g) => g.url?.trim() === target);
-    if (hit) return hit;
-  }
-  return null;
 }

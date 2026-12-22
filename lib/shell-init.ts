@@ -3,7 +3,7 @@ import { getAuthHeaders } from "@/lib/auth-context";
 import type { AuthUser } from "@/lib/auth-context";
 import type { NavLabelKey } from "@/lib/nav-label-keys";
 
-export type ShellInitPayload = {
+type ShellInitPayload = {
   user: AuthUser | null;
   navOverrides: Partial<Record<NavLabelKey, string>>;
 };

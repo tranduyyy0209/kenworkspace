@@ -50,26 +50,6 @@ export function clearDailyTemplatesCache(): void {
   }
 }
 
-const RECONCILE_PREFIX = "ken_daily_reconcile_v1_";
-
-export function wasDailyReconciledToday(userId: string, date: string): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    return sessionStorage.getItem(`${RECONCILE_PREFIX}${userId}_${date}`) === "1";
-  } catch {
-    return false;
-  }
-}
-
-export function markDailyReconciledToday(userId: string, date: string): void {
-  if (typeof window === "undefined") return;
-  try {
-    sessionStorage.setItem(`${RECONCILE_PREFIX}${userId}_${date}`, "1");
-  } catch {
-    /* ignore */
-  }
-}
-
 const TEMPLATES_MIGRATE_PREFIX = "ken_daily_templates_migrated_v1_";
 
 export function wasTemplatesMigrated(userId: string): boolean {
@@ -90,20 +70,11 @@ export function markTemplatesMigrated(userId: string): void {
   }
 }
 
-export function clearDailyReconcileMark(userId: string, date: string): void {
-  if (typeof window === "undefined") return;
-  try {
-    sessionStorage.removeItem(`${RECONCILE_PREFIX}${userId}_${date}`);
-  } catch {
-    /* ignore */
-  }
-}
-
 /* ── Full bootstrap snapshot (localStorage: survives new tabs / restarts) ──
  * Painted instantly on load, then replaced by the network bootstrap. */
 const BOOTSTRAP_KEY = "ken_daily_bootstrap_v1";
 
-export type DailyBootstrapSnapshot = {
+type DailyBootstrapSnapshot = {
   userId: string;
   date: string;
   templates: TaskTemplate[];

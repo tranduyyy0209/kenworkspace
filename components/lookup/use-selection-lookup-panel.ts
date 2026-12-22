@@ -31,7 +31,7 @@ function setClientCache<T>(m: Map<string, ClientCacheEntry<T>>, k: string, v: T)
   }
 }
 
-export type LookupPanelMode = "define" | "translate" | "lookup" | null;
+type LookupPanelMode = "define" | "translate" | "lookup" | null;
 
 export function useSelectionLookupPanel(
   selection: { text: string; sentenceContext?: string | null } | null,

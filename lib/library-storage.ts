@@ -173,7 +173,7 @@ async function loadFromWordsAPI(): Promise<WordRow[]> {
     const rows = Array.isArray(data) ? data : [];
     return applyHistoryLimit(rows.map((r: Record<string, unknown>) => rowFromDb(r)));
 }
-export async function loadWordsFromStorage(): Promise<WordRow[]> {
+async function loadWordsFromStorage(): Promise<WordRow[]> {
     if (isWordsApiBackend())
         return loadFromWordsAPI();
     if (isSupabaseBackend())
@@ -454,53 +454,6 @@ export async function getHistoryWordsFromStorage(): Promise<WordRow[]> {
 export async function getSavedWordsFromStorage(): Promise<WordRow[]> {
     const all = await loadWordsFromStorage();
     return all.filter((w) => w.is_saved);
-}
-export async function updateNoteById(id: string, note: string): Promise<WordRow | null> {
-    if (isWordsApiBackend()) {
-        const res = await authFetch(`${WORDS_API}/${id}`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ note: note || null }),
-        });
-        if (!res.ok) {
-            markSupabaseUnavailable();
-            const all = loadFromLocalStorage();
-            const target = all.find((w) => w.id === id);
-            if (!target)
-                return null;
-            const next = { ...target, note: note || null, updated_at: new Date().toISOString() };
-            saveToLocalStorage(all.map((w) => (w.id === id ? next : w)));
-            return next;
-        }
-        const data = (await res.json()) as Record<string, unknown>;
-        return rowFromDb(data);
-    }
-    if (isSupabaseBackend()) {
-        const { data, error } = await (await sb())
-            .from("words")
-            .update({ note: note || null, updated_at: new Date().toISOString() })
-            .eq("id", id)
-            .select()
-            .single();
-        if (error) {
-            markSupabaseUnavailable();
-            const all = loadFromLocalStorage();
-            const target = all.find((w) => w.id === id);
-            if (!target)
-                return null;
-            const next = { ...target, note: note || null, updated_at: new Date().toISOString() };
-            saveToLocalStorage(all.map((w) => (w.id === id ? next : w)));
-            return next;
-        }
-        return data ? rowFromDb(data as Record<string, unknown>) : null;
-    }
-    const all = loadFromLocalStorage();
-    const target = all.find((w) => w.id === id);
-    if (!target)
-        return null;
-    const next = { ...target, note: note || null, updated_at: new Date().toISOString() };
-    saveToLocalStorage(all.map((w) => (w.id === id ? next : w)));
-    return next;
 }
 export async function updateTagsById(id: string, tags: string[]): Promise<WordRow | null> {
     const normalized = tags.map((t) => t.trim()).filter(Boolean);

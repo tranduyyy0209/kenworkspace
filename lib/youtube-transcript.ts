@@ -27,8 +27,6 @@ type CaptionTrack = {
 
 import { decodeHtmlEntities } from "@/lib/decode-html-entities";
 
-export { decodeHtmlEntities } from "@/lib/decode-html-entities";
-
 function extractCaptionTracksFromWatchHtml(html: string): CaptionTrack[] {
   const marker = '"captionTracks":';
   const idx = html.indexOf(marker);

@@ -4,7 +4,7 @@ export const MEETS_ROOM_NAME_RE = /^[a-zA-Z0-9_-]{1,128}$/;
 const STORAGE_KEY = "ken-meets-recent-rooms";
 const MAX_RECENT = 12;
 /** Friendly label (your device only) — any reasonable text length */
-export const MEETS_ROOM_LABEL_MAX = 80;
+const MEETS_ROOM_LABEL_MAX = 80;
 
 export type MeetRecentEntry = {
     room: string;
@@ -20,7 +20,7 @@ export function generateMeetRoomSlug(): string {
     return `meet${String(n).padStart(2, "0")}`;
 }
 
-export function normalizeMeetRoomLabel(raw: string | null | undefined): string | undefined {
+function normalizeMeetRoomLabel(raw: string | null | undefined): string | undefined {
     if (raw == null) {
         return undefined;
     }

@@ -11,18 +11,6 @@ export const TASK1_CHART_TYPES = [
 
 export type Task1RenderableChartType = (typeof TASK1_CHART_TYPES)[number];
 
-export const TASK1_RENDERABLE_CHART_LABELS: Record<
-  Task1RenderableChartType,
-  string
-> = {
-  line: "Line Chart",
-  bar: "Bar Chart",
-  pie: "Pie Chart",
-  table: "Table",
-  map: "Map",
-  process: "Process",
-};
-
 const lineBarSeriesSchema = z.object({
   name: z.string().min(1).max(60),
   values: z.array(z.number()),

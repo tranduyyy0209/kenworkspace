@@ -28,8 +28,6 @@ import {
   blankSurround,
   glossSemanticScore,
   pickNearMissParaphrases,
-  semanticSimilarityScore,
-  tokenizeGapContext,
   tokenizeSentenceContext,
 } from "@/lib/flashcard-quiz-feedback";
 
@@ -168,7 +166,7 @@ function shortGlossFromCard(c: Flashcard): string {
 }
 
 /** Lemmas / words already in the learner's collection (exclude from distractors). */
-export function learnerPoolLemmaSet(pool: Flashcard[]): Set<string> {
+function learnerPoolLemmaSet(pool: Flashcard[]): Set<string> {
   const set = new Set<string>();
   for (const c of pool) {
     const lemma = normalizeKey(cardLemma(c));
@@ -201,7 +199,7 @@ export function lookupExternalGlossForLemma(lemma: string): string | null {
 }
 
 /** Wrong-option lemmas from outside the learner list (for gap / passage MC). */
-export function pickExternalLemmaDistractors(opts: {
+function pickExternalLemmaDistractors(opts: {
   correct: string;
   pool: Flashcard[];
   count: number;
@@ -222,7 +220,7 @@ export function pickExternalLemmaDistractors(opts: {
 }
 
 /** Other saved cards' lemmas (plausible wrong answers — not easy elimination). */
-export function pickPoolLemmaDistractors(opts: {
+function pickPoolLemmaDistractors(opts: {
   correct: string;
   card: Flashcard;
   pool: Flashcard[];
@@ -243,142 +241,9 @@ export function pickPoolLemmaDistractors(opts: {
   return out;
 }
 
-/** Other saved cards' glosses (for context-meaning MC). */
-export function pickPoolGlossDistractors(opts: {
-  correctGloss: string;
-  card: Flashcard;
-  pool: Flashcard[];
-  count: number;
-}): string[] {
-  const banned = new Set<string>();
-  banned.add(normalizeKey(opts.correctGloss));
-  const out: string[] = [];
-
-  for (const c of shuffle(opts.pool.filter((p) => p.id !== opts.card.id))) {
-      const gloss = formatContextOptionLabel(shortGlossFromCard(c));
-    const key = normalizeKey(gloss);
-    if (!gloss || gloss === "—" || banned.has(key)) continue;
-    if (out.some((x) => normalizeKey(x) === key)) continue;
-    out.push(gloss);
-    if (out.length >= opts.count) break;
-  }
-  return out;
-}
-
 function preferNounLikeLemma(lemma: string): boolean {
   const w = lemma.trim().split(/\s+/).pop() ?? lemma;
   return !/(ate|ify|ize|ish)$/i.test(w);
-}
-
-function pickSemanticPoolLemmaDistractors(opts: {
-  correct: string;
-  card: Flashcard;
-  pool: Flashcard[];
-  count: number;
-  contextTokens: Set<string>;
-}): string[] {
-  const banned = new Set<string>();
-  banned.add(normalizeKey(opts.correct));
-  const scored = shuffle(
-    opts.pool.filter((p) => p.id !== opts.card.id),
-  )
-    .map((c) => {
-      const lemma = cardLemma(c).replace(/\s*\([^)]*\)\s*/g, " ").trim();
-      return {
-        lemma,
-        score: semanticSimilarityScore(c, opts.card, opts.contextTokens),
-      };
-    })
-    .filter((x) => {
-      const key = normalizeKey(x.lemma);
-      return key && !banned.has(key);
-    })
-    .sort((a, b) => b.score - a.score);
-
-  const out: string[] = [];
-  for (const { lemma } of scored) {
-    if (out.length >= opts.count) break;
-    if (out.some((x) => x.toLowerCase() === lemma.toLowerCase())) continue;
-    out.push(lemma);
-  }
-  return out;
-}
-
-function pickSemanticExternalLemmaDistractors(opts: {
-  correct: string;
-  card: Flashcard;
-  pool: Flashcard[];
-  count: number;
-  contextTokens: Set<string>;
-}): string[] {
-  const banned = learnerPoolLemmaSet(opts.pool);
-  banned.add(normalizeKey(opts.correct));
-  const anchorTokens = tokenizeGapContext(
-    opts.card.definition ?? "",
-    opts.card.example ?? "",
-  );
-  const ranked = shuffle(EXTERNAL_VOCAB)
-    .map((entry) => {
-      const glossTokens = tokenizeGapContext(entry.gloss, entry.gloss);
-      let score = 0;
-      for (const t of glossTokens) {
-        if (opts.contextTokens.has(t)) score += 3;
-        if (anchorTokens.has(t)) score += 2;
-      }
-      return { lemma: entry.lemma, score };
-    })
-    .filter((x) => {
-      const key = normalizeKey(x.lemma);
-      return key && !banned.has(key);
-    })
-    .sort((a, b) => b.score - a.score);
-
-  const out: string[] = [];
-  for (const { lemma } of ranked) {
-    if (out.length >= opts.count) break;
-    if (out.some((x) => x.toLowerCase() === lemma.toLowerCase())) continue;
-    out.push(lemma);
-  }
-  return out;
-}
-
-/** Passage blanks: prefer same semantic field (harder than random pool words). */
-export function pickSemanticLemmaDistractors(
-  correct: string,
-  card: Flashcard,
-  pool: Flashcard[],
-  surround: { before: string; after: string },
-): string[] {
-  const contextTokens = tokenizeGapContext(surround.before, surround.after);
-  const othersInPool = pool.filter((p) => p.id !== card.id).length;
-  const poolCount = othersInPool >= 3 ? 3 : othersInPool >= 1 ? othersInPool : 0;
-
-  const poolWrong = pickSemanticPoolLemmaDistractors({
-    correct,
-    card,
-    pool,
-    count: poolCount,
-    contextTokens,
-  });
-
-  const needExternal = Math.max(0, 3 - poolWrong.length);
-  if (needExternal === 0) return shuffle(poolWrong).slice(0, 3);
-
-  const external = pickSemanticExternalLemmaDistractors({
-    correct,
-    card,
-    pool,
-    count: needExternal + 4,
-    contextTokens,
-  });
-
-  const out = [...poolWrong];
-  for (const e of external) {
-    if (out.length >= 3) break;
-    if (out.some((x) => x.toLowerCase() === e.toLowerCase())) continue;
-    out.push(e);
-  }
-  return shuffle(out).slice(0, 3);
 }
 
 /**
@@ -531,7 +396,7 @@ export function pickSemanticGlossDistractors(
   return shuffle(out).slice(0, 3);
 }
 
-export function rebuildContextMeaningMc(
+function rebuildContextMeaningMc(
   block: AiContextQuestion,
   card: Flashcard,
   pool: Flashcard[],
@@ -591,60 +456,6 @@ export function rebuildContextMeaningMc(
   }
 
   return withEnglish;
-}
-
-/** Wrong glosses from saved cards when possible; at most one external gloss. */
-export function pickMixedGlossDistractors(
-  correctGloss: string,
-  card: Flashcard,
-  pool: Flashcard[],
-): string[] {
-  const othersInPool = pool.filter((p) => p.id !== card.id).length;
-  const poolCount = othersInPool >= 3 ? 3 : othersInPool >= 1 ? othersInPool : 0;
-
-  const poolWrong = pickPoolGlossDistractors({
-    correctGloss,
-    card,
-    pool,
-    count: poolCount,
-  });
-
-  const needExternal = Math.max(0, 3 - poolWrong.length);
-  if (needExternal === 0) return shuffle(poolWrong).slice(0, 3);
-
-  const external = pickExternalGlossDistractors({
-    correctGloss,
-    pool,
-    count: 6,
-  });
-  const out = [...poolWrong];
-  for (const e of external) {
-    if (out.length >= 3) break;
-    if (out.some((x) => normalizeKey(x) === normalizeKey(e))) continue;
-    out.push(e);
-  }
-  return shuffle(out).slice(0, 3);
-}
-
-/** Wrong-option glosses from outside the learner list (for context meaning MC). */
-export function pickExternalGlossDistractors(opts: {
-  correctGloss: string;
-  pool: Flashcard[];
-  count: number;
-}): string[] {
-  const banned = learnerPoolGlossSet(opts.pool);
-  banned.add(normalizeKey(opts.correctGloss));
-  const out: string[] = [];
-
-  for (const entry of shuffle(EXTERNAL_VOCAB)) {
-    const gloss = formatContextOptionLabel(entry.gloss.trim());
-    const key = normalizeKey(gloss);
-    if (!key || banned.has(key)) continue;
-    if (out.some((x) => normalizeKey(x) === key)) continue;
-    out.push(gloss);
-    if (out.length >= opts.count) break;
-  }
-  return out;
 }
 
 const MC_IDS = ["a", "b", "c", "d"] as const;

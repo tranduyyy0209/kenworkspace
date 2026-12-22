@@ -7,7 +7,7 @@ export const PART2_TOPIC_TYPES: Part2TopicType[] = [
   "activity",
 ];
 
-export type Part2GuideStepId =
+type Part2GuideStepId =
   | "beginning"
   | "context"
   | "content"
@@ -16,7 +16,7 @@ export type Part2GuideStepId =
 
 export type LocalizedText = { en: string; vi: string };
 
-export type Part2GuideStep = {
+type Part2GuideStep = {
   id: Part2GuideStepId;
   order: number;
   label: LocalizedText;

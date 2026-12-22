@@ -1,4 +1,4 @@
-export const CHESS_MOVE_ANNOUNCE_KEY = "ken_chess_move_announce";
+const CHESS_MOVE_ANNOUNCE_KEY = "ken_chess_move_announce";
 
 export const CHESS_MOVE_ANNOUNCE_EVENT = "ken:chess-move-announce-changed";
 

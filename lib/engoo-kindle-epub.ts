@@ -4,7 +4,7 @@ import {
   KINDLE_EPUB_MAX_ARTICLES,
 } from "@/lib/guardian-kindle-epub";
 
-export function engooPayloadToKindleArticle(
+function engooPayloadToKindleArticle(
   payload: EngooArticlePayload,
   sourceUrl: string,
 ): KindleEpubArticle {

@@ -10,7 +10,7 @@ import { AuthGate } from "@/components/auth-gate";
  * never download the site chrome: sidebar, daily tasks, Meet, Watch and the
  * YouTube dock live in a separate chunk loaded only by normal pages.
  */
-export const POPUP_PATHS = new Set(["/define-popup", "/translate-popup", "/read-popup"]);
+const POPUP_PATHS = new Set(["/define-popup", "/translate-popup", "/read-popup"]);
 
 const SiteChrome = dynamic(() => import("@/components/site-chrome").then((m) => m.SiteChrome));
 

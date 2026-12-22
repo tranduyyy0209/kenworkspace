@@ -1,7 +1,7 @@
 import type { ListeningEngnovateTestMeta } from "./listening-engnovate-scrape";
 import { resolveListeningExplainParams } from "./listening-engnovate-mapping";
 
-export type ListeningExplainRequest = {
+type ListeningExplainRequest = {
   sectionId: string;
   questionNumberInSection: number;
   partNumber: 1 | 2 | 3 | 4;

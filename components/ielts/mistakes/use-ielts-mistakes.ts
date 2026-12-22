@@ -18,7 +18,7 @@ function mixOfDay(id: string, day: string): number {
 }
 import { MistakeApiError } from "@/components/ielts/mistakes/mistakes-i18n";
 
-export type MistakesLoadState = "loading" | "ready" | "missing_table" | "signed_out" | "error";
+type MistakesLoadState = "loading" | "ready" | "missing_table" | "signed_out" | "error";
 
 export type MistakeInput = {
   skill: IeltsMistake["skill"];
@@ -277,5 +277,3 @@ const VIETNAMESE = /[ăâđêôơưàáảãạèéẻẽẹìíỉĩịòóỏ�
 export function isParaphraseCard(c: IeltsParaphraseCard): boolean {
   return !c.flashcardId && !VIETNAMESE.test(c.front) && !VIETNAMESE.test(c.back);
 }
-
-export type IeltsMistakesApi = ReturnType<typeof useIeltsMistakes>;

@@ -7,13 +7,13 @@ import {
 import { shouldSuggestShutdown } from "@/lib/daily-midnight-urgency";
 
 /** Auto-nudge interval while the day is incomplete (wall clock). */
-export const SHUTDOWN_NUDGE_INTERVAL_MS = 2.5 * 60 * 60 * 1000;
+const SHUTDOWN_NUDGE_INTERVAL_MS = 2.5 * 60 * 60 * 1000;
 
 /** Snooze after "Remind me later" during daytime check-ins. */
 export const SHUTDOWN_SNOOZE_MS = 2 * 60 * 60 * 1000;
 
 /** First nudge no earlier than this hour (local). */
-export const SHUTDOWN_NUDGE_START_HOUR = 8;
+const SHUTDOWN_NUDGE_START_HOUR = 8;
 
 const SNOOZE_KEY = "kfc_shutdown_snooze_until";
 const LAST_NUDGE_PREFIX = "kfc_shutdown_last_nudge_";
@@ -28,7 +28,7 @@ function lastNudgeKey(dateKey: string): string {
   return `${LAST_NUDGE_PREFIX}${dateKey}`;
 }
 
-export function getShutdownSnoozeUntil(): number {
+function getShutdownSnoozeUntil(): number {
   if (typeof window === "undefined") return 0;
   const raw = localStorage.getItem(SNOOZE_KEY);
   if (!raw) return 0;
@@ -41,7 +41,7 @@ export function setShutdownSnooze(untilMs: number): void {
   localStorage.setItem(SNOOZE_KEY, String(untilMs));
 }
 
-export function clearShutdownSnooze(): void {
+function clearShutdownSnooze(): void {
   if (typeof window === "undefined") return;
   localStorage.removeItem(SNOOZE_KEY);
 }
@@ -58,7 +58,7 @@ export function setShutdownRemindersDisabled(userId: string): void {
   clearShutdownSnooze();
 }
 
-export function getLastShutdownNudge(dateKey: string): number {
+function getLastShutdownNudge(dateKey: string): number {
   if (typeof window === "undefined") return 0;
   const raw = localStorage.getItem(lastNudgeKey(dateKey));
   if (!raw) return 0;
@@ -71,7 +71,7 @@ export function markShutdownNudged(dateKey: string, atMs: number = Date.now()): 
   localStorage.setItem(lastNudgeKey(dateKey), String(atMs));
 }
 
-export function hasEveningShutdownAutoShown(dateKey: string): boolean {
+function hasEveningShutdownAutoShown(dateKey: string): boolean {
   if (typeof window === "undefined") return false;
   return sessionStorage.getItem(`${EVENING_AUTO_PREFIX}${dateKey}`) === "1";
 }
@@ -86,7 +86,7 @@ function isNudgeActiveHour(now: Date): boolean {
   return h >= SHUTDOWN_NUDGE_START_HOUR && !shouldSuggestShutdown(now);
 }
 
-export type ShutdownNudgeMode = "evening" | "daytime";
+type ShutdownNudgeMode = "evening" | "daytime";
 
 export function getShutdownNudgeMode(now: Date = new Date()): ShutdownNudgeMode {
   return shouldSuggestShutdown(now) ? "evening" : "daytime";

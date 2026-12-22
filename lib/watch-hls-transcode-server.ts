@@ -15,7 +15,7 @@ import {
 } from "@/lib/watch-hls-url";
 
 /** Longer segments → fewer R2 uploads for feature-length movies. */
-export const WATCH_HLS_SEGMENT_SECONDS = 10;
+const WATCH_HLS_SEGMENT_SECONDS = 10;
 
 const HLS_UPLOAD_BATCH = 10;
 

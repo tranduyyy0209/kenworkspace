@@ -75,7 +75,7 @@ function ReadingSectionCard({ children }: { children: ReactNode }) {
     );
 }
 
-export type ReadingBlockRendererProps = {
+type ReadingBlockRendererProps = {
     block: ReadingQuestionBlock;
     blockIndex: number;
     answers: Record<number, string>;

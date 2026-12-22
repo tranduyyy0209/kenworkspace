@@ -15,7 +15,7 @@ import { MEETS_ROOM_NAME_RE, rememberMeetRoom } from "@/lib/meets-recent-rooms";
 import { MEET_PROVIDER_PIN_KEY } from "@/lib/route-provider-pins";
 import { getOrCreateGuestIdentity } from "@/lib/guest-identity";
 
-export type MeetSession = {
+type MeetSession = {
     token: string;
     serverUrl: string;
     displayName: string;

@@ -16,7 +16,7 @@
  */
 import type { LibraryPuzzle } from "@/lib/chess-types";
 import { pgOne, pgRows } from "./db";
-import { RATING_BUCKETS, type Level } from "./constants";
+import { type Level } from "./constants";
 
 // ─── Public types ───────────────────────────────────────────────────────────
 
@@ -53,7 +53,7 @@ export interface PuzzleQueryOptions {
   offset: number;
 }
 
-export interface QueryResult {
+interface QueryResult {
   items: LibraryPuzzle[];
   /** Number of matching puzzles. When `totalIsCapped` is true the actual
    *  count is greater than `total` — clients should render it as e.g.
@@ -69,9 +69,9 @@ export interface QueryResult {
 /** Probe-cap for total counts when no fast path applies. Picked so the UI
  *  can fearlessly say "1000+" for the rare multi-theme intersections that
  *  exceed it; under it, the exact count is still surfaced. */
-export const COUNT_CAP = 1000;
+const COUNT_CAP = 1000;
 
-export interface PuzzleRepo {
+interface PuzzleRepo {
   getById(id: string): Promise<LibraryPuzzle | null>;
   query(filters: PuzzleQueryFilters, options: PuzzleQueryOptions): Promise<QueryResult>;
   getOpeningTags(puzzleId: string): Promise<string[]>;
@@ -433,7 +433,3 @@ export function getPuzzleRepo(): PuzzleRepo {
   };
   return _repoInstance;
 }
-
-// Re-exported so the service layer can resolve level → rating range without
-// circular imports.
-export { RATING_BUCKETS };

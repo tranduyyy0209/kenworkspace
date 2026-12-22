@@ -12,7 +12,7 @@ export function stripEngooPrnPlaceholders(raw: string): string {
   });
 }
 
-export type EngooItalicRange = { start: number; end: number };
+type EngooItalicRange = { start: number; end: number };
 
 /**
  * Engoo article strings often use Markdown-style `_Publication Name_` for

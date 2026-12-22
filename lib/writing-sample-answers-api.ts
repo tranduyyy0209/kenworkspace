@@ -11,7 +11,7 @@ import {
   type WritingTask,
 } from "@/lib/writing-sample-answers";
 
-export const writingSampleAnswersActionSchema = z.enum([
+const writingSampleAnswersActionSchema = z.enum([
   "generate_batch",
   "generate_one",
 ]);
@@ -25,7 +25,7 @@ export const writingSampleAnswersRequestSchema = z.object({
   tag: z.string().min(1).max(80).optional(),
 });
 
-export type WritingSampleAnswersRequest = z.infer<
+type WritingSampleAnswersRequest = z.infer<
   typeof writingSampleAnswersRequestSchema
 >;
 

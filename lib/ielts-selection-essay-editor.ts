@@ -1,5 +1,5 @@
 /** IELTS writing essay TipTap editors — lookup toolbar is Ctrl+/ only, not mouse selection. */
-export function isNodeInsideEssayEditor(node: Node | null | undefined): boolean {
+function isNodeInsideEssayEditor(node: Node | null | undefined): boolean {
   if (!node) return false;
   const el =
     node.nodeType === Node.TEXT_NODE

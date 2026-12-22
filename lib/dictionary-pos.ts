@@ -19,7 +19,7 @@ export function dictionaryPosToFlashcardDb(pos: PartOfSpeech): string {
 }
 
 /** Short POS label for learners (n., v., …). */
-export function dictionaryPosToShortLabel(pos: PartOfSpeech): string {
+function dictionaryPosToShortLabel(pos: PartOfSpeech): string {
   const m: Record<PartOfSpeech, string> = {
     n: "n.",
     v: "v.",

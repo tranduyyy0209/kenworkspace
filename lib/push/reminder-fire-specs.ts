@@ -15,7 +15,7 @@ const MS_MIN = 60_000;
 const MS_HOUR = 60 * MS_MIN;
 const MS_DAY = 24 * MS_HOUR;
 
-export type ReminderFireSpec = {
+type ReminderFireSpec = {
   offsetMs: number;
   kind: string;
   title: string;

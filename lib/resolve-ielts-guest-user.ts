@@ -4,8 +4,6 @@ import { supabaseForUserData } from "@/lib/supabase-server";
 
 import { IELTS_GUEST_HEADER } from "@/lib/ielts-guest-header";
 
-export { IELTS_GUEST_HEADER };
-
 /** Logged-in user, or auto-provisioned guest_* from IELTS header. */
 export async function resolveIeltsGuestOrAuthUser(
   req: Request,

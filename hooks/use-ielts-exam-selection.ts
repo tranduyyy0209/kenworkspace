@@ -26,14 +26,14 @@ import {
   restoreSelectionRange,
 } from "@/lib/ielts-selection-range";
 
-export type IeltsExamSelectionToolbar = IeltsExamToolbarState & {
+type IeltsExamSelectionToolbar = IeltsExamToolbarState & {
   segmentId: string;
   start: number;
   end: number;
   highlightId?: string;
 };
 
-export type IeltsExamSelectionActions = {
+type IeltsExamSelectionActions = {
   highlight: (info: Pick<
     IeltsExamSelectionToolbar,
     "segmentId" | "start" | "end"

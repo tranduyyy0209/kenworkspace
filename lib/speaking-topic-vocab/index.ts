@@ -7,7 +7,7 @@ export type ReferenceVocabWord = {
   note?: LocalizedText;
 };
 
-export type SpeakingTopicCategory = {
+type SpeakingTopicCategory = {
   id: string;
   label: LocalizedText;
   /** Lowercase substrings matched against normalized question text. */
@@ -18,7 +18,7 @@ export type SpeakingTopicCategory = {
   reasons?: ReferenceVocabWord[];
 };
 
-export const SPEAKING_TOPIC_CATEGORIES: SpeakingTopicCategory[] = [
+const SPEAKING_TOPIC_CATEGORIES: SpeakingTopicCategory[] = [
   {
     id: "weekend_free_time",
     label: { en: "Weekends & free time", vi: "Cuối tuần & thời gian rảnh" },
@@ -436,7 +436,7 @@ export function isCustomSpeakingTopicId(topicId: string | undefined): boolean {
   return !topicId.startsWith("cam:");
 }
 
-export const TOPIC_VOCAB_CACHE_PREFIX = "ielts-speaking-answer-ideas:v2:";
+const TOPIC_VOCAB_CACHE_PREFIX = "ielts-speaking-answer-ideas:v2:";
 
 function normalizeCachedTopicVocab(raw: unknown): InferredTopicVocab | null {
   if (!raw || typeof raw !== "object") return null;

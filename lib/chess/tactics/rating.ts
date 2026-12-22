@@ -14,7 +14,7 @@ import { MOTIF_VALUE } from "./motifs";
 /** Tactics rated below this are too easy: not saved, not shown. */
 export const MIN_TACTIC_RATING = 1500;
 
-export interface TacticRatingInput {
+interface TacticRatingInput {
   fen: string;
   /** Solution line in UCI, solver and opponent moves alternating. */
   solutionMoves: string[];

@@ -55,7 +55,7 @@ type Usage = {
   completion_tokens_details?: { audio_tokens?: number };
 };
 
-export function priceOpenAiUsage(model: string, usage: Usage): number {
+function priceOpenAiUsage(model: string, usage: Usage): number {
   const [inP, cachedP, outP] = textPrices(model);
   const input = usage.prompt_tokens ?? usage.input_tokens ?? 0;
   const output = usage.completion_tokens ?? usage.output_tokens ?? 0;

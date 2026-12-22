@@ -18,10 +18,6 @@ export const writingTopicGenerateRequestSchema = z.object({
   locale: z.enum(["en", "vi"]).optional(),
 });
 
-export type WritingTopicGenerateRequest = z.infer<
-  typeof writingTopicGenerateRequestSchema
->;
-
 const generatedPromptSchema = z.object({
   task: z.union([z.literal(1), z.literal(2)]),
   promptText: z.string().min(10).max(2000),
@@ -110,7 +106,7 @@ Rules:
 - task must be 1 or 2 (number).`;
 }
 
-export function extractJsonObject(raw: string): string | null {
+function extractJsonObject(raw: string): string | null {
   const trimmed = raw.trim();
   if (trimmed.startsWith("{")) return trimmed;
   const fence = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);

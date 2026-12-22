@@ -6,7 +6,7 @@ const REFINE_MODEL =
   process.env.OPENAI_MODEL?.trim() ||
   "gpt-4.1-mini";
 
-export type TranscribeAudioResult = {
+type TranscribeAudioResult = {
   raw: string;
   text: string;
   durationSec: number;
@@ -15,7 +15,7 @@ export type TranscribeAudioResult = {
 };
 
 /** Whisper often invents paragraphs on silence / sub-second clips. */
-export function isLikelySilentHallucination(
+function isLikelySilentHallucination(
   durationSec: number,
   text: string,
 ): boolean {
@@ -59,7 +59,7 @@ export class SpeakingNonEnglishError extends Error {
 }
 
 /** Reject obvious Vietnamese/CJK when Whisper was forced to English. */
-export function transcriptLooksNonEnglish(text: string): boolean {
+function transcriptLooksNonEnglish(text: string): boolean {
   const t = text.trim();
   if (!t) return false;
   const vietnamese =
@@ -71,7 +71,7 @@ export function transcriptLooksNonEnglish(text: string): boolean {
   return false;
 }
 
-export async function refineIeltsTranscript(
+async function refineIeltsTranscript(
   openai: OpenAI,
   raw: string,
 ): Promise<string> {

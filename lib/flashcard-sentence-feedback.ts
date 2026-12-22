@@ -50,11 +50,6 @@ export function honorAppliedModelCorrection(
   };
 }
 
-/** @deprecated Use {@link sentenceCheckPassesPractice}. */
-export function sentenceCheckCountsAsDone(status: SentenceCheckStatus): boolean {
-  return sentenceCheckPassesPractice(status);
-}
-
 /** Map legacy stored feedback (paragraph era) to structured UI. */
 export function normalizeSentenceFeedback(
   raw: {

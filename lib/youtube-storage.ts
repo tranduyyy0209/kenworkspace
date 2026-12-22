@@ -99,17 +99,6 @@ export async function getYTSidebarInit(): Promise<{
   };
 }
 
-export async function getYTChannels(): Promise<YTChannel[]> {
-  const res = await ytGet("/channels");
-  const data = await getJson<Array<{
-    channel_id: string; title: string; thumbnail: string; handle: string; added_at: string;
-  }>>(res);
-  return data.map((r) => ({
-    channelId: r.channel_id, title: r.title, thumbnail: r.thumbnail,
-    handle: r.handle, addedAt: r.added_at,
-  }));
-}
-
 export async function addYTChannel(query: string): Promise<YTChannel> {
   const res = await authFetch(`${BASE}/channels`, {
     method: "POST",
@@ -124,20 +113,6 @@ export async function removeYTChannel(channelId: string): Promise<void> {
   await getJson(await authFetch(`${BASE}/channels?channelId=${encodeURIComponent(channelId)}`, { method: "DELETE" }));
 }
 
-// ─── Playlists ─────────────────────────────────────────────────────────────────
-
-export async function getYTPlaylists(): Promise<YTPlaylist[]> {
-  const res = await ytGet("/playlists");
-  const data = await getJson<Array<{
-    playlist_id: string; title: string; thumbnail: string;
-    channel_title: string; video_count: number; added_at: string;
-  }>>(res);
-  return data.map((r) => ({
-    playlistId: r.playlist_id, title: r.title, thumbnail: r.thumbnail,
-    channelTitle: r.channel_title, videoCount: r.video_count, addedAt: r.added_at,
-  }));
-}
-
 export async function addYTPlaylist(url: string): Promise<YTPlaylist> {
   const res = await authFetch(`${BASE}/playlists`, {
     method: "POST",
@@ -150,21 +125,6 @@ export async function addYTPlaylist(url: string): Promise<YTPlaylist> {
 
 export async function removeYTPlaylist(playlistId: string): Promise<void> {
   await getJson(await authFetch(`${BASE}/playlists?playlistId=${encodeURIComponent(playlistId)}`, { method: "DELETE" }));
-}
-
-// ─── Saved / Watch Later ──────────────────────────────────────────────────────
-
-export async function getYTSavedVideos(): Promise<YTSavedVideo[]> {
-  const res = await ytGet("/saved");
-  const data = await getJson<Array<{
-    video_id: string; title: string; thumbnail: string;
-    channel_id: string | null; channel_title: string; published_at: string; added_at: string;
-  }>>(res);
-  return data.map((r) => ({
-    videoId: r.video_id, title: r.title, thumbnail: r.thumbnail,
-    channelId: r.channel_id ?? undefined,
-    channelTitle: r.channel_title, publishedAt: r.published_at, addedAt: r.added_at,
-  }));
 }
 
 export async function saveYTVideo(url: string): Promise<YTSavedVideo> {

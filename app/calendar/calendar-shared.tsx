@@ -154,7 +154,7 @@ export function toDateKey(year: number, month: number, day: number) {
 export function todayKey() {
   return appLocalDateYmd();
 }
-export type DayCell = {
+type DayCell = {
   dateKey: string;
   day: number;
   month: number;
@@ -188,7 +188,7 @@ export function generateCalendarWeeks(
   }
   return weeks;
 }
-export function formatTime(timeStr: string) {
+function formatTime(timeStr: string) {
   const parts = timeStr.split(":");
   const h = Number(parts[0]) || 0;
   const m = Number(parts[1]) || 0;
@@ -212,7 +212,7 @@ export function formatEventClockLocal(
   if (!utc || Number.isNaN(utc.getTime())) return formatTime(timeHm);
   return formatInTimeZone(utc, tz, "HH:mm");
 }
-export function roundedNowTime(): string {
+function roundedNowTime(): string {
   const now = appZonedDate(new Date(), getAppTimeZone());
   const h = now.getHours();
   const m = now.getMinutes();

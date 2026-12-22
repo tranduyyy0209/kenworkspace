@@ -77,7 +77,7 @@ export function essaySelectionRange(editor: Editor): {
   return { text, plainStart, plainEnd, docFrom: from, docTo: to };
 }
 
-export function plainOffsetsToDocRange(
+function plainOffsetsToDocRange(
   editor: Editor,
   start: number,
   end: number,
@@ -101,21 +101,6 @@ function removeAllEssayNoteMarks(editor: Editor): void {
     }
   });
   if (tr.docChanged) editor.view.dispatch(tr);
-}
-
-export function applyEssayNoteMarkAtSelection(
-  editor: Editor,
-  highlightId: string,
-  comment: string,
-): boolean {
-  const { empty } = editor.state.selection;
-  if (empty) return false;
-  editor
-    .chain()
-    .focus()
-    .setMark("essayNote", { highlightId, comment })
-    .run();
-  return true;
 }
 
 function clipRangesToTextblocks(

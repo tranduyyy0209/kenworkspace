@@ -13,7 +13,7 @@ export const OPENAI_TTS_VOICE_OPTIONS = [
 
 export type OpenAiTtsVoiceId = (typeof OPENAI_TTS_VOICE_OPTIONS)[number]["id"];
 
-export const OPENAI_TTS_VOICE_IDS = OPENAI_TTS_VOICE_OPTIONS.map(
+const OPENAI_TTS_VOICE_IDS = OPENAI_TTS_VOICE_OPTIONS.map(
   (v) => v.id,
 ) as OpenAiTtsVoiceId[];
 
@@ -25,7 +25,7 @@ export const AZURE_TTS_VOICE_OPTIONS = [
 ] as const;
 
 export type AzureTtsVoiceId = (typeof AZURE_TTS_VOICE_OPTIONS)[number]["id"];
-export const AZURE_TTS_VOICE_IDS = AZURE_TTS_VOICE_OPTIONS.map(
+const AZURE_TTS_VOICE_IDS = AZURE_TTS_VOICE_OPTIONS.map(
   (v) => v.id,
 ) as AzureTtsVoiceId[];
 
@@ -40,7 +40,7 @@ export const KOKORO_TTS_VOICE_OPTIONS = [
 ] as const;
 
 export type KokoroTtsVoiceId = (typeof KOKORO_TTS_VOICE_OPTIONS)[number]["id"];
-export const KOKORO_TTS_VOICE_IDS = KOKORO_TTS_VOICE_OPTIONS.map((v) => v.id) as KokoroTtsVoiceId[];
+const KOKORO_TTS_VOICE_IDS = KOKORO_TTS_VOICE_OPTIONS.map((v) => v.id) as KokoroTtsVoiceId[];
 
 export type TtsVoiceEngine = "auto" | "google" | "openai" | "browser" | "azure" | "kokoro";
 

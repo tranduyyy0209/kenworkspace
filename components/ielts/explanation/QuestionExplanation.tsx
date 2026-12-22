@@ -132,5 +132,3 @@ export function QuestionExplanation({
     </div>
   );
 }
-
-export { QuestionExplanation as ReadingQuestionExplanation };

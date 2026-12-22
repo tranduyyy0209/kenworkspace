@@ -7,7 +7,7 @@
  * only ever manipulates the date *string*, never an instant.
  */
 
-export function parseYmd(ymd: string): { y: number; m: number; d: number } {
+function parseYmd(ymd: string): { y: number; m: number; d: number } {
   const [y, m, d] = ymd.split("-").map(Number);
   return { y: y ?? 1970, m: m ?? 1, d: d ?? 1 };
 }
@@ -16,7 +16,7 @@ function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-export function formatYmd(y: number, month1: number, d: number): string {
+function formatYmd(y: number, month1: number, d: number): string {
   return `${y}-${pad2(month1)}-${pad2(d)}`;
 }
 
@@ -28,7 +28,7 @@ export function addDaysYmd(ymd: string, delta: number): string {
 }
 
 /** Number of days in `month0` (0=Jan) of `year`, leap-year aware. */
-export function daysInMonth(year: number, month0: number): number {
+function daysInMonth(year: number, month0: number): number {
   return new Date(Date.UTC(year, month0 + 1, 0)).getUTCDate();
 }
 
@@ -65,14 +65,6 @@ export function daysBetweenYmd(a: string, b: string): number {
 
 export function compareYmd(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
-}
-
-export function maxYmd(a: string, b: string): string {
-  return compareYmd(a, b) >= 0 ? a : b;
-}
-
-export function minYmd(a: string, b: string): string {
-  return compareYmd(a, b) <= 0 ? a : b;
 }
 
 export function isValidYmd(s: string | null | undefined): s is string {

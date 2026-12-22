@@ -26,7 +26,7 @@ export function ieltsHubCoverInitial(title: string): string {
 }
 
 /** Passage/part badge colors — YouPass-style on cover art only. */
-export const IELTS_HUB_PART_BADGE_CLASS: Record<number, string> = {
+const IELTS_HUB_PART_BADGE_CLASS: Record<number, string> = {
   1: "bg-orange-500 text-white",
   2: "bg-sky-600 text-white",
   3: "bg-violet-600 text-white",

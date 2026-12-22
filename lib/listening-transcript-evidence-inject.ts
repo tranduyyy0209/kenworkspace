@@ -23,7 +23,7 @@ function decodeHtmlEntityAt(html: string, i: number): { char: string; len: numbe
 }
 
 /** Plain text of paragraph inner HTML (1 plain char per visible character). */
-export function plainTextFromParagraphInner(innerHtml: string): string {
+function plainTextFromParagraphInner(innerHtml: string): string {
   let plain = "";
   for (let i = 0; i < innerHtml.length; ) {
     if (innerHtml[i] === "<") {
@@ -45,7 +45,7 @@ export function plainTextFromParagraphInner(innerHtml: string): string {
 }
 
 /** Map plain-text offsets to offsets in paragraph inner HTML. */
-export function htmlRangeForPlainRange(
+function htmlRangeForPlainRange(
   innerHtml: string,
   plainStart: number,
   plainEnd: number,
@@ -139,7 +139,7 @@ function evidenceMatchCandidates(evidence: string): string[] {
   return [...new Set(out)].sort((a, b) => b.length - a.length);
 }
 
-export function findEvidencePlainRange(
+function findEvidencePlainRange(
   plain: string,
   evidence: string,
 ): { start: number; end: number } | null {

@@ -40,10 +40,7 @@ export const VALID_SORTS = [
   "rating_desc",
 ] as const;
 
-export type Sort = (typeof VALID_SORTS)[number];
-
 export const VALID_PROGRESS = ["all", "unsolved", "solved"] as const;
-export type Progress = (typeof VALID_PROGRESS)[number];
 
 export const DEFAULT_PUZZLE_RATING = 1500;
 

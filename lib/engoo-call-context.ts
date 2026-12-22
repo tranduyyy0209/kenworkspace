@@ -1,9 +1,9 @@
 import type { EngooArticlePayload } from "@/lib/engoo-types";
 import { truncateForInstructions } from "@/lib/saved-articles";
 
-export const ENGOO_CALL_STORAGE_PREFIX = "ken-engoo-call-";
+const ENGOO_CALL_STORAGE_PREFIX = "ken-engoo-call-";
 
-export function engooCallStorageKey(masterId: string): string {
+function engooCallStorageKey(masterId: string): string {
   return `${ENGOO_CALL_STORAGE_PREFIX}${masterId}`;
 }
 

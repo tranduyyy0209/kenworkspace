@@ -11,7 +11,7 @@
  * Unknown tokens (including retired `hbr`) fall back to Engoo.
  */
 
-export type DailyNewsHubSrc = "engoo" | "guardian" | "exports" | "bongda" | "vnexpress";
+type DailyNewsHubSrc = "engoo" | "guardian" | "exports" | "bongda" | "vnexpress";
 
 export function parseDailyNewsHubSrc(
     raw: string | null | undefined,

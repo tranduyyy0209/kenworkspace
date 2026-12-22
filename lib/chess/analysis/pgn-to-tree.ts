@@ -8,7 +8,7 @@ import PieceColour from "./wintrchess/constants/PieceColour";
 import { STARTING_FEN } from "./wintrchess/constants/pieces";
 import type { StateTreeNode } from "./wintrchess/types/StateTreeNode";
 
-export interface PgnHeaders {
+interface PgnHeaders {
   white?: string;
   black?: string;
   whiteElo?: string;
@@ -20,7 +20,7 @@ export interface PgnHeaders {
   fen?: string;
 }
 
-export interface ParsedPgn {
+interface ParsedPgn {
   rootNode: StateTreeNode;
   initialFen: string;
   headers: PgnHeaders;

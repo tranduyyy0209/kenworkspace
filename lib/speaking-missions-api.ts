@@ -1,9 +1,8 @@
 import { z } from "zod";
 import type { SpeakingPart } from "@/lib/ielts-speaking-feedback";
-import type { Part2TopicType } from "@/lib/speaking-part2-guide";
 import type { SpeakingMission, SpeakingMissionEval } from "@/lib/speaking-missions";
 
-export const speakingMissionsActionSchema = z.enum([
+const speakingMissionsActionSchema = z.enum([
   "generate",
   "evaluate",
   "topic_vocab",
@@ -29,15 +28,15 @@ export const speakingMissionsRequestSchema = z.object({
     .optional(),
 });
 
-export type SpeakingMissionsRequest = z.infer<typeof speakingMissionsRequestSchema>;
+type SpeakingMissionsRequest = z.infer<typeof speakingMissionsRequestSchema>;
 
-export const speakingMissionEvalSchema = z.object({
+const speakingMissionEvalSchema = z.object({
   id: z.string(),
   covered: z.boolean(),
   hint: z.string().max(300).optional(),
 });
 
-export const speakingMissionsResponseSchema = z.object({
+const speakingMissionsResponseSchema = z.object({
   missions: z
     .array(
       z.object({
@@ -268,5 +267,3 @@ export function heuristicMissionEval(
     };
   });
 }
-
-export type { SpeakingPart, Part2TopicType };

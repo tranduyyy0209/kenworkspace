@@ -1,6 +1,6 @@
 /** Playlist + player URLs for movies stored in the local Drive sync folder. */
 
-export const WATCH_DRIVE_STREAM_PATH = "/api/watch-drive/stream/";
+const WATCH_DRIVE_STREAM_PATH = "/api/watch-drive/stream/";
 
 export function isWatchDriveStreamUrl(raw: string): boolean {
     const trimmed = raw.trim();

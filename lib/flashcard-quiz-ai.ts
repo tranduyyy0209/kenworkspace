@@ -109,15 +109,7 @@ export function cardQuizContentKey(card: {
 }
 
 import {
-  bracketHighlightInSentence,
   stripMarkdownEmphasis,
 } from "@/lib/flashcard-context-highlight";
 
 export { stripMarkdownEmphasis };
-
-export function aiContextDisplaySentence(
-  q: AiContextQuestion,
-  lemmaHint?: string,
-): string {
-  return bracketHighlightInSentence(q.sentence, q.highlight, lemmaHint);
-}

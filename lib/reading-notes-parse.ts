@@ -4,7 +4,7 @@ import {
     normalizeInlineParts,
 } from "@/lib/listening-notes-schema";
 
-export type ParsedReadingNotes = {
+type ParsedReadingNotes = {
     instruction: string;
     instructionSub: string;
     title: string;

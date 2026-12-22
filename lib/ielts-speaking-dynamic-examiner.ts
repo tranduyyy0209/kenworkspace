@@ -1,11 +1,11 @@
-export type ExaminerTurnAction = "follow_up" | "next_topic" | "close_part";
+type ExaminerTurnAction = "follow_up" | "next_topic" | "close_part";
 
-export type ExaminerTurnHistoryItem = {
+type ExaminerTurnHistoryItem = {
   role: "examiner" | "candidate";
   text: string;
 };
 
-export type ExaminerTurnResponse = {
+type ExaminerTurnResponse = {
   action: ExaminerTurnAction;
   examinerText: string;
 };

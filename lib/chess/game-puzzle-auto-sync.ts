@@ -24,7 +24,7 @@ const SYNCED_URLS_KEY = "ken_chess_synced_game_urls_v1";
 const SYNCED_GAME_IDS_KEY = "ken_chess_synced_game_ids_v1";
 const ANALYSIS_DEPTH = 14;
 
-export type AutoSyncResult =
+type AutoSyncResult =
   | {
       status: "skipped";
       reason: "already_synced" | "no_game" | "no_pgn" | "in_progress";
@@ -89,7 +89,7 @@ export function markChessGameSynced(gameUrl: string, pgn?: string): void {
   }
 }
 
-export async function isChessGameSynced(
+async function isChessGameSynced(
   gameUrl: string,
   pgn?: string,
 ): Promise<boolean> {
@@ -184,7 +184,7 @@ async function analyzeAndExtractGame(
 }
 
 /** Max games analysed per run — keeps one run to a few minutes. */
-export const MAX_GAMES_PER_SYNC = 10;
+const MAX_GAMES_PER_SYNC = 10;
 /** How many archive months to scan back for unsynced games. */
 const SYNC_MONTHS_BACK = 2;
 

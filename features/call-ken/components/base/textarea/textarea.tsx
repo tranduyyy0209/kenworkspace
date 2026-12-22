@@ -30,7 +30,7 @@ interface TextFieldProps extends AriaTextFieldProps {
     rows?: number;
     cols?: number;
 }
-export const TextArea = ({ label, hint, tooltip, textAreaRef, hideRequiredIndicator, textAreaClassName, placeholder, className, rows, cols, ...props }: TextFieldProps) => {
+const TextArea = ({ label, hint, tooltip, textAreaRef, hideRequiredIndicator, textAreaClassName, placeholder, className, rows, cols, ...props }: TextFieldProps) => {
     return (<AriaTextField {...props} className={(state) => cx("group flex h-max w-full flex-col items-start justify-start gap-1.5", typeof className === "function" ? className(state) : className)}>
             {({ isInvalid, isRequired }) => (<>
                     {label && (<Label isRequired={hideRequiredIndicator ? !hideRequiredIndicator : isRequired} tooltip={tooltip}>

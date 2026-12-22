@@ -93,7 +93,7 @@ function shuffle<T>(arr: readonly T[]): T[] {
   return a;
 }
 
-export function inferPassageGapCategory(
+function inferPassageGapCategory(
   before: string,
   after: string,
   correct: string,

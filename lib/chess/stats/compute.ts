@@ -13,7 +13,7 @@ import { gamePhase, TACTIC_MOTIFS } from "@/lib/chess/tactics/motifs";
 import type { ExtractedTactic } from "@/lib/chess/tactics/extract";
 
 /** "Was winning": the user's eval reached at least this (centipawns). */
-export const WINNING_CP = 300;
+const WINNING_CP = 300;
 
 export type Phase = "opening" | "middlegame" | "endgame";
 export type PhaseCounts = Record<Phase, number>;

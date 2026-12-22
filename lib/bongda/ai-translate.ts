@@ -34,7 +34,7 @@ const SYSTEM = [
   "Output: a JSON object {\"segments\": [...]} with exactly the same number of strings in the same order, each the English version of the matching input. An empty string stays empty.",
 ].join(" ");
 
-export interface AiTranslation {
+interface AiTranslation {
   segments: string[];
   usd: number;
 }

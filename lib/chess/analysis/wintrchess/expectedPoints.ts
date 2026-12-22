@@ -8,7 +8,7 @@ interface ExpectedPointsOptions {
   centipawnGradient?: number;
 }
 
-export function getExpectedPoints(
+function getExpectedPoints(
   evaluation: Evaluation,
   options?: ExpectedPointsOptions,
 ) {

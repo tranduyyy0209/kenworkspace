@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 /** Mark counter-backed daily task complete when threshold met. */
-export async function maybeCompleteCounterTask(
+async function maybeCompleteCounterTask(
   db: SupabaseClient,
   userId: string,
   taskDate: string,
@@ -24,7 +24,7 @@ export async function maybeCompleteCounterTask(
 }
 
 /** Remove completion when progress drops below threshold (e.g. legacy watch → writing). */
-export async function maybeUncompleteCounterTask(
+async function maybeUncompleteCounterTask(
   db: SupabaseClient,
   userId: string,
   taskDate: string,

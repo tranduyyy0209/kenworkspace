@@ -9,7 +9,7 @@ const MAX_TEXT = 400;
  * Letter answers ("F", or "B / D") → the text of those options, so the card shows
  * "F. unpopular with spectators" instead of a bare letter.
  */
-export function answerWithOptions(expected: string | string[], options: string): string {
+function answerWithOptions(expected: string | string[], options: string): string {
   const answers = (Array.isArray(expected) ? expected : [expected]).map((a) => String(a).trim());
   if (!options.trim() || !answers.every((a) => /^[A-Z]$/i.test(a))) return answers.join(" / ");
   const lines = options.split(/\n+/).map((l) => l.trim());

@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  formatPart2CueCardText,
   parsePart2Cue,
 } from "@/lib/ielts-speaking-exam-segments";
 import type { TranslationKey } from "@/lib/i18n";
@@ -39,9 +38,4 @@ export function Part2CueCardDisplay({
       ) : null}
     </div>
   );
-}
-
-/** Highlightable plain text for segments that need a single string child. */
-export function part2CueCardPlainText(text: string): string {
-  return formatPart2CueCardText(parsePart2Cue(text));
 }

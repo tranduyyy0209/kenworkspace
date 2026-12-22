@@ -18,11 +18,6 @@ export function ieltsSelectionNoteShortcutLabel(): string {
   return "Ctrl+I";
 }
 
-/** Shown in UI so Windows and macOS shortcuts are both visible. */
-export function ieltsSelectionNoteShortcutHint(): string {
-  return "Ctrl+I · ⌘+I";
-}
-
 /** Skip note shortcut in plain form fields (not essay TipTap editors). */
 export function shouldIgnoreIeltsSelectionNoteShortcut(
   target: EventTarget | null,

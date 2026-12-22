@@ -209,14 +209,14 @@ async function parseArticleRoot(
   return { container };
 }
 
-export type SanitizedArticleHtml = {
+type SanitizedArticleHtml = {
   html: string;
   textContent: string;
   removedBlocks: number;
 };
 
 /** Remove promo/related/ad blocks from extracted article HTML. */
-export async function sanitizeArticleHtml(
+async function sanitizeArticleHtml(
   html: string,
 ): Promise<SanitizedArticleHtml> {
   const trimmed = html.trim();

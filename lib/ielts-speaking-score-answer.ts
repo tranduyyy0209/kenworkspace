@@ -269,7 +269,7 @@ async function rescoreSpeakingBandsOnly(
   return { ...feedback, criteria, overall_band: computeSpeakingOverallBand(criteria) };
 }
 
-export type ScoreSpeakingAnswerInput = {
+type ScoreSpeakingAnswerInput = {
   questionId: string;
   question: string;
   part: SpeakingPart;
@@ -286,7 +286,7 @@ export type ScoreSpeakingAnswerInput = {
   writtenDiary?: boolean;
 };
 
-export type ScoreSpeakingAnswerResult = {
+type ScoreSpeakingAnswerResult = {
   feedback: SpeakingFeedbackResult;
   transcript: string;
   fluency: SpeakingFluencyMetrics;

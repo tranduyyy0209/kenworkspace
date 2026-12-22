@@ -2,12 +2,12 @@ import { readFile } from "fs/promises";
 import { join } from "path";
 
 /** Shape of `data/themes.json` — one source of truth for the theme catalogue. */
-export interface ThemeEntry {
+interface ThemeEntry {
   key: string;
   name: string;
   description: string;
 }
-export interface ThemeGroup {
+interface ThemeGroup {
   id: string;
   name: string;
   themes: ThemeEntry[];

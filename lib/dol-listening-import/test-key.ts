@@ -17,8 +17,3 @@ export function dolPracticePagePath(setId: string, testId: string): string {
   const testNum = testId.replace(/^test-/, "");
   return `/luyen-thi-ielts/luyen-tap-cambridge-ielts-${book}-listening-test-${testNum}`;
 }
-
-export function dolBookCatalogPath(setId: string): string {
-  const book = setId.replace(/^cambridge-/, "");
-  return `/luyen-thi-ielts/cambridge-ielts-${book}-full-test`;
-}

@@ -1,7 +1,5 @@
 import {
   ENGOO_API_BASE,
-  ENGOO_DEFAULT_CATEGORY_ID,
-  ENGOO_DEFAULT_ORG,
 } from "@/lib/engoo-api-config";
 import type { EngooListCard, EngooListApiResponse } from "@/lib/engoo-types";
 import { engooLevelLabelFromNumber } from "@/lib/engoo-level-label";
@@ -62,7 +60,7 @@ export async function fetchEngooLessonHeadersPage(options: {
   return { raw, nextCursor, references };
 }
 
-export function mapLessonHeaderRows(
+function mapLessonHeaderRows(
   rows: unknown[],
   categoryLabel: string,
   references: RefMap = {},
@@ -160,5 +158,3 @@ export async function fetchEngooLessonCurrent(
     process.env.ENGOO_LESSON_CATEGORY_LABEL ?? "Daily News";
   return parseEngooLessonEnvelope(envelope, masterId, categoryLabel);
 }
-
-export { ENGOO_DEFAULT_CATEGORY_ID, ENGOO_DEFAULT_ORG };

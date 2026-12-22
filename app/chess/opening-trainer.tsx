@@ -50,7 +50,7 @@ type ExplorerData = {
 
 type PracticeResult = "idle" | "correct" | "correct_alt" | "wrong";
 
-export type QuickStart = {
+type QuickStart = {
   id: string;
   subtext: string;
   playAs: "white" | "black";
@@ -84,16 +84,16 @@ function openingIdeaKey(id: string): ChessTranslationKey {
   return `chessOpening_${openingI18nSlug(id)}_idea` as ChessTranslationKey;
 }
 
-export function getOpeningName(ct: (k: ChessTranslationKey) => string, qs: QuickStart): string {
+function getOpeningName(ct: (k: ChessTranslationKey) => string, qs: QuickStart): string {
   return ct(openingNameKey(qs.id));
 }
 
-export function getOpeningIdea(ct: (k: ChessTranslationKey) => string, qs: QuickStart): string {
+function getOpeningIdea(ct: (k: ChessTranslationKey) => string, qs: QuickStart): string {
   return ct(openingIdeaKey(qs.id));
 }
 
 /** Tree node for branching opening lines. `move` is UCI; null only for root. */
-export type OpeningNode = {
+type OpeningNode = {
   move: string | null;
   children: OpeningNode[];
 };
@@ -374,7 +374,7 @@ const frenchTree: OpeningNode = {
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-export const QUICK_STARTS: QuickStart[] = [
+const QUICK_STARTS: QuickStart[] = [
   {
     id: "italian-game",
     subtext: "1.e4 e5 2.Nf3 Nc6 3.Bc4",

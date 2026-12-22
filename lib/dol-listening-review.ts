@@ -1,15 +1,6 @@
 import { dolListeningReviewMeta } from "./dol-listening-generated/review-meta";
 import type { DolListeningReviewRow } from "./dol-listening-import/types";
 
-export function getDolListeningReviewRow(
-  setId: string,
-  testId: string,
-  qNum: number,
-): DolListeningReviewRow | null {
-  const key = `${setId}|${testId}`;
-  return dolListeningReviewMeta[key]?.[qNum] ?? null;
-}
-
 export function hasDolListeningReviewMeta(
   setId: string,
   testId: string,

@@ -1,9 +1,9 @@
-export type SpeakingCamTest = {
+type SpeakingCamTest = {
     id: string;
     label: string;
     testNumber: number;
 };
-export type SpeakingCamSet = {
+type SpeakingCamSet = {
     id: string;
     title: string;
     examLabel: string;
@@ -30,7 +30,7 @@ export const speakingCamSets: SpeakingCamSet[] = [
     { id: "cambridge-11", title: "Cambridge IELTS 11", examLabel: "Cam 11 Academic", cambridgeNumber: 11, variant: "academic", tests: [...TEST_IDS] },
     { id: "cambridge-10", title: "Cambridge IELTS 10", examLabel: "Cam 10 Academic", cambridgeNumber: 10, variant: "academic", tests: [...TEST_IDS] },
 ];
-export function getSpeakingCamSet(setId: string): SpeakingCamSet | undefined {
+function getSpeakingCamSet(setId: string): SpeakingCamSet | undefined {
     return speakingCamSets.find((s) => s.id === setId);
 }
 export function getSpeakingCamTest(setId: string, testId: string): (SpeakingCamTest & {

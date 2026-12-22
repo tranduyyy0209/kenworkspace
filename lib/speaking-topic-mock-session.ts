@@ -13,14 +13,6 @@ export function topicMockSessionId(topicId: string): string {
   return `topic:${topicId}:mock`;
 }
 
-export function parseTopicMockSessionId(
-  questionId: string,
-): { topicId: string } | null {
-  const m = questionId.match(/^topic:([^:]+):mock$/);
-  if (!m) return null;
-  return { topicId: m[1]! };
-}
-
 export async function persistTopicMockSession(input: {
   topicId: string;
   topicName: string;

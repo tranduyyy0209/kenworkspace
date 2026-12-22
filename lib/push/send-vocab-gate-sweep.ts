@@ -133,7 +133,7 @@ async function sendPayloadsToUser(
   return { sent, errors };
 }
 
-export async function runVocabGateReminderSweep(
+async function runVocabGateReminderSweep(
   db: SupabaseClient,
   siteUrl: string,
   subsByUser: Map<string, { endpoint: string; p256dh: string; auth: string }[]>,

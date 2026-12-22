@@ -778,16 +778,6 @@ export function buildReadingContentFromPassageData(
     return { passages, parts };
 }
 
-export function buildReadingContentForTest(
-    setId: string,
-    testId: string,
-    getTest: (setId: string, testId: string) => ReadingTestWithPassages | undefined,
-): ReadingContentMap | null {
-    const test = getTest(setId, testId);
-    if (!test) return null;
-    return buildReadingContentFromPassageData(test);
-}
-
 /** Upgrade flat notes blocks using structured bullets from question text. */
 export function enhanceReadingNotesSections(
     content: ReadingContentMap,

@@ -11,7 +11,7 @@
  *   [article-extract] WARN source=guardian url=... 0 headings, 18 paragraphs — possible miss
  */
 
-export type ArticleHtmlMetrics = {
+type ArticleHtmlMetrics = {
     paragraphs: number;
     headings: { h1: number; h2: number; h3: number; h4: number };
     headingsTotal: number;
@@ -62,7 +62,7 @@ export function measureArticleHtml(html: string): ArticleHtmlMetrics {
 }
 
 /** Heuristic: long article with > 5 <p> but no heading/figure/list/table. */
-export function isOnlyParagraphs(m: ArticleHtmlMetrics): boolean {
+function isOnlyParagraphs(m: ArticleHtmlMetrics): boolean {
     return (
         m.paragraphs > 5 &&
         m.headingsTotal === 0 &&

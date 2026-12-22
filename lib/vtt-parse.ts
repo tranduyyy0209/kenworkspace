@@ -5,7 +5,7 @@ export type VttCue = {
 };
 
 /** Parse WebVTT / SRT-style timestamp to seconds. */
-export function parseVttTimestamp(ts: string): number {
+function parseVttTimestamp(ts: string): number {
     const t = ts.trim().replace(",", ".");
     const parts = t.split(":");
     let h = 0;
@@ -76,7 +76,7 @@ export function findActiveCueText(cues: VttCue[], timeSec: number): string {
 }
 
 /** Index of the cue at or before `timeSec` (for transcript highlight). */
-export function activeCueIndex(cues: VttCue[], timeSec: number): number {
+function activeCueIndex(cues: VttCue[], timeSec: number): number {
     for (let i = cues.length - 1; i >= 0; i--) {
         if (timeSec >= cues[i]!.start) {
             return i;

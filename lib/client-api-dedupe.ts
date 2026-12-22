@@ -34,9 +34,3 @@ export async function dedupeClientFetch(
   const res = await promise;
   return res.clone();
 }
-
-export function bustDedupeClientFetch(urlPrefix: string): void {
-  for (const key of inFlight.keys()) {
-    if (key.includes(urlPrefix)) inFlight.delete(key);
-  }
-}

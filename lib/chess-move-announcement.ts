@@ -42,11 +42,3 @@ export function announcementForPlayedMove(move: Move, chessAfter: Chess): string
   }
   return `${piece} to ${move.to}${suffix}`;
 }
-
-/** Last move on the board (if any). */
-export function announcementFromChess(chess: Chess): string {
-  const hist = chess.history({ verbose: true }) as Move[];
-  const m = hist[hist.length - 1];
-  if (!m) return "";
-  return announcementForPlayedMove(m, chess);
-}

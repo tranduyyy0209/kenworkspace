@@ -4,7 +4,7 @@ import type { ButtonProps as AriaButtonProps } from "react-aria-components";
 import { Button as AriaButton, Link as AriaLink } from "react-aria-components";
 import { cx, sortCx } from "@/features/call-ken/utils/cx";
 import { isReactComponent } from "@/features/call-ken/utils/is-react-component";
-export const styles = sortCx({
+const styles = sortCx({
     common: {
         root: [
             "group relative inline-flex h-max cursor-pointer items-center justify-center whitespace-nowrap outline-brand transition duration-100 ease-linear before:absolute focus-visible:outline-2 focus-visible:outline-offset-2",
@@ -105,7 +105,7 @@ export const styles = sortCx({
         },
     },
 });
-export interface CommonProps {
+interface CommonProps {
     isDisabled?: boolean;
     isLoading?: boolean;
     size?: keyof typeof styles.sizes;
@@ -119,12 +119,12 @@ export interface CommonProps {
     noTextPadding?: boolean;
     showTextWhileLoading?: boolean;
 }
-export interface ButtonProps extends CommonProps, DetailedHTMLProps<Omit<ButtonHTMLAttributes<HTMLButtonElement>, "color" | "slot">, HTMLButtonElement> {
+interface ButtonProps extends CommonProps, DetailedHTMLProps<Omit<ButtonHTMLAttributes<HTMLButtonElement>, "color" | "slot">, HTMLButtonElement> {
     slot?: AriaButtonProps["slot"];
 }
 interface LinkProps extends CommonProps, DetailedHTMLProps<Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "color">, HTMLAnchorElement> {
 }
-export type Props = ButtonProps | LinkProps;
+type Props = ButtonProps | LinkProps;
 export const Button = ({ size = "sm", color = "primary", children, className, noTextPadding, iconLeading: IconLeading, iconTrailing: IconTrailing, isDisabled: disabled, isLoading: loading, showTextWhileLoading, ...otherProps }: Props) => {
     const href = "href" in otherProps ? otherProps.href : undefined;
     const Component = href ? AriaLink : AriaButton;

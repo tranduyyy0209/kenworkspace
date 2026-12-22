@@ -17,7 +17,7 @@ import {
 
 import { Classification } from "@/lib/chess/analysis/wintrchess/constants/Classification";
 
-export interface ClassificationStyle {
+interface ClassificationStyle {
   label: string;
   short: string;
   icon: LucideIcon;

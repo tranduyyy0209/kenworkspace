@@ -9,7 +9,7 @@ type SerializedNode = Omit<StateTreeNode, "parent" | "children"> & {
   children: SerializedNode[];
 };
 
-export interface PersistedAnalysisStats {
+interface PersistedAnalysisStats {
   white: number;
   black: number;
   whiteName: string;
@@ -18,7 +18,7 @@ export interface PersistedAnalysisStats {
   blackElo?: string;
 }
 
-export interface PersistedAnalysis {
+interface PersistedAnalysis {
   version: 1;
   savedAt: number;
   pgn: string;

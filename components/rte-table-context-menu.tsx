@@ -6,9 +6,9 @@ import type { Editor } from "@tiptap/core";
 import type { TranslationKey } from "@/lib/i18n";
 import { selectWholeTable } from "@/lib/tiptap-select-whole-table";
 
-export type RteTableContextMenuPosition = { x: number; y: number };
+type RteTableContextMenuPosition = { x: number; y: number };
 
-export type RteTableContextMenuCan = {
+type RteTableContextMenuCan = {
   canDeleteTable: boolean;
   canAddRowBefore: boolean;
   canAddRowAfter: boolean;

@@ -1,5 +1,5 @@
-export type TranscriptSpeakerSide = "male" | "female" | "narrator";
-export type TranscriptLayoutMode = "dialogue" | "monologue";
+type TranscriptSpeakerSide = "male" | "female" | "narrator";
+type TranscriptLayoutMode = "dialogue" | "monologue";
 
 const FEMALE_SPEAKERS = new Set([
   "woman",
@@ -323,7 +323,7 @@ function applyDialogueLayout(container: HTMLElement): void {
   parent.appendChild(thread);
 }
 
-export function transcriptLayoutModeForPart(part: number): TranscriptLayoutMode {
+function transcriptLayoutModeForPart(part: number): TranscriptLayoutMode {
   return part === 1 || part === 3 ? "dialogue" : "monologue";
 }
 

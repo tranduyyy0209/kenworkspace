@@ -22,7 +22,7 @@ import { camQuestionId } from "@/lib/speaking-cam-questions";
 import { getSupabaseServiceClient, supabaseForUserData } from "@/lib/supabase-server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export type LoadedCamMockSession = {
+type LoadedCamMockSession = {
   setId: string;
   testId: string;
   title: string;
@@ -36,7 +36,7 @@ export type LoadedCamMockSession = {
   audioParts?: { turnId: string; label: string; audioUrl: string | null }[];
 };
 
-export function camTestQuestionPrefix(setId: string, testId: string): string {
+function camTestQuestionPrefix(setId: string, testId: string): string {
   return `cam:${setId}:${testId}:`;
 }
 
@@ -57,7 +57,7 @@ export function listCamTestQuestionIds(
   return ids;
 }
 
-export function aggregateMockBandFromQuestions(
+function aggregateMockBandFromQuestions(
   questionIds: string[],
   practiceById: Map<string, { meta?: unknown; history?: unknown }>,
 ): number | null {
@@ -205,7 +205,7 @@ export async function fetchCamTestRecordingData(
   };
 }
 
-export async function buildBackfilledCamMockSession(input: {
+async function buildBackfilledCamMockSession(input: {
   setId: string;
   testId: string;
   topicName: string;

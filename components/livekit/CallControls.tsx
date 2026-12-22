@@ -35,7 +35,7 @@ import {
 } from "@/lib/meets-screen-share-env";
 import { useMeetsLocalMicLevel } from "@/lib/use-meets-local-mic-level";
 
-export type CallRecordingUiProps = {
+type CallRecordingUiProps = {
     isRecording: boolean;
     recordingElapsedSec: number;
     recordBusy: boolean;

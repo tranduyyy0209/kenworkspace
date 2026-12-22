@@ -10,10 +10,6 @@ export const speakingTopicGenerateRequestSchema = z.object({
   existingVocab: z.array(z.string().max(120)).max(80).optional(),
 });
 
-export type SpeakingTopicGenerateRequest = z.infer<
-  typeof speakingTopicGenerateRequestSchema
->;
-
 export type GeneratedTopicQuestion = {
   part: SpeakingPart;
   text: string;

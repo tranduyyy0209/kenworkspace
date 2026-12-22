@@ -4,7 +4,7 @@ import { authFetch } from "@/lib/auth-context";
 import { isR2PublicMoviesUrl, r2KeyFromPublicUrl } from "@/lib/r2-url";
 import type { WatchPlaybackKind } from "@/lib/watch-hls-url";
 
-export type R2HlsPlaybackStatus = {
+type R2HlsPlaybackStatus = {
     exists: boolean;
     hlsUrl: string | null;
     transcodeRecommended: boolean;

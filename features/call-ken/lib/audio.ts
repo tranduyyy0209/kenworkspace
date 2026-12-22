@@ -1,9 +1,9 @@
-export interface AudioPlayOptions {
+interface AudioPlayOptions {
     volume?: number;
     loop?: boolean;
     playbackRate?: number;
 }
-export interface AudioInstance {
+interface AudioInstance {
     play: () => Promise<void>;
     pause: () => void;
     stop: () => void;
@@ -16,7 +16,7 @@ export interface AudioInstance {
     getDuration: () => number;
     destroy: () => void;
 }
-export class AudioError extends Error {
+class AudioError extends Error {
     constructor(message: string, public readonly code: string) {
         super(message);
         this.name = "AudioError";

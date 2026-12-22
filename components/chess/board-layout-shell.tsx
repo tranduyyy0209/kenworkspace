@@ -12,25 +12,23 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 // Unified sidebar widths. LEFT === RIGHT so every chess page is visually
 // symmetrical — no more "wide left + narrow right" asymmetry. Changing the
 // value here updates every page that uses BoardLayoutShell.
-export const BOARD_SHELL_LEFT_W = 260;
-export const BOARD_SHELL_RIGHT_W = 260;
+const BOARD_SHELL_LEFT_W = 260;
+const BOARD_SHELL_RIGHT_W = 260;
 /** Inner padding around the board on all four sides — gives breathing room. */
-export const BOARD_SHELL_BOARD_PAD = 20;
+const BOARD_SHELL_BOARD_PAD = 20;
 /** Stacked mobile layout: tight gutter so the board spans nearly full width. */
-export const BOARD_SHELL_STACKED_PAD = 8;
+const BOARD_SHELL_STACKED_PAD = 8;
 /** Max combined shell width — matches the project-wide chess "board page" rule. */
-export const BOARD_SHELL_COMBO_MAX = 1200;
-export const BOARD_SHELL_BOARD_MAX =
+const BOARD_SHELL_COMBO_MAX = 1200;
+const BOARD_SHELL_BOARD_MAX =
   BOARD_SHELL_COMBO_MAX -
   BOARD_SHELL_LEFT_W -
   BOARD_SHELL_RIGHT_W -
   BOARD_SHELL_BOARD_PAD * 2; // 640
-export const BOARD_SHELL_BOARD_MIN = 280;
+const BOARD_SHELL_BOARD_MIN = 280;
 /** Left + right asides + horizontal board padding — fixed chrome width. */
-export const BOARD_SHELL_CHROME_W =
+const BOARD_SHELL_CHROME_W =
   BOARD_SHELL_LEFT_W + BOARD_SHELL_RIGHT_W + BOARD_SHELL_BOARD_PAD * 2;
-export const BOARD_SHELL_DESKTOP_MIN_W =
-  BOARD_SHELL_CHROME_W + BOARD_SHELL_BOARD_MIN;
 
 type Props = {
   /** Left aside content. The aside is 280px wide; consumer manages padding. */

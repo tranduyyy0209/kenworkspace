@@ -5,7 +5,7 @@ type SlateNode = {
   children?: SlateNode[];
 };
 
-export function parseSlateExplanationJson(raw: string | undefined): SlateNode[] {
+function parseSlateExplanationJson(raw: string | undefined): SlateNode[] {
   if (!raw?.trim()) return [];
   try {
     const parsed = JSON.parse(raw) as unknown;
@@ -24,7 +24,7 @@ function walkText(nodes: SlateNode[], out: string[]): void {
   }
 }
 
-export function slateToPlainText(raw: string | undefined): string {
+function slateToPlainText(raw: string | undefined): string {
   const nodes = parseSlateExplanationJson(raw);
   const parts: string[] = [];
   walkText(nodes, parts);

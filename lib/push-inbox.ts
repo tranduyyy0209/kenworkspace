@@ -22,7 +22,7 @@ export function loadPushInbox(): PushInboxItem[] {
   }
 }
 
-export function savePushInbox(items: PushInboxItem[]): void {
+function savePushInbox(items: PushInboxItem[]): void {
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(items.slice(0, MAX_ITEMS)));

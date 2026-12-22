@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export type NoteLabelRow = { id: string; name: string };
+type NoteLabelRow = { id: string; name: string };
 
 type NoteRowLike = { id: string; folder_id?: string | null };
 

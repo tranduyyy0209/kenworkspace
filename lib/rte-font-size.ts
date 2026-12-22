@@ -1,7 +1,7 @@
 import type { Editor } from "@tiptap/core";
 
 /** Bước cỡ chữ (px) — kiểu Word / ghi chú. */
-export const RTE_FONT_SIZE_STEPS_PX = [
+const RTE_FONT_SIZE_STEPS_PX = [
   12, 14, 16, 18, 20, 24, 28, 32, 36, 42, 48,
 ] as const;
 

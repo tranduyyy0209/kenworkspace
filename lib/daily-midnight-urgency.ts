@@ -5,10 +5,10 @@ import {
   getMsUntilDailyTaskMidnight,
 } from "@/lib/daily-task-date";
 
-export const URGENCY_WARNING_HOUR = 22;
-export const URGENCY_CRITICAL_HOUR = 23;
+const URGENCY_WARNING_HOUR = 22;
+const URGENCY_CRITICAL_HOUR = 23;
 /** Suggest the daily shutdown flow from this hour onward. */
-export const SHUTDOWN_SUGGEST_HOUR = 21;
+const SHUTDOWN_SUGGEST_HOUR = 21;
 
 export type MidnightUrgencyLevel = "normal" | "warning" | "critical";
 
@@ -49,18 +49,4 @@ export function getMidnightUrgency(now: Date = new Date()): MidnightUrgency {
 
 export function shouldSuggestShutdown(now: Date = new Date()): boolean {
   return dailyTaskLocalHour(now) >= SHUTDOWN_SUGGEST_HOUR;
-}
-
-export function urgencyHeaderClasses(
-  level: MidnightUrgencyLevel,
-  dayComplete: boolean,
-): string {
-  if (dayComplete) return "";
-  if (level === "critical") {
-    return "bg-gradient-to-r from-rose-50/90 via-rose-50/70 to-transparent text-rose-800 ring-1 ring-rose-300/70 dark:from-rose-950/50 dark:via-rose-950/30 dark:text-rose-200 dark:ring-rose-800/50";
-  }
-  if (level === "warning") {
-    return "bg-gradient-to-r from-amber-50/90 via-amber-50/60 to-transparent text-amber-900 ring-1 ring-amber-300/60 dark:from-amber-950/40 dark:via-amber-950/20 dark:text-amber-100 dark:ring-amber-700/40";
-  }
-  return "";
 }

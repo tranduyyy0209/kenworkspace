@@ -54,7 +54,7 @@ export type PracticeAttempt = {
     fluency?: SpeakingFluencySnapshot;
     practicedAt: string;
 };
-export type QuestionPracticeData = {
+type QuestionPracticeData = {
     draft: string;
     history: PracticeAttempt[];
     meta?: {
@@ -165,28 +165,6 @@ export async function updateTopic(
 export async function deleteTopic(id: string): Promise<void> {
     await deleteReq(`${API}/topics/${id}`);
 }
-export async function getQuestions(topicId: string): Promise<SpeakingQuestion[]> {
-    const data = await getJson<{
-        id: string;
-        topic_id: string;
-        text: string;
-        part: string;
-        created_at: string;
-    }[]>(`${API}/topics/${topicId}/questions`);
-    return (data ?? [])
-        .map((r) => ({
-        id: r.id,
-        topicId: r.topic_id,
-        text: r.text,
-        part: r.part as SpeakingPart,
-        createdAt: r.created_at,
-    }))
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-}
-export async function getQuestionsByPart(topicId: string, part: SpeakingPart): Promise<SpeakingQuestion[]> {
-    const all = await getQuestions(topicId);
-    return all.filter((q) => q.part === part);
-}
 export async function getAllQuestionsByPart(): Promise<{
     part1: SpeakingQuestionWithTopic[];
     part2: SpeakingQuestionWithTopic[];
@@ -262,7 +240,7 @@ export async function addQuestion(topicId: string, part: SpeakingPart, text: str
         createdAt: added.created_at,
     };
 }
-export async function addQuestions(topicId: string, part: SpeakingPart, textBlock: string): Promise<number> {
+async function addQuestions(topicId: string, part: SpeakingPart, textBlock: string): Promise<number> {
     const trimmed = textBlock.trim();
     if (!trimmed)
         return 0;
@@ -321,16 +299,6 @@ export async function addQuestionsBulk(
 }
 export async function deleteQuestion(id: string): Promise<void> {
     await deleteReq(questionApiPath(id));
-}
-export async function updateQuestion(id: string, updates: {
-    text?: string;
-    part?: SpeakingPart;
-}): Promise<void> {
-    await patchJson(questionApiPath(id), updates);
-}
-export async function getQuestionCountByTopic(topicId: string): Promise<number> {
-    const counts = await getJson<Record<string, number>>(`${API}/question-counts`);
-    return counts[topicId] ?? 0;
 }
 export async function getTopicVocab(topicId: string): Promise<VocabItem[]> {
     const data = await getJson<VocabItem[]>(`${API}/topics/${topicId}/vocab`);
@@ -500,8 +468,4 @@ export async function fetchSpeakingClipUrl(audioPath: string): Promise<string | 
     if (!res.ok) return null;
     const json = (await res.json()) as { url?: string };
     return typeof json.url === "string" ? json.url : null;
-}
-export async function addPracticeAttempt(questionId: string, attempt: PracticeAttempt): Promise<void> {
-    await postJson(questionApiPath(questionId, "/practice"), { attempt });
-    notifyIeltsHubProgressChanged();
 }

@@ -56,7 +56,7 @@ const en = {
   err_server_error: "Server error, please try again.",
 } as const;
 
-export type ProgressKey = keyof typeof en;
+type ProgressKey = keyof typeof en;
 
 const vi: Record<ProgressKey, string> = {
   title: "Tiến độ",

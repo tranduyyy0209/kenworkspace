@@ -28,8 +28,8 @@ export type SpeechMetrics = {
   repeats: number;
 };
 
-export const PAUSE_SEC = 1.2;
-export const LONG_PAUSE_SEC = 2.5;
+const PAUSE_SEC = 1.2;
+const LONG_PAUSE_SEC = 2.5;
 
 const SPEECH_FILLERS: [string, RegExp][] = [
   ["um", /^u+m+$|^h?m+$|^hmm+$/],

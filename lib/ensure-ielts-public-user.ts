@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 const GUEST_PREFIX = "guest_";
 
-export function isIeltsGuestUsername(raw: string): boolean {
+function isIeltsGuestUsername(raw: string): boolean {
   return normalizeUsername(raw).startsWith(GUEST_PREFIX);
 }
 

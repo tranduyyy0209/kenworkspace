@@ -11,7 +11,7 @@ import { getFfmpegWasm } from "@/lib/ffmpeg-wasm-client";
  * universally play back), callers must treat a throw as "use .webm fallback".
  */
 
-export type ConvertProgress = (percent: number) => void;
+type ConvertProgress = (percent: number) => void;
 
 export async function convertWebmToMp4(
     input: Blob,

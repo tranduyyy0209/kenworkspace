@@ -1,6 +1,6 @@
 /** Today's completion vs streak minimum (threshold % from server). */
 
-export type DailyDayProgress = {
+type DailyDayProgress = {
   progressPct: number;
   dayComplete: boolean;
   allTasksDone: boolean;

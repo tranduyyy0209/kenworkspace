@@ -10,7 +10,7 @@ export type YoutubeStoryboardLevel = {
   intervalSec: number;
 };
 
-export type YoutubeStoryboardTile = {
+type YoutubeStoryboardTile = {
   imageUrl: string;
   thumbWidth: number;
   thumbHeight: number;

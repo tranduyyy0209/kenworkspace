@@ -12,7 +12,7 @@ import type { NoteFolderRow } from "@/lib/note-folder-tree";
 import type { TranslationKey } from "@/lib/i18n";
 import type { ReactNode } from "react";
 
-export type NotesSidebarPanelProps = {
+type NotesSidebarPanelProps = {
   show: boolean;
   isNarrow: boolean;
   t: (key: TranslationKey) => string;

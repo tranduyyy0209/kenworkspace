@@ -29,7 +29,7 @@ export const IELTS_EXAM_TRANSCRIPT_SPLIT_DEFAULT_PCT = 48;
 export const IELTS_EXAM_TRANSCRIPT_SPLIT_MIN_PCT = 20;
 export const IELTS_EXAM_TRANSCRIPT_SPLIT_MAX_PCT = 75;
 
-export type IeltsExamSplitLayoutProps = {
+type IeltsExamSplitLayoutProps = {
   contentRef?: RefObject<HTMLDivElement | null>;
   splitRef?: RefObject<HTMLDivElement | null>;
   /** md+ left column width (e.g. `52%`). Sets `--ielts-split-left-w`. */

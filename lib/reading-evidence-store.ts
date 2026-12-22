@@ -11,13 +11,13 @@ import { getReadingTest } from "@/lib/reading-data";
 import { computeReadingCorrectCount } from "@/lib/reading-progress";
 import { getSupabaseServiceClient } from "@/lib/supabase-server";
 
-export type ReadingEvidenceEntry = {
+type ReadingEvidenceEntry = {
   questionNumber: number;
   correctAnswer: string;
   evidenceText: string;
 };
 
-export type ReadingSubmitPayload = {
+type ReadingSubmitPayload = {
   success: true;
   correctAnswerCount: number;
   totalCount: number;
@@ -35,7 +35,7 @@ function formatCorrectAnswer(expected: ReadingAnswer | undefined): string {
   return Array.isArray(expected) ? expected.join(" / ") : expected;
 }
 
-export function isReadingUserAnswerCorrect(
+function isReadingUserAnswerCorrect(
   userAnswer: string,
   expected: ReadingAnswer | undefined,
 ): boolean {
@@ -47,7 +47,7 @@ export function isReadingUserAnswerCorrect(
   return getNormalizedAnswer(expected) === user;
 }
 
-export function getBundledReadingEvidence(
+function getBundledReadingEvidence(
   setId: string,
   testId: string,
 ): ReadingEvidenceEntry[] | null {
@@ -62,7 +62,7 @@ export function getBundledReadingEvidence(
     .sort((a, b) => a.questionNumber - b.questionNumber);
 }
 
-export async function getDbReadingEvidence(
+async function getDbReadingEvidence(
   setId: string,
   testId: string,
 ): Promise<ReadingEvidenceEntry[] | null> {

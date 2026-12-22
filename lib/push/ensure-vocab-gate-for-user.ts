@@ -1,5 +1,4 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { appLocalDateYmd } from "@/lib/app-timezone";
 import {
   fetchVocabNextSendAt,
   fetchVocabPushGates,
@@ -17,27 +16,8 @@ import { isVocabPushQuietNow } from "@/lib/push/vocab-push-schedule";
 import { plainTextFromMaybeHtml } from "@/lib/vocab-gate-challenge";
 import { gateRowToChallenge } from "@/lib/vocab-gate-challenge-server";
 import type { VocabGateChallenge } from "@/lib/vocab-gate-challenge";
-import { VOCAB_AI_COUNTER_KEY } from "@/lib/vocab-ai-daily";
 import type { VocabItem } from "@/lib/push/send-vocab-reminder";
 import { fetchVocabDailyProgress } from "@/lib/push/vocab-daily-goal";
-
-function localDateYmd(): string {
-  return appLocalDateYmd();
-}
-
-export async function fetchVocabReminderCount(
-  db: SupabaseClient,
-  userId: string,
-): Promise<number> {
-  const { data } = await db
-    .from("daily_task_counters")
-    .select("value")
-    .eq("user_id", userId)
-    .eq("counter_date", localDateYmd())
-    .eq("counter_key", VOCAB_AI_COUNTER_KEY)
-    .maybeSingle();
-  return typeof data?.value === "number" ? data.value : 0;
-}
 
 function pickWordAtCursor(queue: VocabItem[], cursor: number): VocabItem | null {
   if (queue.length === 0) return null;
@@ -65,7 +45,7 @@ function vocabItemToGateInsert(userId: string, item: VocabItem) {
   };
 }
 
-export type EnsureVocabGateResult = {
+type EnsureVocabGateResult = {
   shouldShowPopup: boolean;
   pending: boolean;
   dailyComplete: boolean;

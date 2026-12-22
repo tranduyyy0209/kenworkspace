@@ -21,7 +21,7 @@ export function upgradeBbcRssThumbnailUrl(url: string): string {
 }
 
 /** Title / summary / URL substring matches (BBC often omits “women’s” in headlines). */
-export const WOMENS_FOOTBALL_EXCLUDE_KEYWORDS = [
+const WOMENS_FOOTBALL_EXCLUDE_KEYWORDS = [
   "women's",
   "women",
   "woman",
@@ -75,12 +75,4 @@ export function isWomensFootballHeadline(
   if (/\bwwsl\b|\bnwsl\b/.test(blob)) return true;
 
   return false;
-}
-
-export function filterWomensFootballHeadlines(
-  items: FootballRssHeadline[],
-  hideWomens: boolean,
-): FootballRssHeadline[] {
-  if (!hideWomens) return items;
-  return items.filter((r) => !isWomensFootballHeadline(r));
 }

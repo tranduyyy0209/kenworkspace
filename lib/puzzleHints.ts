@@ -5,16 +5,6 @@
 // Level 2 — which piece moves, by piece + origin square.
 // Level 3 — destination hint (file/rank), one step short of the literal move.
 
-import { Chess, type PieceSymbol } from "chess.js";
-
-const PIECE_NAMES: Record<PieceSymbol, string> = {
-  k: "king",
-  q: "queen",
-  r: "rook",
-  b: "bishop",
-  n: "knight",
-  p: "pawn",
-};
 
 interface ThemeInfo {
   /** Short human label, e.g. "Fork" or "Mate in 2". */
@@ -27,7 +17,7 @@ interface ThemeInfo {
  * 25+ most common Lichess puzzle themes mapped to label + description.
  * Source: https://github.com/lichess-org/lila/blob/master/translation/source/puzzleTheme.xml
  */
-export const THEME_INFO: Record<string, ThemeInfo> = {
+const THEME_INFO: Record<string, ThemeInfo> = {
   fork: {
     label: "Fork",
     description: "One piece attacks two targets at once.",
@@ -196,17 +186,6 @@ export const THEME_INFO: Record<string, ThemeInfo> = {
   },
 };
 
-const FILE_NAMES: Record<string, string> = {
-  a: "a",
-  b: "b",
-  c: "c",
-  d: "d",
-  e: "e",
-  f: "f",
-  g: "g",
-  h: "h",
-};
-
 /** Pick the most informative theme, preferring specific motifs over generic tags. */
 const GENERIC_LAST = new Set([
   "crushing",
@@ -223,7 +202,7 @@ const GENERIC_LAST = new Set([
   "superGM",
 ]);
 
-export function pickPrimaryTheme(themes: string[]): string | undefined {
+function pickPrimaryTheme(themes: string[]): string | undefined {
   const known = themes.find((t) => THEME_INFO[t] && !GENERIC_LAST.has(t));
   if (known) return known;
   // Fall back to any theme we have copy for, even generic ones.
@@ -258,60 +237,6 @@ export function buildLevel1Hint(themes: string[]): PuzzleHintLevel1 {
     level: 1,
     label: "Tactic",
     description: "Look for a forcing move that creates more than one threat.",
-  };
-}
-
-/** Level 2 — which piece moves and from where. */
-export function buildLevel2Hint(
-  fen: string,
-  solutionUci: string,
-): PuzzleHintLevel2 {
-  const from = solutionUci.slice(0, 2);
-  try {
-    const board = new Chess(fen);
-    const piece = board.get(from as never);
-    if (piece) {
-      const name = PIECE_NAMES[piece.type] ?? "piece";
-      return {
-        level: 2,
-        text: `Your ${name} on ${from} has the key move.`,
-      };
-    }
-  } catch {
-    // fall through
-  }
-  return { level: 2, text: `The piece on ${from} has the key move.` };
-}
-
-/** Level 3 — destination hint (file or rank) without the literal move. */
-export function buildLevel3Hint(
-  fen: string,
-  solutionUci: string,
-): PuzzleHintLevel3 {
-  const from = solutionUci.slice(0, 2);
-  const to = solutionUci.slice(2, 4);
-  const file = to[0];
-  const rank = to[1];
-
-  let pieceName = "piece";
-  try {
-    const board = new Chess(fen);
-    const piece = board.get(from as never);
-    if (piece) pieceName = PIECE_NAMES[piece.type] ?? "piece";
-  } catch {
-    // ignore
-  }
-
-  // Prefer file when the move shifts files (most tactics); fall back to rank.
-  if (FILE_NAMES[file] && from[0] !== file) {
-    return {
-      level: 3,
-      text: `Move your ${pieceName} to the ${file}-file — toward ${to.toLowerCase()}'s area.`,
-    };
-  }
-  return {
-    level: 3,
-    text: `Move your ${pieceName} along the ${rank}-rank — toward ${to.toLowerCase()}'s area.`,
   };
 }
 

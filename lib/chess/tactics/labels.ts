@@ -1,5 +1,5 @@
 /** Display names for Tactics-from-my-games labels (see ./motifs). */
-export const TACTIC_LABELS: Record<string, { en: string; vi: string }> = {
+const TACTIC_LABELS: Record<string, { en: string; vi: string }> = {
   mateIn1: { en: "Mate in 1", vi: "Chiếu hết 1 nước" },
   mateIn2: { en: "Mate in 2", vi: "Chiếu hết 2 nước" },
   mateIn3: { en: "Mate in 3", vi: "Chiếu hết 3 nước" },

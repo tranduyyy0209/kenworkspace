@@ -54,15 +54,6 @@ export type RepeatPreset =
   | "monthly"
   | "custom";
 
-export const REPEAT_PRESETS: RepeatPreset[] = [
-  "none",
-  "daily",
-  "weekdays",
-  "weekly",
-  "monthly",
-  "custom",
-];
-
 /** Quick-pick weekday combinations shown under "Repeat on" when the Custom
  *  unit is Weeks — 0=Sun..6=Sat. */
 export const WEEKDAY_PRESETS: { key: string; days: number[] }[] = [

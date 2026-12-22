@@ -9,7 +9,7 @@ import {
 } from "@/lib/ielts-writing-feedback";
 import { resolveTask1ImageForFeedback } from "@/lib/writing-task1-chart/storage";
 
-export type WritingFeedbackState = {
+type WritingFeedbackState = {
   feedback: WritingFeedbackResult;
   /** Just scored now (not loaded from storage): the page adds it to the band history. */
   fresh?: boolean;

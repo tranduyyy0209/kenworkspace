@@ -8,10 +8,6 @@ export function getAppTimeZone(): string {
   return DEFAULT_APP_TIMEZONE;
 }
 
-export function normalizeAppTimeZone(_tz?: string | null): string {
-  return DEFAULT_APP_TIMEZONE;
-}
-
 /** `YYYY-MM-DD` in the app timezone (not browser local). */
 export function appLocalDateYmd(
   now: Date = new Date(),
@@ -51,13 +47,4 @@ export function addCalendarDaysYmd(ymd: string, delta: number): string {
   const d = new Date(`${ymd}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + delta);
   return d.toISOString().slice(0, 10);
-}
-
-/** API routes: prefer client `YYYY-MM-DD`, else app calendar day. */
-export function resolveAppCalendarDate(
-  clientDate?: string | null,
-): string {
-  const d = clientDate?.trim();
-  if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
-  return appLocalDateYmd();
 }

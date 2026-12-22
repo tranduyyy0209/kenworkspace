@@ -272,8 +272,8 @@ export async function dueSpellingItems(userId: string, limit: number): Promise<{
 }
 
 /** Spaced review: right → later (3 in a row = learnt); wrong → back tomorrow. */
-export const SPELLING_INTERVAL_DAYS = [1, 3, 7, 14] as const;
-export const SPELLING_MASTER_STREAK = 3;
+const SPELLING_INTERVAL_DAYS = [1, 3, 7, 14] as const;
+const SPELLING_MASTER_STREAK = 3;
 
 export async function recordSpelling(userId: string, id: string, correct: boolean): Promise<void> {
   const { data: row, error } = await db()

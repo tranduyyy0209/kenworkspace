@@ -9,7 +9,7 @@ function stableHash(input: string): string {
 }
 
 /** Session / tutor id for a Guardian article URL (ASCII-safe). */
-export function guardianTutorMasterId(sourceUrl: string): string {
+function guardianTutorMasterId(sourceUrl: string): string {
   const u = sourceUrl.trim();
   return `guardian-read-${stableHash(u)}`;
 }

@@ -26,7 +26,7 @@ type PageItem = number | "ellipsis";
  *   current=9,  total=10 → 1 … 9 10
  *   current=3,  total=5  → 1 2 3 4 5
  */
-export function getPaginationItems(
+function getPaginationItems(
   current: number,
   total: number,
   siblings: number,
@@ -72,7 +72,7 @@ const BTN_PAGE_ACTIVE =
 // Component
 // ---------------------------------------------------------------------------
 
-export interface PaginationProps {
+interface PaginationProps {
   currentPage: number;
   totalPages: number;
   /** Called when the user selects a different page. */

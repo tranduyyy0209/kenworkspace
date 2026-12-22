@@ -21,13 +21,13 @@ export type BrowserSpeechRecognitionResultList = {
   [index: number]: BrowserSpeechRecognitionResult;
 };
 
-export type BrowserSpeechRecognitionResult = {
+type BrowserSpeechRecognitionResult = {
   isFinal: boolean;
   length: number;
   [index: number]: BrowserSpeechRecognitionAlternative;
 };
 
-export type BrowserSpeechRecognitionAlternative = {
+type BrowserSpeechRecognitionAlternative = {
   transcript: string;
 };
 

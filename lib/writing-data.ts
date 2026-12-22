@@ -1,9 +1,9 @@
-export type WritingTest = {
+type WritingTest = {
     id: string;
     label: string;
     testNumber: number;
 };
-export type WritingSet = {
+type WritingSet = {
     id: string;
     title: string;
     examLabel: string;
@@ -30,7 +30,7 @@ export const writingSets: WritingSet[] = [
     { id: "cambridge-11", title: "Cambridge IELTS 11", examLabel: "Cam 11 Academic", cambridgeNumber: 11, variant: "academic", tests: [...TEST_IDS] },
     { id: "cambridge-10", title: "Cambridge IELTS 10", examLabel: "Cam 10 Academic", cambridgeNumber: 10, variant: "academic", tests: [...TEST_IDS] },
 ];
-export function getWritingSet(setId: string): WritingSet | undefined {
+function getWritingSet(setId: string): WritingSet | undefined {
     return writingSets.find((s) => s.id === setId);
 }
 export function getWritingTest(setId: string, testId: string): (WritingTest & {

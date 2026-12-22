@@ -29,7 +29,7 @@ const IELTS_PART_LABELS: Record<string, string> = {
 
 /** Sync labels/hrefs for IELTS tasks, and target_count to 1: since 2026-12-16 each
  *  IELTS task is a single tick, done from IELTS → Progress. */
-export async function migrateIeltsDailyTaskLabels(
+async function migrateIeltsDailyTaskLabels(
   db: SupabaseClient,
   userId: string,
   rows: TemplateRow[],

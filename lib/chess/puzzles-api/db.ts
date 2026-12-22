@@ -33,7 +33,7 @@ const KEY = "__ken_chess_pg_pool" as const;
 type Globalish = typeof globalThis & { [KEY]?: Pool };
 
 /** e.g. https://abcd1234.supabase.co → abcd1234 */
-export function chessSupabaseProjectRefFromApiUrl(apiUrl: string): string | null {
+function chessSupabaseProjectRefFromApiUrl(apiUrl: string): string | null {
   try {
     const u = new URL(apiUrl.replace(/\/$/, ""));
     const host = u.hostname.toLowerCase();
@@ -108,7 +108,7 @@ function buildPool(): Pool {
   });
 }
 
-export class ChessLibUnavailableError extends Error {
+class ChessLibUnavailableError extends Error {
   constructor(msg: string) {
     super(msg);
     this.name = "ChessLibUnavailableError";

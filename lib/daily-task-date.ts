@@ -6,7 +6,7 @@ import {
 } from "@/lib/app-timezone";
 
 /** Daily Tasks calendar day — Vietnam (same as app timezone). */
-export const DAILY_TASK_TIMEZONE = DEFAULT_APP_TIMEZONE;
+const DAILY_TASK_TIMEZONE = DEFAULT_APP_TIMEZONE;
 
 export function getDailyTaskTimeZone(): string {
   return DAILY_TASK_TIMEZONE;
@@ -26,7 +26,7 @@ export function getMsUntilDailyTaskMidnight(now: Date = new Date()): number {
 }
 
 /** API routes: prefer client `YYYY-MM-DD`, else daily-task calendar day (VN). */
-export function resolveDailyTaskCalendarDate(
+function resolveDailyTaskCalendarDate(
   clientDate?: string | null,
 ): string {
   const d = clientDate?.trim();

@@ -1,9 +1,5 @@
 import type { ReadingStructuredNotesBlock } from "@/lib/reading-content";
 
-import { formatIeltsQuestionRange } from "@/lib/ielts-question-utils";
-
-/** @deprecated Use `formatIeltsQuestionRange`. */
-export const formatReadingQuestionRange = formatIeltsQuestionRange;
 
 export function collectQuestionNumbersFromNotes(
     block: Pick<ReadingStructuredNotesBlock, "items" | "sections">,

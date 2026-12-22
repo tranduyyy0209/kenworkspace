@@ -65,14 +65,6 @@ export function probeLocalKokoro(): Promise<boolean> {
   return probing;
 }
 
-/** Re-render hook: called whenever the server goes up or down. */
-export function onLocalKokoroChange(fn: () => void): () => void {
-  listeners.add(fn);
-  return () => {
-    listeners.delete(fn);
-  };
-}
-
 /** WAV object URL for one sentence, from the Mac server. `speed` < 1 is read
  *  slower by the model itself (no warped, slowed-down playback). */
 export function fetchKokoroTtsUrl(text: string, voice: string, speed = 1): Promise<string> {
@@ -131,7 +123,7 @@ export function kokoroTtsCached(text: string, voice: string): boolean {
 }
 
 /** Phones and tablets never reach the Mac server. */
-export function kokoroTtsDeviceTooSmall(): boolean {
+function kokoroTtsDeviceTooSmall(): boolean {
   if (typeof navigator === "undefined") return false;
   const ua = navigator.userAgent || "";
   if (/iPhone|iPad|iPod|Android|Mobile/i.test(ua)) return true;

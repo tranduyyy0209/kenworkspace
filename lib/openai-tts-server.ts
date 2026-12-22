@@ -6,7 +6,7 @@ import {
   OPENAI_TTS_VOICE,
 } from "@/lib/openai-tts-config";
 
-export type OpenAiTtsOptions = {
+type OpenAiTtsOptions = {
   model?: string;
   voice?: string;
   speed?: number;

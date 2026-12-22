@@ -35,13 +35,13 @@ const STRONG_TYPING_AFTER = [
   /^\s+costs?\b/i,
 ];
 
-export type GapCore = {
+type GapCore = {
   before: string;
   after: string;
   answer: string;
 };
 
-export function isGapSuitableForTyping(
+function isGapSuitableForTyping(
   gap: GapCore,
   card?: Flashcard,
 ): boolean {

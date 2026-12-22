@@ -2,7 +2,7 @@ import type { WritingPrompt } from "@/lib/writing-custom-storage";
 
 export const WRITING_TOPIC_SHARED_TEST_ID = "main";
 
-export type WritingPaginatedPrompt = {
+type WritingPaginatedPrompt = {
   promptId: string;
   task: 1 | 2;
   number: number;

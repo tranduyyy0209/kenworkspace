@@ -10,7 +10,7 @@ import {
 } from "./wintrchess/types/StateTreeNode";
 import { Engine, STOCKFISH_DEFAULT } from "./engine";
 
-export interface EvaluateOptions {
+interface EvaluateOptions {
   workerFilename?: string;
   multiPv?: number;
   depth?: number;
@@ -18,7 +18,7 @@ export interface EvaluateOptions {
   onProgress?: (progress: number) => void;
 }
 
-export interface EvaluationProcess {
+interface EvaluationProcess {
   evaluate: () => Promise<StateTreeNode[]>;
   cancel: () => void;
 }

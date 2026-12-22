@@ -55,7 +55,7 @@ async function fetchVnexpressArticleForKindleEpub(e: { url: string; title: strin
  * Successful chapters only, in basket order (skipped entries omitted).
  * Sequential fetch keeps load predictable.
  */
-export type KindleBasketFetchedChapter = {
+type KindleBasketFetchedChapter = {
   article: KindleEpubArticle;
   source: NewsKindleBasketEntry["kind"];
 };
@@ -83,12 +83,4 @@ export async function fetchArticlesForBasketEntriesDetailed(
     }
   }
   return out;
-}
-
-/** Chapters for EPUB build (same order as detailed helper). */
-export async function fetchArticlesForBasketEntries(
-  entries: NewsKindleBasketEntry[],
-): Promise<KindleEpubArticle[]> {
-  const rows = await fetchArticlesForBasketEntriesDetailed(entries);
-  return rows.map((r) => r.article);
 }

@@ -9,10 +9,8 @@ import {
 import type { DolListeningReviewRow } from "./dol-listening-import/types";
 import {
   listeningTestKey,
-  parseEngnovateListeningCorrectAnswer,
 } from "./listening-answer-key";
 import type { EngnovateListeningEvidenceRow } from "./engnovate-listening-generated/evidence";
-import type { ListeningAnswer } from "./listening-data";
 
 type EngnovateEvidenceMap = Record<string, Record<number, EngnovateListeningEvidenceRow>>;
 
@@ -57,21 +55,6 @@ async function getEngnovateEvidenceRowsAsync(
   return getEngnovateEvidenceRows(setId, testId, engnovate);
 }
 
-/** @deprecated Prefer async helpers; Engnovate-only rows (null until evidence loaded). */
-export function getBundledListeningEvidenceRows(
-  _setId: string,
-  _testId: string,
-): Record<number, EngnovateListeningEvidenceRow> | null {
-  return null;
-}
-
-export async function getBundledListeningEvidenceRowsAsync(
-  setId: string,
-  testId: string,
-): Promise<Record<number, EngnovateListeningEvidenceRow> | null> {
-  return getEngnovateEvidenceRowsAsync(setId, testId);
-}
-
 export function hasBundledListeningEvidence(
   setId: string,
   testId: string,
@@ -79,16 +62,6 @@ export function hasBundledListeningEvidence(
 ): boolean {
   if (hasDolListeningReviewMeta(setId, testId, minQuestions)) return true;
   return engnovateListeningContentKeys.has(listeningTestKey(setId, testId));
-}
-
-export function evidenceRowToListeningAnswer(
-  row: EngnovateListeningEvidenceRow,
-): ListeningAnswer {
-  if (Array.isArray(row.correctAnswer)) {
-    if (row.correctAnswer.length === 1) return row.correctAnswer[0];
-    return row.correctAnswer;
-  }
-  return parseEngnovateListeningCorrectAnswer(row.correctAnswer);
 }
 
 function parsedExplanationFromEngnovateRow(
@@ -267,56 +240,10 @@ export async function bundledListeningExplanationsAsync(
   return buildBundledListeningExplanations(setId, testId, eng);
 }
 
-export function bundledListeningDetailedExplanations(
-  setId: string,
-  testId: string,
-): Record<number, ParsedExplanation> {
-  return buildBundledListeningDetailedExplanations(setId, testId, null);
-}
-
 export async function bundledListeningDetailedExplanationsAsync(
   setId: string,
   testId: string,
 ): Promise<Record<number, ParsedExplanation>> {
   const eng = await getEngnovateEvidenceRowsAsync(setId, testId);
   return buildBundledListeningDetailedExplanations(setId, testId, eng);
-}
-
-export async function hasBundledListeningDetailedExplanationAsync(
-  setId: string,
-  testId: string,
-  qNum: number,
-): Promise<boolean> {
-  const detailed = (await bundledListeningDetailedExplanationsAsync(setId, testId))[qNum];
-  return Boolean(
-    detailed &&
-      (detailed.answerExplanation ||
-        detailed.passageExplanation ||
-        detailed.reasonForCorrectness ||
-        detailed.whyOthersWrong ||
-        detailed.raw),
-  );
-}
-
-export function hasBundledListeningDetailedExplanation(
-  setId: string,
-  testId: string,
-  qNum: number,
-): boolean {
-  const detailed = bundledListeningDetailedExplanations(setId, testId)[qNum];
-  return Boolean(
-    detailed &&
-      (detailed.answerExplanation ||
-        detailed.passageExplanation ||
-        detailed.reasonForCorrectness ||
-        detailed.whyOthersWrong ||
-        detailed.raw),
-  );
-}
-
-export function parsedExplanationFromEvidenceRow(
-  questionNumber: number,
-  row: EngnovateListeningEvidenceRow,
-): ParsedExplanation {
-  return parsedExplanationFromEngnovateRow(questionNumber, row);
 }

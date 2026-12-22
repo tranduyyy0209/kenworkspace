@@ -1,5 +1,5 @@
 import { engnovateWritingContent } from "./engnovate-writing-generated/content";
-export type WritingTaskContent = {
+type WritingTaskContent = {
     task1: {
         prompt: string;
         imageUrl: string | null;

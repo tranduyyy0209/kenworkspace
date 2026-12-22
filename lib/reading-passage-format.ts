@@ -19,7 +19,7 @@ export function splitReadingPassageParagraphs(content: string): string[] {
         .filter((p) => p.length > 0);
 }
 
-export type SummaryBlankItem = {
+type SummaryBlankItem = {
     qNum: number;
     prefix: string;
     suffix?: string;

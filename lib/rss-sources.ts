@@ -4,7 +4,7 @@ import path from "node:path";
 /**
  * Preset RSS sources that we can handle with the generic `rss-parser` flow.
  */
-export type RssPresetKey =
+type RssPresetKey =
     | "guardian"
     | "farnamstreet"
     | "paulgraham"
@@ -12,7 +12,7 @@ export type RssPresetKey =
     | "quanta"
     | "vietcetera";
 
-export type RssSource = {
+type RssSource = {
     name: string;
     url: string;
     label: string;

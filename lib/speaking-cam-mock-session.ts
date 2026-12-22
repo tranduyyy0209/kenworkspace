@@ -20,28 +20,8 @@ export type CamMockConversationTurn = {
   audioUrl?: string | null;
 };
 
-export type CamMockSessionPayload = {
-  setId: string;
-  testId: string;
-  topicName: string;
-  conversation: CamMockConversationTurn[];
-  overallBand: number | null;
-  completedAt: string;
-  audioPath?: string;
-  shareId?: string;
-  fullTranscript: string;
-};
-
 export function camMockSessionId(setId: string, testId: string): string {
   return `${camTopicId(setId, testId)}:mock`;
-}
-
-export function parseCamMockSessionId(
-  questionId: string,
-): { setId: string; testId: string } | null {
-  const m = questionId.match(/^cam:([^:]+):([^:]+):mock$/);
-  if (!m) return null;
-  return { setId: m[1]!, testId: m[2]! };
 }
 
 function transitionText(kind: PartTransitionKind): string {

@@ -368,28 +368,3 @@ export function SpeakingGuidePanel({
     </div>
   );
 }
-
-export async function evaluateSpeakingMissions(input: {
-  part: SpeakingPart;
-  questionText: string;
-  transcript: string;
-  missions: SpeakingMission[];
-  locale: "en" | "vi";
-  part2Type?: Part2TopicType;
-}): Promise<SpeakingMissionEval[]> {
-  const res = await fetch("/api/ielts-speaking/missions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      action: "evaluate",
-      part: input.part,
-      questionText: input.questionText,
-      transcript: input.transcript,
-      locale: input.locale,
-      part2Type: input.part2Type,
-      missions: input.missions,
-    }),
-  });
-  const data = (await res.json()) as { evaluations?: SpeakingMissionEval[] };
-  return data.evaluations ?? [];
-}

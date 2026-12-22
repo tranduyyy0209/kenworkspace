@@ -69,10 +69,6 @@ export function setDiaryMood(ymd: string, mood: DiaryMoodId): void {
   writeMap(map);
 }
 
-export function getDiaryMood(ymd: string): DiaryMoodId | null {
-  return readMap()[ymd] ?? null;
-}
-
 export function getDiaryMoodsLastDays(
   days: number,
   anchor = new Date(),

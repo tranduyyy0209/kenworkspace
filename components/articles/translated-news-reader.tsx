@@ -23,7 +23,7 @@ function joinSplitDecimals(html: string): string {
   );
 }
 
-export interface TranslatedNewsReaderProps {
+interface TranslatedNewsReaderProps {
   client: StoryClient;
   /** Hub link and its label ("← Football"). */
   backHref: string;

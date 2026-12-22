@@ -50,14 +50,14 @@ export function maxWatchDriveUploadBytes(): number {
     return MAX_BYTES;
 }
 
-export async function ensureUserWatchDriveDir(userId: string): Promise<string> {
+async function ensureUserWatchDriveDir(userId: string): Promise<string> {
     const base = getWatchDriveMoviesDir();
     const userDir = path.join(base, userId.trim());
     await fs.mkdir(userDir, { recursive: true });
     return userDir;
 }
 
-export function buildDriveFileId(userId: string, storedName: string): string {
+function buildDriveFileId(userId: string, storedName: string): string {
     return `${userId.trim()}/${storedName}`;
 }
 

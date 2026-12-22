@@ -86,7 +86,6 @@ import {
   CHESS_PUZZLE_PROGRESS_EVENT,
   removeGamePuzzleFromCache,
 } from "@/lib/chess/game-puzzle-nav";
-export type { LibraryPuzzle };
 
 
 // ─── Puzzle Library ───────────────────────────────────────────────────────────

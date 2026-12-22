@@ -29,7 +29,7 @@ function clampTip(s: string): string {
   return clampField(s, 240);
 }
 
-export type FlashcardSentenceCheckResult = {
+type FlashcardSentenceCheckResult = {
   status: SentenceCheckStatus;
   spelling: string;
   grammar: string;

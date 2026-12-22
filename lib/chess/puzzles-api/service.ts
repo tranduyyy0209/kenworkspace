@@ -70,7 +70,7 @@ export async function decorateWithOpenings(
 }
 
 /** Run a library query — returns the same shape regardless of repo. */
-export interface DecoratedQueryResult {
+interface DecoratedQueryResult {
   items: (LibraryPuzzle & { openings: string[] })[];
   total: number;
   totalIsCapped: boolean;
@@ -91,7 +91,7 @@ export async function queryLibrary(
  *
  *  Returns the filter clause to apply ON TOP of the difficulty range.
  *  If `angle` is unknown, returns null to signal a 404 to the caller. */
-export async function resolveAngle(
+async function resolveAngle(
   angle: string,
 ): Promise<{ themes?: string[]; openings?: string[] } | null> {
   if (!angle) return {};
@@ -107,7 +107,7 @@ export async function resolveAngle(
 /** Compute the rating window for a `/puzzles/next` request. The user's
  *  current rating ± the difficulty offset, clamped into a sensible global
  *  range so we don't ask for a -200 puzzle. */
-export function difficultyRange(
+function difficultyRange(
   userRating: number,
   difficulty: Difficulty,
 ): { ratingMin: number; ratingMax: number } {

@@ -6,7 +6,7 @@ export function localDateYmd(d: Date): string {
 }
 
 /** Short date for diary titles: "May 29" / "29 tháng 5" (no year, no weekday). */
-export function formatDiaryDateShort(
+function formatDiaryDateShort(
   diaryYmd: string,
   locale: "en" | "vi",
 ): string {
@@ -63,21 +63,8 @@ export function buildDiaryTitledEntry(
   return `${datePart}${DIARY_TITLE_SEP}${themePart}`;
 }
 
-/** Theme segment when title already uses `date - theme` shape. */
-export function parseDiaryTitleTheme(
-  title: string,
-  diaryYmd: string | null,
-  locale: "en" | "vi",
-): string | null {
-  const t = title.trim();
-  if (!diaryYmd || !t.includes(DIARY_TITLE_SEP)) return null;
-  const datePrefix = formatDiaryDateShort(diaryYmd, locale);
-  if (!t.startsWith(`${datePrefix}${DIARY_TITLE_SEP}`)) return null;
-  return t.slice(`${datePrefix}${DIARY_TITLE_SEP}`.length).trim() || null;
-}
-
 /** @deprecated Prefer {@link formatDiaryDefaultTitle}. Kept for legacy rows. */
-export function formatDiaryTitle(
+function formatDiaryTitle(
   diaryYmd: string,
   locale: "en" | "vi",
 ): string {
@@ -96,7 +83,7 @@ export function formatDiaryTitle(
 }
 
 /** @deprecated Legacy list date with year. */
-export function formatDiaryListDate(
+function formatDiaryListDate(
   diaryYmd: string,
   locale: "en" | "vi",
 ): string {

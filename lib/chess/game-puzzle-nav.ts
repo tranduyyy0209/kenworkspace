@@ -3,7 +3,7 @@
  * Next puzzle with the same filters/pagination as the games grid.
  */
 
-export const GAME_PUZZLE_NAV_STORAGE_KEY = "ken_chess_game_puzzle_nav";
+const GAME_PUZZLE_NAV_STORAGE_KEY = "ken_chess_game_puzzle_nav";
 
 /** Fired after a puzzle attempt is saved so lists can refresh solved state. */
 export const CHESS_PUZZLE_PROGRESS_EVENT = "ken-chess-puzzle-progress";

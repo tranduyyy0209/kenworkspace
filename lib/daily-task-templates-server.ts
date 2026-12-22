@@ -31,7 +31,7 @@ type TemplateRow = {
   group_name?: string | null;
 };
 
-export type DailyTaskTemplateClient = {
+type DailyTaskTemplateClient = {
   id: string;
   label: string;
   href: string;

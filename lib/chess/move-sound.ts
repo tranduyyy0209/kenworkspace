@@ -4,7 +4,7 @@
  * small chime for promotion / checkmate. Muted state is kept in localStorage.
  */
 
-export type ChessMoveSoundKind = "move" | "capture" | "castle" | "check" | "promote" | "mate";
+type ChessMoveSoundKind = "move" | "capture" | "castle" | "check" | "promote" | "mate";
 
 const MUTE_KEY = "chess-move-sound-muted";
 

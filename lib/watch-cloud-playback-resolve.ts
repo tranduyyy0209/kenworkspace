@@ -5,7 +5,7 @@ import {
     type WatchPlaybackKind,
 } from "@/lib/watch-hls-url";
 
-export type CloudPlaybackTarget = {
+type CloudPlaybackTarget = {
     url: string;
     kind: WatchPlaybackKind;
     /** Canonical MP4 when the source is an R2 movie URL. */

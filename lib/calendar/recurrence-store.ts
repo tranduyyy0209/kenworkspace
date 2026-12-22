@@ -4,7 +4,7 @@ import type {
   StoredRecurrenceException,
   StoredRecurrenceRule,
 } from "@/lib/calendar/recurrence-types";
-import { addDaysYmd, compareYmd } from "@/lib/calendar/recurrence-dates";
+import { addDaysYmd } from "@/lib/calendar/recurrence-dates";
 import { newRecurrenceGroupId } from "@/lib/calendar-recurrence";
 
 type RuleRow = {
@@ -122,7 +122,7 @@ export async function fetchExceptionsForSeriesIds(
   return (data ?? []).map(exceptionFromRow);
 }
 
-export type NewRuleTemplate = {
+type NewRuleTemplate = {
   title: string;
   startTime?: string;
   endTime?: string;
@@ -390,8 +390,4 @@ export async function clearModifiedExceptions(
     .eq("series_id", seriesId)
     .eq("kind", "modified");
   if (error) throw error;
-}
-
-export function isBeforeOrEqual(a: string, b: string): boolean {
-  return compareYmd(a, b) <= 0;
 }

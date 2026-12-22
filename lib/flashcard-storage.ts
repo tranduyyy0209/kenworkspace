@@ -57,7 +57,7 @@ const API = "/api/flashcards";
 
 export const FLASHCARD_CHANGED_EVENT = "flashcard-changed";
 
-let bulkMutationDepth = 0;
+const bulkMutationDepth = 0;
 let notifyDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 let allCardsCache: FlashcardWithSetName[] | null = null;
@@ -67,26 +67,10 @@ let setsInflight: Promise<FlashcardSet[]> | null = null;
 const cardsBySetCache = new Map<string, Flashcard[]>();
 const cardsBySetInflight = new Map<string, Promise<Flashcard[]>>();
 
-export function invalidateFlashcardListCaches(): void {
+function invalidateFlashcardListCaches(): void {
     allCardsCache = null;
     setsCache = null;
     cardsBySetCache.clear();
-}
-
-/** Batch many card writes — one cache bust + one change event at the end. */
-export async function runFlashcardBulkMutation<T>(
-    fn: () => Promise<T>,
-): Promise<T> {
-    bulkMutationDepth++;
-    try {
-        return await fn();
-    } finally {
-        bulkMutationDepth--;
-        if (bulkMutationDepth === 0) {
-            invalidateFlashcardListCaches();
-            notifyFlashcardChanged();
-        }
-    }
 }
 
 function notifyFlashcardChanged(cardId?: string) {
@@ -111,27 +95,6 @@ async function getJson<T>(res: Response): Promise<T> {
             error?: string;
         })?.error ?? "Request failed");
     return data as T;
-}
-export class FlashcardMoveConflictError extends Error {
-    constructor() {
-        super("flashcard_move_conflict");
-        this.name = "FlashcardMoveConflictError";
-    }
-}
-
-export class FlashcardActiveLimitError extends Error {
-    readonly limit: number;
-    constructor(limit: number) {
-        super("flashcard_active_limit");
-        this.name = "FlashcardActiveLimitError";
-        this.limit = limit;
-    }
-}
-export async function getFlashcardStudyMeta(): Promise<{
-  activeCardIds: string[];
-}> {
-  const res = await ieltsGuestFetch(`${API}/study-meta`);
-  return getJson<{ activeCardIds: string[] }>(res);
 }
 
 export async function getFlashcardSets(): Promise<FlashcardSet[]> {
@@ -423,35 +386,6 @@ export async function addFlashcard(
     notifyFlashcardChanged(r.id);
     return mapFlashcardFromApi(r);
 }
-
-export async function setFlashcardActive(
-    cardId: string,
-    isActive: boolean,
-): Promise<Flashcard | null> {
-    const res = await ieltsGuestFetch(`${API}/cards/${cardId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isActive }),
-    });
-    if (res.status === 404) return null;
-    if (res.status === 409) {
-        const data = (await res.json()) as { limit?: number };
-        throw new FlashcardActiveLimitError(data.limit ?? 5);
-    }
-    const r = await getJson<{
-        id: string;
-        setId: string;
-        word: string;
-        definition: string;
-        example: string;
-        partOfSpeech?: string;
-        ipa?: string;
-        isActive?: boolean;
-        createdAt: string;
-        senseSnapshot?: FlashcardSenseSnapshot;
-    }>(res);
-    return mapFlashcardFromApi(r);
-}
 export async function deleteFlashcard(id: string): Promise<void> {
     const res = await ieltsGuestFetch(`${API}/cards/${id}`, { method: "DELETE" });
     const r = await getJson<{
@@ -517,44 +451,5 @@ export async function updateFlashcard(
     } else {
         invalidateFlashcardListCaches();
     }
-    return mapFlashcardFromApi(r);
-}
-export async function moveFlashcardToSet(
-    cardId: string,
-    targetSetId: string,
-): Promise<Flashcard | null> {
-    const res = await ieltsGuestFetch(`${API}/cards/${cardId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ setId: targetSetId.trim() }),
-    });
-    const data: unknown = await res.json();
-    if (res.status === 404)
-        return null;
-    if (res.status === 409)
-        throw new FlashcardMoveConflictError();
-    if (!res.ok) {
-        const err =
-            typeof data === "object" &&
-            data !== null &&
-            "error" in data &&
-            typeof (data as { error?: string }).error === "string"
-                ? (data as { error: string }).error
-                : "Request failed";
-        throw new Error(err);
-    }
-    const r = data as {
-        id: string;
-        setId: string;
-        word: string;
-        definition: string;
-        example: string;
-        partOfSpeech?: string;
-        ipa?: string;
-        isActive?: boolean;
-        createdAt: string;
-        senseSnapshot?: FlashcardSenseSnapshot;
-    };
-    notifyFlashcardChanged(cardId);
     return mapFlashcardFromApi(r);
 }

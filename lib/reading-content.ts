@@ -1,6 +1,5 @@
 import type { NotesSection } from "@/lib/listening-notes-schema";
 import type { Part1CellPart } from "@/lib/listening-part-content";
-export { buildReadingAnswerLocators } from "./reading-answer-locators";
 import { engnovateReadingContent } from "./engnovate-reading-generated/content";
 import { isCambridgeNoParserRange } from "@/lib/cambridge-no-parser";
 import { normalizeReadingContent } from "@/lib/reading-normalize";
@@ -1457,17 +1456,6 @@ G. The evidence so far, however, indicates that these consequences aren't always
         },
     },
 };
-export function isReadingContentReady(
-    content: ReadingContentMap | null | undefined,
-): boolean {
-    return (
-        content != null &&
-        "passages" in content &&
-        "parts" in content &&
-        Array.isArray(content.passages) &&
-        content.passages.length > 0
-    );
-}
 
 export function hasTestContent(setId: string, testId: string): boolean {
     const key = `${setId}|${testId}`;
@@ -1560,12 +1548,4 @@ export function getReadingContent(setId: string, testId: string): ReadingContent
     return formatReadingPassages(
         repairReadingContent(normalized, setId, testId),
     );
-}
-
-/** @deprecated Use getReadingContent — kept for callers that already await. */
-export async function getReadingContentAsync(
-    setId: string,
-    testId: string,
-): Promise<ReadingContentMap | null> {
-    return getReadingContent(setId, testId);
 }

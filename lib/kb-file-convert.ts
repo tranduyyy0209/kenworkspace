@@ -7,11 +7,11 @@
  */
 import { authFetch } from "@/lib/auth-context";
 
-export type KbFileKind = "pdf" | "docx";
+type KbFileKind = "pdf" | "docx";
 
 export type KbConvertProgress = { done: number; total: number };
 
-export type KbConvertResult = {
+type KbConvertResult = {
   html: string;
   pages: number;
   failedPages: number;

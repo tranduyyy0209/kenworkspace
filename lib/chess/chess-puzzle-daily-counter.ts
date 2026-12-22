@@ -13,12 +13,7 @@ import { resolveCounterTaskThreshold } from "@/lib/daily-task-counter-tasks";
 import { pgOne } from "@/lib/chess/puzzles-api/db";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
-export {
-  CHESS_PUZZLES_DAILY_COUNTER_KEY,
-  CHESS_PUZZLES_DAILY_TASK_KEY,
-} from "@/lib/chess/chess-puzzle-daily-constants";
-
-export type ChessDailyCounterSnapshot = {
+type ChessDailyCounterSnapshot = {
   value: number;
   completed: boolean;
   threshold: number;
@@ -38,7 +33,7 @@ export async function chessDailyCounterTimezoneForUser(
   return getDailyTaskTimeZone();
 }
 
-export async function readChessDailyCounterSnapshot(
+async function readChessDailyCounterSnapshot(
   userId: string,
   date: string,
   db: SupabaseClient = supabaseForUserData(),
@@ -85,7 +80,7 @@ export async function shouldCountLibraryPuzzleSolveToday(
 }
 
 /** Distinct puzzles solved today (library + game) from attempt log. */
-export async function countChessPuzzlesSolvedOnDate(
+async function countChessPuzzlesSolvedOnDate(
   userId: string,
   counterDate: string,
   timezone?: string,

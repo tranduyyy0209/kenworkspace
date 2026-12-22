@@ -12,7 +12,7 @@ export function audioExtensionFromMime(mime: string): string {
   return "webm";
 }
 
-export type OpenAiInputAudioFormat = "wav" | "mp3";
+type OpenAiInputAudioFormat = "wav" | "mp3";
 
 export function openAiAudioFormat(ext: string): OpenAiInputAudioFormat {
   const e = ext.toLowerCase().replace(/^\./, "");
@@ -61,10 +61,6 @@ export async function signedSpeakingAudioUrl(
     .createSignedUrl(storagePath, expiresSec);
   if (error || !data?.signedUrl) return null;
   return data.signedUrl;
-}
-
-export function isSpeakingStorageEnvConfigured(): boolean {
-  return getSupabaseServiceClient() != null;
 }
 
 export function requireServiceStorage(): SupabaseClient {
@@ -116,7 +112,7 @@ export function whisperFileFromBuffer(
 let bucketEnsured = false;
 
 /** Create private bucket once per runtime if missing (service role). */
-export async function ensureSpeakingAudioBucket(db: SupabaseClient): Promise<void> {
+async function ensureSpeakingAudioBucket(db: SupabaseClient): Promise<void> {
   if (bucketEnsured) return;
   try {
     const { data: buckets, error: listErr } = await db.storage.listBuckets();

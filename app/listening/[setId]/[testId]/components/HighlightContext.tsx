@@ -1,2 +1,2 @@
 "use client";
-export { HighlightableSegment, HighlightsContext, useHighlights, type Highlight, type HighlightsContextValue, } from "@/components/ielts";
+export { HighlightableSegment, HighlightsContext, type Highlight } from "@/components/ielts";

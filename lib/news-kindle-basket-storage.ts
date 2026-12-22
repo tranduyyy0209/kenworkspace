@@ -2,7 +2,7 @@ import type { NewsKindleBasketEntry } from "@/lib/news-kindle-basket";
 
 const STORAGE_KEY = "kfc-news-kindle-basket-v1";
 
-export type NewsKindleBasketSnapshot = {
+type NewsKindleBasketSnapshot = {
   v: 1;
   selectMode: boolean;
   entries: NewsKindleBasketEntry[];

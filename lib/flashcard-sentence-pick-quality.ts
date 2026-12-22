@@ -8,12 +8,12 @@ function escapeRegex(s: string): string {
 }
 
 /** e.g. "anniversary anniversary" */
-export function hasConsecutiveDuplicateWord(sentence: string): boolean {
+function hasConsecutiveDuplicateWord(sentence: string): boolean {
   return /\b([a-z][a-z'-]*)\s+\1\b/i.test(sentence);
 }
 
 /** e.g. "turned over turned over" */
-export function hasDuplicateTargetPhrase(
+function hasDuplicateTargetPhrase(
   sentence: string,
   phrases: string[],
 ): boolean {
@@ -28,7 +28,7 @@ export function hasDuplicateTargetPhrase(
 }
 
 /** e.g. "She to turned over the page" — not "tried to get rid of". */
-export function hasStrayInfinitiveBeforeTarget(
+function hasStrayInfinitiveBeforeTarget(
   sentence: string,
   phrases: string[],
 ): boolean {
@@ -48,7 +48,7 @@ export function hasStrayInfinitiveBeforeTarget(
 }
 
 /** e.g. "on our to anniversary" */
-export function hasBrokenPrepositionBeforeTarget(
+function hasBrokenPrepositionBeforeTarget(
   sentence: string,
   phrases: string[],
 ): boolean {
@@ -68,7 +68,7 @@ export function hasBrokenPrepositionBeforeTarget(
 }
 
 /** Passive misuse: "documents were anniversary" */
-export function hasTargetAsBarePredicate(
+function hasTargetAsBarePredicate(
   sentence: string,
   phrases: string[],
 ): boolean {
@@ -88,7 +88,7 @@ export function hasTargetAsBarePredicate(
 }
 
 /** Generic boilerplate unrelated to the learner example. */
-export function hasUnrelatedSentencePickBoilerplate(
+function hasUnrelatedSentencePickBoilerplate(
   sentence: string,
   referenceCorrect?: string,
 ): boolean {

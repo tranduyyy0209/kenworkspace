@@ -260,11 +260,6 @@ export function sanitizeTiptapUserHtml(html: string): string {
   return sanitizeHtml(html || "", tiptapSanitizeOptions);
 }
 
-/** @deprecated Use sanitizeTiptapUserHtml — same rules. */
-export function sanitizeNoteHtmlForPdf(html: string): string {
-  return sanitizeTiptapUserHtml(html);
-}
-
 export function sanitizeFlashcardDefinitionHtml(html: string): string {
   return sanitizeTiptapUserHtml(html);
 }

@@ -16,18 +16,13 @@ const TooltipContext = createContext<TooltipContextValue | null>(null);
 function useTooltip() {
     return useContext(TooltipContext);
 }
-export type TooltipProps = {
+type TooltipProps = {
     content: ReactNode;
     placement?: Placement;
     delayShow?: number;
     delayHide?: number;
     offset?: number;
     children: ReactNode;
-};
-export const testPageTooltipPreset: Pick<TooltipProps, "offset" | "delayShow" | "delayHide"> = {
-    offset: 0,
-    delayShow: SHOW_DELAY_MS,
-    delayHide: HIDE_DELAY_MS,
 };
 export function Tooltip({ content, placement = "top", delayShow = SHOW_DELAY_MS, delayHide = HIDE_DELAY_MS, offset = DEFAULT_OFFSET, children, }: TooltipProps) {
     const [visible, setVisible] = useState(false);

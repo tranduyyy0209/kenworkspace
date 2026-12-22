@@ -45,7 +45,7 @@ function isBeforeRelatedRail(img: Element, boundary: Element | null): boolean {
   return (pos & DOCUMENT_POSITION_FOLLOWING) !== DOCUMENT_POSITION_FOLLOWING;
 }
 
-export function extractOgImage(doc: globalThis.Document): string | null {
+function extractOgImage(doc: globalThis.Document): string | null {
   const og = doc
     .querySelector('meta[property="og:image"]')
     ?.getAttribute("content")
@@ -103,7 +103,7 @@ function escapeAttr(s: string): string {
  * If Readability HTML has no images, prepend hero + inline figures from the raw page.
  */
 /** BBC video embeds (when present in static HTML). */
-export function extractBbcEmbedIframes(
+function extractBbcEmbedIframes(
   doc: globalThis.Document,
   baseHref: string,
   max = 2,
@@ -137,7 +137,7 @@ export function extractBbcEmbedIframes(
 }
 
 /** Strip tags → rough character count (Readability vs fallback comparison). */
-export function approximateArticleTextLength(html: string): number {
+function approximateArticleTextLength(html: string): number {
   return html
     .replace(/<script[\s\S]*?<\/script>/gi, "")
     .replace(/<style[\s\S]*?<\/style>/gi, "")
@@ -153,7 +153,7 @@ const READABILITY_FALLBACK_MIN = 650;
  * video / match pages), clone the article main column and strip chrome + related
  * rails so the reader gets full body copy.
  */
-export function extractBbcMainColumnFallbackHtml(
+function extractBbcMainColumnFallbackHtml(
   doc: globalThis.Document,
 ): string | null {
   const root = getBbcArticleRoot(doc);
@@ -215,7 +215,7 @@ export function supplementBbcArticleMedia(
   return h;
 }
 
-export function supplementBbcArticleImages(
+function supplementBbcArticleImages(
   articleHtml: string,
   doc: globalThis.Document,
   baseHref: string,

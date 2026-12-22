@@ -49,14 +49,3 @@ export function useDragOffset(resetKey: string) {
 
     return { offset, setOffset, resetOffset, nudge, onPointerDown, onPointerMove, onPointerUp };
 }
-
-/** Start stack drag unless the target is an interactive control. */
-export function stackDragPointerDown(
-    e: React.PointerEvent,
-    onPointerDown: (e: React.PointerEvent) => void,
-) {
-    if ((e.target as Element).closest("button, a, input, textarea, select, [role='button']")) {
-        return;
-    }
-    onPointerDown(e);
-}

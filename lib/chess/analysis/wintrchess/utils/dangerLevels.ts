@@ -69,7 +69,7 @@ export function moveCreatesGreaterThreat(
   return lowValueCheckmatePin;
 }
 
-export function moveLeavesGreaterThreat(
+function moveLeavesGreaterThreat(
   board: Chess,
   threatenedPiece: BoardPiece,
   actingMove: RawMove,

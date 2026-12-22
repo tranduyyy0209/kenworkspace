@@ -15,7 +15,7 @@
  */
 import { dailyTaskLocalDate } from "@/lib/daily-task-date";
 
-export const DAILY_TASK_WEEKDAYS: Record<string, readonly number[]> = {
+const DAILY_TASK_WEEKDAYS: Record<string, readonly number[]> = {
   ielts_reading_passage: [1, 2, 3, 4, 5],
   ielts_listening_part: [1, 3, 5],
   ielts_watch: [6, 0], // IELTS Writing
@@ -25,7 +25,7 @@ export const DAILY_TASK_WEEKDAYS: Record<string, readonly number[]> = {
 };
 
 /** Weekday (0 = Sunday) of a `YYYY-MM-DD` calendar date. */
-export function weekdayOfYmd(ymd: string): number {
+function weekdayOfYmd(ymd: string): number {
   return new Date(`${ymd}T00:00:00Z`).getUTCDay();
 }
 
@@ -42,7 +42,7 @@ export function isDailyTaskScheduledToday(taskId: string): boolean {
  * Targets that differ by weekday (0 = Sunday), overriding the template's target_count on those days.
  * None at the moment (IELTS tasks are single ticks since 2026-12-16).
  */
-export const DAILY_TASK_WEEKDAY_TARGETS: Record<string, Partial<Record<number, number>>> = {};
+const DAILY_TASK_WEEKDAY_TARGETS: Record<string, Partial<Record<number, number>>> = {};
 
 /** The weekday target for `taskId` on `ymd`, or null when that day uses the template's own target. */
 export function dailyTaskWeekdayTargetOn(taskId: string, ymd: string): number | null {

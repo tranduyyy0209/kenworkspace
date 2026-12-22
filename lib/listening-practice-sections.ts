@@ -1,5 +1,4 @@
 import type { NotesNode } from "@/lib/listening-notes-schema";
-import { getChooseTwoBlocksForPart } from "@/lib/listening-part-content-utils";
 import type {
   Part1CellPart,
   Part1NotesContentData,
@@ -21,7 +20,7 @@ export type ListeningPracticeTypeSlug =
   | "matching"
   | "map_labeling";
 
-export type ListeningContentSection = {
+type ListeningContentSection = {
   type: ListeningPracticeTypeSlug;
   questionStart: number;
   questionEnd: number;
@@ -330,26 +329,4 @@ export function collectListeningPartSections(
     default:
       return [];
   }
-}
-
-/** Sections whose question range overlaps the focus window. */
-export function filterListeningSectionsForFocus(
-  sections: ListeningContentSection[],
-  focus: { from: number; to: number } | null | undefined,
-): ListeningContentSection[] {
-  if (!focus) return sections;
-  return sections.filter((s) =>
-    sectionInFocus(s.questionStart, s.questionEnd, focus),
-  );
-}
-
-/** Choose-two pair metadata for a part (Part 2–3 only). */
-export function getListeningChooseTwoBlocksForPart(
-  partContent: PartContentMap,
-  part: 1 | 2 | 3 | 4,
-) {
-  if (part === 2 || part === 3) {
-    return getChooseTwoBlocksForPart(partContent, part);
-  }
-  return undefined;
 }

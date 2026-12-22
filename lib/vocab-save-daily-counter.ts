@@ -7,19 +7,10 @@ import {
 import { broadcastDailyCounterUpdate } from "@/lib/daily-task-counter-broadcast";
 import {
   VOCAB_AI_COUNTER_KEY,
-  VOCAB_AI_DAILY_LABEL,
-  VOCAB_AI_DAILY_TARGET,
   VOCAB_AI_TASK_ID,
 } from "@/lib/vocab-ai-daily";
 
-export {
-  VOCAB_AI_DAILY_LABEL as VOCAB_ADD_DAILY_LABEL,
-  VOCAB_AI_DAILY_TARGET as VOCAB_ADD_DAILY_TARGET,
-  VOCAB_AI_TASK_ID as VOCAB_ADD_TASK_ID,
-  VOCAB_AI_COUNTER_KEY as VOCAB_SAVE_COUNTER_KEY,
-};
-
-export type VocabSaveDailyCounterSnapshot = {
+type VocabSaveDailyCounterSnapshot = {
   vocabDailyCount: number;
   vocabDailyCompleted: boolean;
 };
@@ -55,7 +46,7 @@ export async function incrementVocabSaveCountersServer(
   };
 }
 
-export function publishVocabSaveDailyCounter(
+function publishVocabSaveDailyCounter(
   snapshot: VocabSaveDailyCounterSnapshot | null | undefined,
 ): void {
   if (!snapshot || typeof window === "undefined") return;

@@ -656,7 +656,7 @@ export const chessEn = {
   chessClassGood: "Good",
 } as const;
 
-export const chessVi: Record<ChessTranslationKey, string> = {
+const chessVi: Record<ChessTranslationKey, string> = {
   // ─── Common ───────────────────────────────────────────────────────────────
   chessBack: "Quay lại",
   chessLoading: "Đang tải…",

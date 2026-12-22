@@ -1,6 +1,6 @@
 import type { YoutubeTranscriptSegment } from "@/lib/youtube-transcript";
 
-export type TranscriptMatch = {
+type TranscriptMatch = {
   start: number;
   target: YoutubeTranscriptSegment;
   context: YoutubeTranscriptSegment[];
@@ -21,7 +21,7 @@ function phraseTokenPattern(token: string): string {
 }
 
 /** Whole-word match — avoids `art` matching `part`, `article`, etc. */
-export function containsWord(text: string, word: string): boolean {
+function containsWord(text: string, word: string): boolean {
   const trimmed = word.trim();
   if (!trimmed) return false;
   const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -33,7 +33,7 @@ function escapeRegex(text: string): string {
 }
 
 /** Multi-word phrase with flexible whitespace between words. */
-export function containsPhrase(text: string, phrase: string): boolean {
+function containsPhrase(text: string, phrase: string): boolean {
   const parts = normalizePhraseForMatch(phrase).split(" ").filter(Boolean);
   if (parts.length === 0) return false;
   const normText = normalizePhraseForMatch(text);
@@ -71,7 +71,7 @@ export type VocabYoutubeSearchPlan = {
 };
 
 /** Light inflection fallbacks — captions rarely match exact flashcard surface form (absorbs vs absorb). */
-export function expandVocabTranscriptVariants(word: string): string[] {
+function expandVocabTranscriptVariants(word: string): string[] {
   const w = word.trim().toLowerCase();
   if (w.length < 3) return [];
 
@@ -114,7 +114,7 @@ export function expandVocabTranscriptVariants(word: string): string[] {
 }
 
 /** Hyphen / sale↔sales variants — captions say "after sales service" not "after-sale service". */
-export function expandPhraseTranscriptVariants(phrase: string): string[] {
+function expandPhraseTranscriptVariants(phrase: string): string[] {
   const base = phrase.trim();
   if (!base) return [];
 
@@ -238,7 +238,7 @@ function findPhraseAnchorIndex(
   return start;
 }
 
-export function findTranscriptMatches(
+function findTranscriptMatches(
   segments: YoutubeTranscriptSegment[],
   query: string,
   contextWindow = 2,

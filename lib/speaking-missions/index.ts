@@ -96,7 +96,7 @@ export function sanitizePart1Missions(
   return missions.filter((m) => !PART1_EXCLUDED_MISSION_IDS.has(m.id));
 }
 
-export function missionsCacheKey(questionId: string): string {
+function missionsCacheKey(questionId: string): string {
   return `${MISSIONS_CACHE_PREFIX}${questionId}`;
 }
 

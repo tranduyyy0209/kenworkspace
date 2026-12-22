@@ -8,8 +8,6 @@
 export type KbVerifyType = "cn" | "tc";
 export type KbVerifyQuestion = { id: string; type: KbVerifyType; text: string; group?: string };
 
-export const KB_VERIFY_TYPE_LABEL: Record<KbVerifyType, string> = { cn: "Cá nhân", tc: "Tài chính" };
-
 const LINE_RE = /^\s*(cn|tc|cá nhân|ca nhan|tài chính|tai chinh)\s*[:\-–|]\s*(.+)$/i;
 const GROUP_RE = /^\s*#+\s*(.+?)\s*$/;
 
@@ -66,7 +64,7 @@ function simpleHash(s: string): string {
 }
 
 /** Questions asked after the ID question. */
-export const KB_VERIFY_EXTRA = 2;
+const KB_VERIFY_EXTRA = 2;
 /** Wrong answers allowed on the extra questions (each one is replaced by the next); one more fails. */
 export const KB_VERIFY_MAX_WRONG = 2;
 

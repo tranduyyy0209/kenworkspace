@@ -1,5 +1,5 @@
 /** Normalize learner / model sentences before comparing suggestion apply. */
-export function normalizeSentenceForCompare(s: string): string {
+function normalizeSentenceForCompare(s: string): string {
   return s
     .trim()
     .replace(/^[\s"'""''`]+|[\s"'""''`]+$/g, "")

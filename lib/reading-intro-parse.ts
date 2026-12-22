@@ -12,7 +12,7 @@ const INLINE_RULE_SPLIT_RE =
     /\s+(?=(?:TRUE|FALSE|NOT GIVEN|YES|NO)\s+if\s)/gi;
 
 /** Expand one-line Cambridge instructions into paragraph breaks. */
-export function normalizeReadingInstruction(instruction: string): string {
+function normalizeReadingInstruction(instruction: string): string {
     const raw = instruction.replace(/\r\n/g, "\n").trim();
     if (/\n{2,}/.test(raw)) return raw;
 
@@ -42,7 +42,7 @@ export function normalizeReadingInstruction(instruction: string): string {
 }
 
 /** Parse Cambridge-style instructions into intro lines. */
-export function parseReadingInstructionLines(instruction: string): IeltsIntroLine[] {
+function parseReadingInstructionLines(instruction: string): IeltsIntroLine[] {
     const normalized = normalizeReadingInstruction(instruction);
     const parts = normalized
         .split(/\n\n+/)
@@ -67,16 +67,6 @@ export function parseReadingInstructionLines(instruction: string): IeltsIntroLin
         lines.push({ id: `inst-${lines.length}`, text: part });
     }
     return lines;
-}
-
-/** @deprecated Use parseReadingInstructionLines */
-export function splitInstructionParagraphs(instruction: string): IeltsIntroLine[] {
-    return parseReadingInstructionLines(instruction);
-}
-
-/** @deprecated */
-export function buildTfngIntroLines(instruction: string): IeltsIntroLine[] {
-    return parseReadingInstructionLines(instruction);
 }
 
 export function collectQuestionNumbersFromBlock(
@@ -129,7 +119,7 @@ export function questionRangeFromBlock(
     return questionRangeFromNumbers(collectQuestionNumbersFromBlock(block));
 }
 
-export type ReadingBlockIntroContent = {
+type ReadingBlockIntroContent = {
     qStart: number;
     qEnd: number;
     lines?: IeltsIntroLine[];

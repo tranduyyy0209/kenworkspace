@@ -148,28 +148,6 @@ export async function getWritingPrompts(topicId: string): Promise<WritingPrompt[
   return data.map(mapPrompt);
 }
 
-export async function addWritingPrompt(
-  topicId: string,
-  task: 1 | 2,
-  promptText: string,
-  imageUrl?: string | null,
-): Promise<WritingPrompt> {
-  const r = await postJson<{
-    id: string;
-    topic_id: string;
-    task: number;
-    prompt_text: string;
-    image_url: string | null;
-    sort_order: number;
-    created_at: string;
-  }>(`${API}/${encodeURIComponent(topicId)}/prompts`, {
-    task,
-    promptText,
-    imageUrl: imageUrl ?? null,
-  });
-  return mapPrompt(r);
-}
-
 export async function updateWritingPrompt(
   topicId: string,
   promptId: string,
@@ -188,23 +166,4 @@ export async function deleteWritingPrompt(
   await deleteReq(
     `${API}/${encodeURIComponent(topicId)}/prompts/${encodeURIComponent(promptId)}`,
   );
-}
-
-export async function addWritingPromptsBulk(
-  topicId: string,
-  items: { task: 1 | 2; promptText: string; imageUrl?: string | null }[],
-): Promise<number> {
-  let count = 0;
-  for (const item of items) {
-    const trimmed = item.promptText.trim();
-    if (!trimmed) continue;
-    await addWritingPrompt(
-      topicId,
-      item.task,
-      trimmed,
-      item.task === 1 ? (item.imageUrl ?? null) : null,
-    );
-    count += 1;
-  }
-  return count;
 }

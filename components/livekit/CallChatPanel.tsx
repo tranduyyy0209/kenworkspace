@@ -16,7 +16,7 @@ import { toast } from "react-toastify";
 import { authFetch, getAuthToken } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
 
-export type CallChatPanelVariant = "meet" | "watch";
+type CallChatPanelVariant = "meet" | "watch";
 
 type Props = {
     roomDisplayName: string;

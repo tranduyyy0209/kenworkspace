@@ -96,7 +96,7 @@ async function postEngnovateSubmitInPage(
   return parsed.data;
 }
 
-export type ImportReadingEvidenceViaBrowserResult = {
+type ImportReadingEvidenceViaBrowserResult = {
   meta: ReadingEngnovateTestMeta;
   submit: EngnovateReadingSubmitResponse;
 };

@@ -5,7 +5,7 @@ import { FLASHCARD_REGISTERS } from "@/lib/flashcard-set-ai";
 
 export type { FlashcardRegister };
 
-export const FLASHCARD_TOPIC_ORDER: FlashcardRegister[] = [
+const FLASHCARD_TOPIC_ORDER: FlashcardRegister[] = [
   "academic",
   "news",
   "workplace",
@@ -98,7 +98,7 @@ export function displaySetNameInTopicGroup(
   return capitalizeDisplayLabel(n);
 }
 
-export type FlashcardSetWithTopic = {
+type FlashcardSetWithTopic = {
   id: string;
   name: string;
   topic: FlashcardRegister;

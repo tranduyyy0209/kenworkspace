@@ -36,7 +36,7 @@ function norm(s: string): string {
   return s.toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ").trim();
 }
 
-export type RefineItem = { id: string; note: string; ctx: CardQuestionContext };
+type RefineItem = { id: string; note: string; ctx: CardQuestionContext };
 
 /**
  * Ask the AI for the question-wording → passage-wording pair of each card. Only pairs

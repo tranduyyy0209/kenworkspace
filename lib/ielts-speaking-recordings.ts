@@ -7,11 +7,7 @@ export type SpeakingRecordingClip = {
   recordedAt: string;
 };
 
-export const MAX_SPEAKING_RECORDINGS_PER_QUESTION = 12;
-
-export function clipIdFromAudioPath(audioPath: string): string {
-  return audioPath;
-}
+const MAX_SPEAKING_RECORDINGS_PER_QUESTION = 12;
 
 export function mergeRecordingClips(
   existing: SpeakingRecordingClip[] | undefined,
@@ -19,13 +15,6 @@ export function mergeRecordingClips(
 ): SpeakingRecordingClip[] {
   const without = (existing ?? []).filter((c) => c.id !== clip.id);
   return [clip, ...without].slice(0, MAX_SPEAKING_RECORDINGS_PER_QUESTION);
-}
-
-export function removeRecordingClip(
-  existing: SpeakingRecordingClip[] | undefined,
-  clipId: string,
-): SpeakingRecordingClip[] {
-  return (existing ?? []).filter((c) => c.id !== clipId);
 }
 
 export function parseRecordingClips(meta: unknown): SpeakingRecordingClip[] {

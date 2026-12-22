@@ -202,7 +202,7 @@ export function formatMistakeTest(setId: string | null, testId: string | null): 
 }
 
 /** "Q19–20" / "Q4" / "". */
-export function formatQuestionNumbers(nums: number[]): string {
+function formatQuestionNumbers(nums: number[]): string {
   if (nums.length === 0) return "";
   const sorted = [...nums].sort((a, b) => a - b);
   const contiguous = sorted.every((n, i) => i === 0 || n === sorted[i - 1] + 1);

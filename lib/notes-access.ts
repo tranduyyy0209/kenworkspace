@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export type NoteAccess =
+type NoteAccess =
     | { kind: "owner"; noteUserId: string }
     | { kind: "shared"; role: "viewer" | "editor"; noteUserId: string };
 

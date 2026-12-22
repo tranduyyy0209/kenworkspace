@@ -42,7 +42,7 @@ export function isViewerOnly(n: Note): boolean {
   return n.access === "shared" && n.role === "viewer";
 }
 
-export function normalizeLabels(raw: unknown): NoteLabel[] {
+function normalizeLabels(raw: unknown): NoteLabel[] {
   if (!Array.isArray(raw)) return [];
   const out: NoteLabel[] = [];
   for (const x of raw) {

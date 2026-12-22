@@ -84,9 +84,9 @@ const FILLER_SINGLE = new Set([
 
 const FILLER_PHRASES = ["you know", "i mean", "sort of", "kind of"] as const;
 
-export const ALIGN_SCORE_EXACT = 3;
+const ALIGN_SCORE_EXACT = 3;
 export const ALIGN_SCORE_NUMBER = 3;
-export const ALIGN_SCORE_FUZZY = 1.5;
+const ALIGN_SCORE_FUZZY = 1.5;
 export const ALIGN_SCORE_SCRIPT_GAP = -1.2;
 export const ALIGN_SCORE_WHISPER_GAP = -0.8;
 export const ALIGN_SCORE_WHISPER_FILLER_GAP = -0.1;
@@ -294,7 +294,7 @@ export function levenshteinDistance(a: string, b: string): number {
     return dp[cols - 1]!;
 }
 
-export function similarityRatio(a: string, b: string): number {
+function similarityRatio(a: string, b: string): number {
     const na = normalizeAlignText(a);
     const nb = normalizeAlignText(b);
     if (!na || !nb) return 0;
@@ -306,7 +306,7 @@ export function similarityRatio(a: string, b: string): number {
     return 1 - dist / Math.max(na.length, nb.length);
 }
 
-export type FuzzyMatch = {
+type FuzzyMatch = {
     pos: number;
     endPos: number;
     score: number;

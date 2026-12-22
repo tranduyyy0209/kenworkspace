@@ -6,7 +6,6 @@ import {
 import type { AiGapQuestion } from "@/lib/flashcard-quiz-ai";
 import { buildWrongUsageSentences } from "@/lib/flashcard-sentence-distractors";
 import {
-  pickMixedLemmaDistractors,
   pickSemanticGlossDistractors,
 } from "@/lib/flashcard-quiz-external-pool";
 import {
@@ -79,7 +78,7 @@ function gapScopeInExampleSentence(
 }
 
 /** Sentence with the target word emphasized for display (plain text). */
-export function highlightWordInExample(
+function highlightWordInExample(
   example: string,
   target: Flashcard,
 ): string | null {
@@ -240,35 +239,6 @@ export function buildGapQuestion(
   };
 }
 
-/** Gap as multiple choice — word not shown in UI until answered. */
-export function buildGapMcQuestion(
-  target: Flashcard,
-  pool: Flashcard[],
-): {
-  before: string;
-  after: string;
-  correctId: string;
-  options: { id: string; label: string }[];
-} | null {
-  const gap = buildGapQuestion(target);
-  if (!gap) return null;
-
-  const correctLabel = gap.answer;
-  const picks = pickMixedLemmaDistractors(correctLabel, target, pool);
-  if (picks.length < 2) return null;
-  const options = shuffle([
-    { id: target.id, label: correctLabel },
-    ...picks.map((label, i) => ({ id: `gap-d${i}`, label })),
-  ]);
-
-  return {
-    before: gap.before,
-    after: gap.after,
-    correctId: target.id,
-    options,
-  };
-}
-
 function normalizeGapToken(s: string): string {
   return s
     .trim()
@@ -279,7 +249,7 @@ function normalizeGapToken(s: string): string {
     .trim();
 }
 
-export function gapAnswerMatches(input: string, expected: string): boolean {
+function gapAnswerMatches(input: string, expected: string): boolean {
   const a = normalizeGapToken(input);
   const b = normalizeGapToken(expected);
   if (!a || !b) return false;
@@ -317,32 +287,4 @@ export function gapTypedAnswerCorrect(
     (v, i, arr) => v && arr.indexOf(v) === i,
   );
   return candidates.some((c) => gapAnswerMatches(input, c));
-}
-
-/** @deprecated Use buildContextMeaningMc — kept for any external imports */
-export function buildMcQuestion(
-  target: Flashcard,
-  pool: Flashcard[],
-): { prompt: string; options: { id: string; label: string }[]; correctId: string } | null {
-  const ctx = buildContextMeaningMc(target, pool);
-  if (!ctx) return null;
-  return {
-    prompt: ctx.lemma,
-    options: ctx.options,
-    correctId: ctx.correctId,
-  };
-}
-
-/** @deprecated Use buildSentencePickMc */
-export function buildReverseMcQuestion(
-  target: Flashcard,
-  pool: Flashcard[],
-): { prompt: string; options: { id: string; label: string }[]; correctId: string } | null {
-  const sent = buildSentencePickMc(target, pool);
-  if (!sent) return null;
-  return {
-    prompt: sent.lemma,
-    options: sent.options,
-    correctId: sent.correctId,
-  };
 }

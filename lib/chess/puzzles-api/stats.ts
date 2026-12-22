@@ -16,7 +16,7 @@ import {
   appLocalDateYmd,
 } from "@/lib/app-timezone";
 
-export interface ThemeStat {
+interface ThemeStat {
   theme: string;
   /** Human-readable name from themes.json; falls back to the key if absent. */
   name: string;
@@ -25,7 +25,7 @@ export interface ThemeStat {
   accuracyPct: number;
 }
 
-export interface RecentAttempt {
+interface RecentAttempt {
   puzzleId: string;
   attemptedAt: number;     // unix ms
   solved: boolean;
@@ -36,7 +36,7 @@ export interface RecentAttempt {
   themes: string[];
 }
 
-export interface ProgressStats {
+interface ProgressStats {
   totalAttempted: number;  // distinct puzzles touched
   totalSolved: number;     // distinct puzzles ever solved
   accuracyPct: number;     // 0..100
@@ -44,12 +44,6 @@ export interface ProgressStats {
   streakDays: number;      // consecutive days ending today (or yesterday) with ≥1 attempt
   weakestThemes: ThemeStat[];
   recentAttempts: RecentAttempt[];
-}
-
-/** A composite key identifying any attempt: either a Lichess puzzle id or a
- *  game-puzzle id. The DB enforces exactly-one-non-null. */
-function attemptKey(r: { lib_puzzle_id: string | null; game_puzzle_id: string | null }): string {
-  return r.lib_puzzle_id ?? r.game_puzzle_id ?? "";
 }
 
 /** Distinct app-calendar dates that have at least one attempt, newest first. */
@@ -249,6 +243,3 @@ export async function getProgressStats(userId: string): Promise<ProgressStats> {
     recentAttempts,
   };
 }
-
-/** Used by the legacy attempt key — exported so route code can compose it. */
-export { attemptKey };

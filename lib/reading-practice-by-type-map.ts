@@ -5,7 +5,7 @@ import type {
   ReadingPracticeType,
 } from "./reading-practice-by-type-generated";
 
-export function mapReadingBlockToPracticeType(
+function mapReadingBlockToPracticeType(
   block: ReadingQuestionBlock,
 ): ReadingPracticeType | null {
   switch (block.type) {

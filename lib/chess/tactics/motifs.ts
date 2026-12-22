@@ -39,8 +39,6 @@ export const TACTIC_MOTIFS = [
 ] as const;
 
 export const TACTIC_PHASES = ["opening", "middlegame", "endgame"] as const;
-export const TACTIC_LENGTHS = ["oneMove", "short", "long", "veryLong"] as const;
-export const TACTIC_OUTCOMES = ["mate", "crushing", "advantage"] as const;
 
 type Board = ReturnType<Chess["board"]>;
 type Cell = NonNullable<Board[number][number]>;
@@ -72,7 +70,7 @@ function rayDirs(type: PieceSymbol): [number, number][] {
 const isSlider = (t: PieceSymbol) => t === "b" || t === "r" || t === "q";
 
 /** Squares attacked by the piece standing on `from`. */
-export function attackedSquares(board: Board, from: string): Square[] {
+function attackedSquares(board: Board, from: string): Square[] {
   const [x, y] = toXY(from);
   const p = at(board, x, y);
   if (!p) return [];
@@ -149,7 +147,7 @@ function kingSquare(board: Board, color: Color): Square | null {
 
 const other = (c: Color): Color => (c === "w" ? "b" : "w");
 
-export interface MotifInput {
+interface MotifInput {
   /** Position the solver moves from. */
   fen: string;
   /** Solution line (UCI), solver's move first, odd length. */
@@ -382,7 +380,10 @@ function detectSacrifice(steps: Step[]): boolean {
   return false;
 }
 
-export interface MotifResult {
+const TACTIC_LENGTHS = ["oneMove", "short", "long", "veryLong"] as const;
+const TACTIC_OUTCOMES = ["mate", "crushing", "advantage"] as const;
+
+interface MotifResult {
   motifs: string[];
   phase: (typeof TACTIC_PHASES)[number];
   length: (typeof TACTIC_LENGTHS)[number];

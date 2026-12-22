@@ -237,31 +237,6 @@ export function startArticleTtsStream(
   };
 }
 
-export async function fetchArticleTtsAudioUrl(
-  cacheKey: string,
-  speechText: string,
-  onProgress?: (p: ArticleTtsProgress) => void,
-  signal?: AbortSignal,
-): Promise<string> {
-  const cached = audioUrlCache.get(ttsCacheKey(cacheKey));
-  if (cached) return cached;
-
-  const stream = startArticleTtsStream(cacheKey, speechText, onProgress);
-  const abort = () => stream.abort();
-  signal?.addEventListener("abort", abort, { once: true });
-
-  try {
-    for (let i = 0; i < stream.totalChunks; i++) {
-      await stream.waitForChunk(i);
-    }
-    const url = stream.getCachedFullUrl();
-    if (!url) throw new Error("Could not synthesize article audio");
-    return url;
-  } finally {
-    signal?.removeEventListener("abort", abort);
-  }
-}
-
 let openAiTtsAvailableCache: boolean | null = null;
 let openAiTtsAvailableInflight: Promise<boolean> | null = null;
 
@@ -286,20 +261,4 @@ export function articleTtsAvailable(): Promise<boolean> {
       openAiTtsAvailableInflight = null;
     });
   return openAiTtsAvailableInflight;
-}
-
-export async function playOpenAiSpeech(
-  text: string,
-  signal?: AbortSignal,
-): Promise<boolean> {
-  const spoken = text.trim();
-  if (!spoken) return false;
-  try {
-    const url = await fetchArticleTtsAudioUrl(`speak:${spoken}`, spoken, undefined, signal);
-    const audio = new Audio(url);
-    await audio.play();
-    return true;
-  } catch {
-    return false;
-  }
 }

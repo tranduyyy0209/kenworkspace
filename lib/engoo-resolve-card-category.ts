@@ -12,7 +12,7 @@ function textFromRefObject(obj: Record<string, unknown> | null): string {
 }
 
 /** Resolve tag display names from lesson_headers `tags` + `references`. */
-export function engooTagCategoryFromRow(
+function engooTagCategoryFromRow(
   row: Record<string, unknown>,
   references: RefMap,
 ): string | null {
@@ -34,7 +34,7 @@ export function engooTagCategoryFromRow(
  * When API tags are empty, infer a topic pill from title + introduction.
  * Labels align with Engoo Daily News category tabs (not separate “Finance” / “Food” pills).
  */
-export function inferEngooTopicFromBlurb(title: string, introduction: string): string | null {
+function inferEngooTopicFromBlurb(title: string, introduction: string): string | null {
   const s = `${title}\n${introduction}`.toLowerCase();
   const rules: [string, RegExp][] = [
     [

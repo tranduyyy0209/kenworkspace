@@ -4,12 +4,12 @@ import type { ReadingAnswer } from "./reading-data";
 
 const READING_QUESTION_COUNT = 40;
 
-export function readingTestKey(setId: string, testId: string): string {
+function readingTestKey(setId: string, testId: string): string {
   return `${setId}|${testId}`;
 }
 
 /** Evidence uses "A / B" for acceptable variants and choose-two letter pairs. */
-export function parseEvidenceCorrectAnswer(raw: string): ReadingAnswer {
+function parseEvidenceCorrectAnswer(raw: string): ReadingAnswer {
   const trimmed = raw.trim();
   if (!trimmed) return "";
   const parts = trimmed.split(" / ").map((part) => part.trim()).filter(Boolean);

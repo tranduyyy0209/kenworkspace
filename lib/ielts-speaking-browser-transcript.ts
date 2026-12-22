@@ -1,6 +1,6 @@
 /** Heuristics for Chrome Web Speech output (often drops words or returns punctuation only). */
 
-export function englishWordCount(text: string): number {
+function englishWordCount(text: string): number {
   return text.split(/\s+/).filter((w) => /[a-zA-Z]{2,}/.test(w)).length;
 }
 

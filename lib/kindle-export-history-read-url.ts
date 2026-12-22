@@ -2,7 +2,7 @@ import { dailyNewsHubHref } from "@/lib/daily-news-hub-src";
 import type { KindleExportHistorySource } from "@/lib/kindle-export-history";
 
 /** Where "Back" from the reader returns after opening from export history. */
-export function kindleExportHistoryReturnTo(): string {
+function kindleExportHistoryReturnTo(): string {
   return dailyNewsHubHref("exports");
 }
 

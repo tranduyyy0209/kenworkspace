@@ -7,7 +7,7 @@ import type { ListeningAnswer } from "./listening-data";
 const LISTENING_QUESTION_COUNT = 40;
 
 import { listeningTestKey, parseEngnovateListeningCorrectAnswer } from "./listening-answer-key";
-export { listeningTestKey, parseEngnovateListeningCorrectAnswer };
+export { parseEngnovateListeningCorrectAnswer };
 
 function rowToListeningAnswer(row: EngnovateListeningEvidenceRow): ListeningAnswer {
   if (row.correctAnswer.length === 0) return "";
@@ -30,29 +30,6 @@ export function getBundledListeningEvidenceRows(
   const rows = engnovateListeningEvidence[listeningTestKey(setId, testId)];
   if (!rows || Object.keys(rows).length === 0) return null;
   return rows;
-}
-
-export function getBundledListeningEvidenceText(
-  setId: string,
-  testId: string,
-): Record<number, string> | null {
-  const rows = getBundledListeningEvidenceRows(setId, testId);
-  if (!rows) return null;
-  const out: Record<number, string> = {};
-  for (const [qNum, row] of Object.entries(rows)) {
-    const evidence = row.evidence?.trim();
-    if (evidence) out[Number(qNum)] = evidence;
-  }
-  return Object.keys(out).length > 0 ? out : null;
-}
-
-export function hasBundledListeningAnswers(
-  setId: string,
-  testId: string,
-  minQuestions = 1,
-): boolean {
-  const rows = getBundledListeningEvidenceRows(setId, testId);
-  return rows != null && Object.keys(rows).length >= minQuestions;
 }
 
 /**

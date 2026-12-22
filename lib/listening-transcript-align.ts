@@ -16,14 +16,12 @@ import {
     tokenizeAlignText,
 } from "./listening-transcript-fuzzy";
 
-export { normalizeAlignText } from "./listening-transcript-fuzzy";
-
 export type TranscriptParagraph = {
     index: number;
     plainText: string;
 };
 
-export type WhisperAlignSegment = {
+type WhisperAlignSegment = {
     start: number;
     end: number;
     text: string;
@@ -35,7 +33,7 @@ export type WhisperAlignWord = {
     end: number;
 };
 
-export type ScriptAlignToken = {
+type ScriptAlignToken = {
     text: string;
     norm: string;
     canonical: string;
@@ -43,7 +41,7 @@ export type ScriptAlignToken = {
     tokenIndex: number;
 };
 
-export type WhisperAlignToken = {
+type WhisperAlignToken = {
     text: string;
     norm: string;
     canonical: string;
@@ -53,7 +51,7 @@ export type WhisperAlignToken = {
     isFiller: boolean;
 };
 
-export type AlignParagraphsToWhisperWordsOptions = {
+type AlignParagraphsToWhisperWordsOptions = {
     minConfidence?: number;
     fallbackSegments?: WhisperAlignSegment[];
     /** e.g. `cambridge-18:test-3|2` — enables debug logs for weak paragraphs. */
@@ -67,7 +65,7 @@ type GlobalAlignmentPair = {
     whisper: WhisperAlignToken | null;
 };
 
-export type TranscriptAnswerMark = {
+type TranscriptAnswerMark = {
     qNum: number;
     text: string;
     paragraphIndex: number;
@@ -1043,58 +1041,6 @@ export function alignAnswerMarksToWhisperWords(
     return out.sort((a, b) => a.startSec - b.startSec);
 }
 
-/** When transcript speech begins — after IELTS instructions / reading time. */
-export function detectSpeechStartSec(
-    paragraphs: TranscriptParagraph[],
-    segments: WhisperAlignSegment[],
-): number {
-    if (!paragraphs.length || !segments.length) return 0;
-
-    const first = normalizeAlignText(paragraphs[0]!.plainText);
-    const words = first.split(" ").filter(Boolean);
-    const head = words.slice(0, Math.min(5, words.length)).join(" ");
-    if (!head) return 0;
-
-    for (const seg of segments) {
-        const t = normalizeAlignText(seg.text);
-        if (t.includes(head)) return Math.max(0, seg.start);
-        if (head.length > 8 && t.includes(head.slice(0, 8))) {
-            return Math.max(0, seg.start);
-        }
-        if (words[0] && words[0].length > 3 && t.includes(words[0])) {
-            return Math.max(0, seg.start);
-        }
-    }
-
-    const aligned = alignParagraphsToWhisperSegments(paragraphs, segments);
-    const row0 = aligned.find((row) => row.index === 0);
-    if (row0 && row0.startSec > 2) return row0.startSec;
-
-    return 0;
-}
-
-/** Scale paragraph timings into the content window after instructions. */
-export function buildIntroAdjustedParagraphTimeline(
-    paragraphs: TranscriptParagraph[],
-    durationSec: number,
-    speechStartSec: number,
-): ListeningTranscriptParagraphTiming[] {
-    if (!paragraphs.length || !Number.isFinite(durationSec) || durationSec <= 0) {
-        return [];
-    }
-    const offset = Math.max(
-        0,
-        Math.min(speechStartSec, durationSec * 0.45),
-    );
-    const contentDur = Math.max(durationSec - offset, 1);
-    const inner = buildProportionalParagraphTimeline(paragraphs, contentDur);
-    return inner.map((row) => ({
-        index: row.index,
-        startSec: row.startSec + offset,
-        endSec: row.endSec + offset,
-    }));
-}
-
 /**
  * Rebuild paragraph windows using Whisper answer times as anchors.
  * Fixes drift from pure character-proportional timing.
@@ -1190,7 +1136,7 @@ export function buildAnswerAnchoredParagraphTimeline(
 }
 
 /** Active playback window — sentence when available, else word. */
-export function getAnswerActiveWindow(
+function getAnswerActiveWindow(
     row: ListeningTranscriptAnswerTiming,
 ): { startSec: number; endSec: number } {
     return {

@@ -64,7 +64,7 @@ export const DEFAULT_PUZZLE_RATING_TIER: PuzzleRatingTierKey = "t1900";
  *  (Lichess ratings run ~250–300 above chess.com, and puzzle ratings run
  *  above game ratings because the "there is a tactic" cue is given.)
  *  An estimate only — tweak this one number if the tiers feel off. */
-export const CHESS_COM_RAPID_OFFSET = 400;
+const CHESS_COM_RAPID_OFFSET = 400;
 
 export function puzzleRatingToChessCom(rating: number): number {
   return rating - CHESS_COM_RAPID_OFFSET;
@@ -140,14 +140,6 @@ export function mapModeToHomeActivity(mode: Mode): ChessHomeActivity | null {
   }
 }
 
-export function formatChessRelativeTime(at: number): string {
-  const s = Math.floor((Date.now() - at) / 1000);
-  if (s < 45) return "just now";
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-  return `${Math.floor(s / 86400)}d ago`;
-}
-
 export function writePuzzleLibraryNav(nav: LibraryPuzzleNav) {
   if (typeof window === "undefined") return;
   try {
@@ -196,10 +188,6 @@ export function clearPuzzleLibraryNav() {
   } catch { /* ignore */ }
 }
 
-export type TimeControl = { label: string; mins: number; inc: number };
-
-export type ChatMsg = { id: string; sender: "white" | "black"; text: string; ts: number };
-
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 export const LEVEL_COLORS: Record<PuzzleLevel, string> = {
@@ -207,24 +195,6 @@ export const LEVEL_COLORS: Record<PuzzleLevel, string> = {
   intermediate: "bg-amber-100  text-amber-700  dark:bg-amber-900/30  dark:text-amber-400",
   hard:         "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400",
   expert:       "bg-red-100    text-red-700    dark:bg-red-900/30    dark:text-red-400",
-};
-const LEVEL_KEYS: Record<PuzzleLevel, ChessTranslationKey> = {
-  beginner: "chessBeginner",
-  intermediate: "chessIntermediate",
-  hard: "chessHard",
-  expert: "chessExpert",
-};
-
-export function getLevelLabel(
-  ct: (key: ChessTranslationKey) => string,
-  level: PuzzleLevel,
-): string {
-  return ct(LEVEL_KEYS[level]);
-}
-
-/** @deprecated Use getLevelLabel(ct, level) instead */
-export const LEVEL_LABELS: Record<PuzzleLevel, string> = {
-  beginner: "Beginner", intermediate: "Intermediate", hard: "Hard", expert: "Expert",
 };
 
 // ─── Puzzle library card visuals ──────────────────────────────────────────────
@@ -271,7 +241,7 @@ const PUZZLE_PIECE_GLYPH: Record<string, string> = {
  * any parent re-render (filter / search / hover / sort) without memoization would
  * rebuild the entire grid. The component is purely a function of `fen` + `size`.
  */
-export const PuzzleMiniBoard = React.memo(function PuzzleMiniBoard({
+const PuzzleMiniBoard = React.memo(function PuzzleMiniBoard({
   fen,
   size = 120,
 }: {
@@ -335,49 +305,6 @@ export const PuzzleMiniBoard = React.memo(function PuzzleMiniBoard({
   );
 });
 
-export function getTimeControlsPopular(
-  ct: (key: ChessTranslationKey) => string,
-): TimeControl[] {
-  return [
-    { label: ct("chessBullet_1_0"), mins: 1, inc: 0 },
-    { label: ct("chessBlitz_3_2"), mins: 3, inc: 2 },
-    { label: ct("chessBlitz_5_0"), mins: 5, inc: 0 },
-    { label: ct("chessRapid_10_0"), mins: 10, inc: 0 },
-    { label: ct("chessUnlimited"), mins: 0, inc: 0 },
-  ];
-}
-
-export function getTimeControlsAll(
-  ct: (key: ChessTranslationKey) => string,
-): TimeControl[] {
-  return [
-    ...getTimeControlsPopular(ct),
-    { label: ct("chessBullet_2_1"), mins: 2, inc: 1 },
-    { label: ct("chessBlitz_3_0"), mins: 3, inc: 0 },
-    { label: ct("chessRapid_10_5"), mins: 10, inc: 5 },
-    { label: ct("chessClassical_30_0"), mins: 30, inc: 0 },
-  ];
-}
-
-/** @deprecated Use getTimeControlsPopular(ct) instead */
-export const TIME_CONTROLS_POPULAR: TimeControl[] = [
-  { label: "Bullet 1+0",  mins: 1,  inc: 0 },
-  { label: "Blitz 3+2",   mins: 3,  inc: 2 },
-  { label: "Blitz 5+0",   mins: 5,  inc: 0 },
-  { label: "Rapid 10+0",  mins: 10, inc: 0 },
-  { label: "Unlimited",   mins: 0,  inc: 0 },
-];
-
-const TIME_CONTROLS_MORE: TimeControl[] = [
-  { label: "Bullet 2+1",    mins: 2,  inc: 1 },
-  { label: "Blitz 3+0",     mins: 3,  inc: 0 },
-  { label: "Rapid 10+5",    mins: 10, inc: 5 },
-  { label: "Classical 30+0",mins: 30, inc: 0 },
-];
-
-/** @deprecated Use getTimeControlsAll(ct) instead */
-export const TIME_CONTROLS = [...TIME_CONTROLS_POPULAR, ...TIME_CONTROLS_MORE];
-
 // ─── Sound ────────────────────────────────────────────────────────────────────
 
 const audioCache = new Map<string, HTMLAudioElement>();
@@ -393,16 +320,6 @@ export function playSound(type: "move" | "capture" | "check" | "castle" | "notif
   }
   el.currentTime = 0;
   el.play().catch(() => {});
-}
-
-// ─── Clock helpers ────────────────────────────────────────────────────────────
-
-export function formatClock(ms: number): string {
-  if (ms <= 0) return "0:00";
-  const total = Math.ceil(ms / 1000);
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
 export async function fetchLichessPuzzleAsLibraryShape(

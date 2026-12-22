@@ -1,6 +1,4 @@
 import {
-  ieltsExamHubBadgeClass,
-  ieltsExamHubRowClass,
   type IeltsExamHubStatus,
 } from "@/lib/ielts-exam-progress-shared";
 
@@ -22,11 +20,6 @@ export type SpeakingCamHubEntry = {
   practiceComplete: boolean;
   status: IeltsExamHubStatus;
   parts?: Partial<Record<"1" | "2" | "3", SpeakingCamHubPartScore>>;
-};
-
-export {
-  ieltsExamHubBadgeClass as speakingCamHubBadgeClass,
-  ieltsExamHubRowClass as speakingCamHubRowClass,
 };
 
 export function speakingCamProgressKey(setId: string, testId: string): string {

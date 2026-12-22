@@ -6,10 +6,10 @@ export function isSavedArticleId(segment: string): boolean {
   return SAVED_ARTICLE_ID_RE.test(segment);
 }
 
-export const SAVED_ARTICLES_STORAGE_KEY = "ken-saved-reading-articles";
-export const MAX_SAVED_ARTICLES = 50;
+const SAVED_ARTICLES_STORAGE_KEY = "ken-saved-reading-articles";
+const MAX_SAVED_ARTICLES = 50;
 /** Max characters of article body sent into realtime instructions (model context). */
-export const MAX_ARTICLE_INSTRUCTION_CHARS = 12_000;
+const MAX_ARTICLE_INSTRUCTION_CHARS = 12_000;
 
 export type SavedArticle = {
   id: string;
@@ -73,7 +73,7 @@ export function getSavedArticle(id: string): SavedArticle | null {
   return listSavedArticles().find((a) => a.id === id) ?? null;
 }
 
-export function persistArticleList(articles: SavedArticle[]): void {
+function persistArticleList(articles: SavedArticle[]): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(
     SAVED_ARTICLES_STORAGE_KEY,
@@ -102,10 +102,6 @@ export function saveArticle(
   const rest = listSavedArticles().filter((a) => a.id !== id);
   persistArticleList([article, ...rest]);
   return article;
-}
-
-export function removeSavedArticle(id: string): void {
-  persistArticleList(listSavedArticles().filter((a) => a.id !== id));
 }
 
 export function truncateForInstructions(

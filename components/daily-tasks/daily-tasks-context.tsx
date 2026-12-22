@@ -32,9 +32,9 @@ export type TaskTemplate = {
   groupName?: string | null;
 };
 
-export type DailyTask = { taskKey: string; completedAt: string | null };
+type DailyTask = { taskKey: string; completedAt: string | null };
 
-export type StreakStatus = {
+type StreakStatus = {
   currentStreak: number;
   longestStreak: number;
   lastActiveDate: string | null;

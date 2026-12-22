@@ -1,12 +1,10 @@
 import { z } from "zod";
 import { htmlToPlainText } from "@/lib/diary-stats";
-import {
-  WRITING_TASK1_MIN_WORDS,
-  WRITING_TASK2_MIN_WORDS,
-} from "@/lib/writing-progress";
 
-export const WRITING_FEEDBACK_MIN_WORDS_TASK1 = 50;
-export const WRITING_FEEDBACK_MIN_WORDS_TASK2 = 80;
+
+
+const WRITING_FEEDBACK_MIN_WORDS_TASK1 = 50;
+const WRITING_FEEDBACK_MIN_WORDS_TASK2 = 80;
 
 export const task1ImageUrlSchema = z
   .string()
@@ -23,8 +21,6 @@ export const writingFeedbackRequestSchema = z.object({
   essayHtml: z.string().max(120_000),
   locale: z.enum(["en", "vi"]).optional(),
 });
-
-export type WritingFeedbackRequest = z.infer<typeof writingFeedbackRequestSchema>;
 
 /** Round to nearest whole number and clamp to [0, 9]. Used for individual criteria only. */
 export function clampIeltsBand(raw: number): number {
@@ -149,7 +145,7 @@ export type WritingFeedbackResult = {
   vocabulary: WritingVocabularyItem[];
 };
 
-export function listCriterionBands(
+function listCriterionBands(
   criteria: WritingFeedbackResult["criteria"],
 ): number[] {
   return [
@@ -165,7 +161,7 @@ export function listCriterionBands(
  * half band, and .75 rounds UP to the next whole band (never down).
  * e.g. 6.25 -> 6.5, 6.75 -> 7.0, 6.0 and 6.5 are left unchanged.
  */
-export function computeWritingOverallBand(
+function computeWritingOverallBand(
   criteria: WritingFeedbackResult["criteria"],
 ): number {
   const bands = listCriterionBands(criteria);
@@ -191,21 +187,6 @@ export const WRITING_ESSAY_SEGMENT_IDS = {
   task2: "writing-task2-essay",
 } as const;
 
-/** Map a TipTap selection to offsets in {@link essayPlainTextFromHtml} space. */
-export function essaySelectionPlainOffsets(
-  html: string,
-  selectedText: string,
-  approxStart: number,
-): { start: number; end: number } | null {
-  const plain = essayPlainTextFromHtml(html);
-  const needle = selectedText.replace(/\s+/g, " ").trim();
-  if (!needle) return null;
-  let idx = plain.indexOf(needle, Math.max(0, approxStart - 40));
-  if (idx < 0) idx = plain.indexOf(needle);
-  if (idx < 0) return null;
-  return { start: idx, end: idx + needle.length };
-}
-
 export function writingFeedbackWordCount(html: string): number {
   const text = essayPlainTextFromHtml(html);
   if (!text) return 0;
@@ -216,10 +197,6 @@ export function minWordsForWritingFeedback(task: 1 | 2): number {
   return task === 1
     ? WRITING_FEEDBACK_MIN_WORDS_TASK1
     : WRITING_FEEDBACK_MIN_WORDS_TASK2;
-}
-
-export function recommendedWordsForTask(task: 1 | 2): number {
-  return task === 1 ? WRITING_TASK1_MIN_WORDS : WRITING_TASK2_MIN_WORDS;
 }
 
 export function buildWritingFeedbackSystemPrompt(

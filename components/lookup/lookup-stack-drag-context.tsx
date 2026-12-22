@@ -3,7 +3,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { useDragOffset } from "@/lib/use-drag-offset";
 
-export type LookupStackDragHandlers = Pick<
+type LookupStackDragHandlers = Pick<
     ReturnType<typeof useDragOffset>,
     "onPointerDown" | "onPointerMove" | "onPointerUp" | "nudge" | "resetOffset"
 >;

@@ -26,7 +26,7 @@ import {
 } from "@/components/ielts/mistakes/mistake-ui";
 import { useMistakesT } from "@/components/ielts/mistakes/mistakes-i18n";
 
-export type MistakePrefill = {
+type MistakePrefill = {
   skill: IeltsMistakeSkill;
   setId: string | null;
   testId: string | null;

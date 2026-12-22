@@ -20,7 +20,7 @@ export const ENGOO_DAILY_NEWS_CATEGORIES = [
   { slug: "travel-experiences", label: "Travel & Experiences" },
 ] as const;
 
-export type EngooDailyNewsCategoryDef = (typeof ENGOO_DAILY_NEWS_CATEGORIES)[number];
+type EngooDailyNewsCategoryDef = (typeof ENGOO_DAILY_NEWS_CATEGORIES)[number];
 
 /**
  * Tab slug → pill label produced by `resolveEngooListCardCategory` for filtering.

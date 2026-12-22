@@ -11,8 +11,8 @@ export type AuthUser = {
     hasPassword?: boolean;
     avatarUrl?: string | null;
 };
-export const AUTH_TOKEN_KEY = "ken-auth-token";
-export const AUTH_USER_KEY = "ken-auth-user";
+const AUTH_TOKEN_KEY = "ken-auth-token";
+const AUTH_USER_KEY = "ken-auth-user";
 function getStored(): {
     token: string | null;
     user: AuthUser | null;
@@ -88,7 +88,7 @@ export function getAuthHeaders(): Record<string, string> {
     return token ? { Authorization: `Bearer ${token}` } : {};
 }
 let onSessionExpired: (() => void) | null = null;
-export function setSessionExpiredHandler(fn: (() => void) | null) {
+function setSessionExpiredHandler(fn: (() => void) | null) {
     onSessionExpired = fn;
 }
 export async function authFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -103,7 +103,7 @@ export async function authFetch(input: RequestInfo | URL, init?: RequestInit): P
     }
     return res;
 }
-export type AuthModalStartMode = "login" | "register" | "forgot";
+type AuthModalStartMode = "login" | "register" | "forgot";
 
 // Auth state — changes only on sign-in/sign-out/avatar bump.
 type AuthContextValue = {
@@ -119,7 +119,7 @@ type AuthContextValue = {
 
 // Modal state — changes every time the auth dialog opens/closes.
 // Kept separate so opening the modal doesn't re-render the whole tree.
-export type AuthModalContextValue = {
+type AuthModalContextValue = {
     authModalOpen: boolean;
     authModalStartMode: AuthModalStartMode;
     authModalBlocking: boolean;
@@ -130,7 +130,7 @@ export type AuthModalContextValue = {
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-export const AuthModalContext = createContext<AuthModalContextValue | null>(null);
+const AuthModalContext = createContext<AuthModalContextValue | null>(null);
 export function getDisplayName(user: AuthUser | null): string {
     return user?.username ?? "";
 }

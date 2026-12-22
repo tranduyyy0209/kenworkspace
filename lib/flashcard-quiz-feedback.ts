@@ -9,7 +9,7 @@ function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-export type PassageOptionFeedback = {
+type PassageOptionFeedback = {
   /** Tiny definition (wrong options). */
   miniGloss?: string;
   summary: string;
@@ -480,12 +480,6 @@ const NEAR_MISS_PARAPHRASES = [
   "a special occasion people mark on the calendar",
 ] as const;
 
-export {
-  cardContextGloss,
-  formatContextOptionLabel,
-  isValidContextOptionLabel,
-} from "@/lib/flashcard-context-gloss";
-
 export function glossSemanticScore(
   gloss: string,
   sentenceTokens: Set<string>,
@@ -541,87 +535,6 @@ export function inferContextClue(
   return undefined;
 }
 
-function glossDomainMismatch(
-  wrongLabel: string,
-  sentence: string,
-  _highlight: string,
-): string | null {
-  const lower = wrongLabel.toLowerCase();
-  const s = sentence.toLowerCase();
-  if (
-    CONFLICT_GLOSS_HINTS.test(lower) &&
-    (CELEBRATION_CTX_HINTS.test(s) || /dinner|anniversary|party/.test(s))
-  ) {
-    return "About war or conflict — not personal celebrations.";
-  }
-  if (
-    /\b(verb|to\s+\w+|put\s+something)/i.test(lower) &&
-    /anniversary|birthday|holiday|celebration|date|dinner/.test(s)
-  ) {
-    return "Describes an action, not an event or date.";
-  }
-  if (/neutral|not support|take sides/i.test(lower) && /dinner|family|anniversary/.test(s)) {
-    return "Political neutrality — unrelated to a family occasion.";
-  }
-  return null;
-}
-
-export function buildContextCorrectFeedback(
-  highlight: string,
-  card: Flashcard,
-  contextClue?: string,
-): PassageOptionFeedback {
-  const lemma = cardLemma(card).replace(/\s*\([^)]*\)\s*/g, "").trim();
-  const def = plainDef(card.definition ?? "", 72);
-  const miniGloss = def
-    ? sanitizeMcOptionLabel(
-        truncate(def.split(/[.;]/)[0]?.trim() ?? def, 72),
-      )
-    : undefined;
-  const summary = contextClue?.trim()
-    ? `✅ ${contextClue.trim()}`
-    : miniGloss
-      ? `✅ “${highlight}” — ${miniGloss}.`
-      : `✅ Right sense for “${highlight}” here.`;
-  const detail = miniGloss
-    ? truncate(`${lemma}: ${miniGloss}.`, 160)
-    : undefined;
-  return { miniGloss, summary: truncate(summary, 120), detail };
-}
-
-export function buildContextWrongFeedback(
-  wrongLabel: string,
-  sentence: string,
-  highlight: string,
-): PassageOptionFeedback {
-  const miniGloss = sanitizeMcOptionLabel(
-    truncate(wrongLabel.split(/[.;]/)[0]?.trim() ?? wrongLabel, 72),
-  );
-  const domain = glossDomainMismatch(wrongLabel, sentence, highlight);
-  if (domain) {
-    return {
-      miniGloss,
-      summary: truncate(`❌ ${domain}`, 110),
-      reasonType: "category",
-    };
-  }
-
-  const lower = wrongLabel.toLowerCase();
-  if (CONFLICT_GLOSS_HINTS.test(lower)) {
-    return {
-      miniGloss,
-      summary: "❌ About conflict — not a celebration or date.",
-      reasonType: "category",
-    };
-  }
-
-  return {
-    miniGloss,
-    summary: "❌ Not what the highlighted phrase means here.",
-    reasonType: "category",
-  };
-}
-
 const GENERIC_SENTENCE_EXPL =
   /Misuses\s+[“"']?.+[”"']?\s*\(grammar|grammar, collocation, or sense|Natural use of\s+[“"']|Natural use here|doesn't fit|does not fit|wrong usage|incorrect usage/i;
 
@@ -629,7 +542,7 @@ export function isGenericSentenceExplanation(text: string): boolean {
   return GENERIC_SENTENCE_EXPL.test(text) || isVerbosePassageExplanation(text);
 }
 
-export type SentenceOptionFeedback = PassageOptionFeedback & {
+type SentenceOptionFeedback = PassageOptionFeedback & {
   wrongHighlight?: string;
   microTip?: string;
 };
@@ -645,7 +558,7 @@ function findPhraseSpan(sentence: string, phrases: string[]): string | undefined
 }
 
 /** Rule-based diagnosis for sentence-pick wrong options. */
-export function detectSentenceUsageIssue(
+function detectSentenceUsageIssue(
   sentence: string,
   phrases: string[],
 ): SentenceOptionFeedback | null {
@@ -765,52 +678,6 @@ export function detectSentenceUsageIssue(
   }
 
   return null;
-}
-
-function sentenceMicroTip(surface: string, card: Flashcard): string | undefined {
-  const key = surface.toLowerCase();
-  if (/\bget\s+rid\s+of\b/.test(key)) {
-    return "Pattern: get rid of + noun · Similar: dispose of · throw away · remove";
-  }
-  if (/\bmissing out on\b/.test(key)) {
-    return "Pattern: miss out on + opportunity/event · Similar: lose out on";
-  }
-  if (/\bcomprehensive\b/.test(key)) {
-    return "Pattern: comprehensive + noun (review, plan) · Similar: thorough · complete";
-  }
-  const def = plainDef(card.definition ?? "", 60);
-  if (surface.includes(" ") && def) {
-    return `Pattern: ${surface} + …`;
-  }
-  return undefined;
-}
-
-export function isDefinitionDumpCorrectExplanation(text: string): boolean {
-  const t = text.trim();
-  if (!t) return false;
-  return (
-    /used naturally\s*[—–-]\s*means/i.test(t) ||
-    /^in this card:/i.test(t) ||
-    /\bmeans\s+(a|an|the)\s+/i.test(t) ||
-    t.length > 72
-  );
-}
-
-export function buildSentenceCorrectFeedback(
-  card: Flashcard,
-  lemma: string,
-): SentenceOptionFeedback {
-  const surface = cardLemma(card).replace(/\s*\([^)]*\)\s*/g, "").trim();
-  const summary = surface
-    ? `✅ Correct — natural use of “${surface}”.`
-    : `✅ Correct — natural use of “${lemma}”.`;
-  const microTip = sentenceMicroTip(surface, card);
-
-  return {
-    summary: truncate(summary, 80),
-    detail: undefined,
-    microTip,
-  };
 }
 
 export function buildSentenceWrongFeedback(

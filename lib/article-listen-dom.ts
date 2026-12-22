@@ -1,14 +1,14 @@
 import { plainTextForSpeech } from "@/lib/english-speech";
 import { splitArticleSentences } from "@/lib/article-tts-text";
 
-export const ARTICLE_LISTEN_BLOCK_SELECTOR =
+const ARTICLE_LISTEN_BLOCK_SELECTOR =
   "p, li, h2, h3, h4, td";
 
-export function normalizeArticleListenText(text: string): string {
+function normalizeArticleListenText(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-export type ArticleListenPlan = {
+type ArticleListenPlan = {
   titleSentences: string[];
   bodySentences: string[];
   bodyText: string;
@@ -59,7 +59,7 @@ export function buildArticleListenPlan(
   };
 }
 
-export function buildArticleListenPlanFromHtml(
+function buildArticleListenPlanFromHtml(
   html: string,
   title: string,
 ): ArticleListenPlan | null {

@@ -1,15 +1,4 @@
-import { plainTextForSpeech } from "@/lib/english-speech";
 import { OPENAI_TTS_ARTICLE_CHUNK_MAX } from "@/lib/openai-tts-config";
-import { plainTextFromMaybeHtml } from "@/lib/vocab-gate-challenge";
-
-/** Plain text for article TTS (title + body). */
-export function buildArticleSpeechText(title: string, html: string): string {
-  const titlePart = plainTextForSpeech(title);
-  const body = plainTextFromMaybeHtml(html);
-  if (!body) return titlePart;
-  if (!titlePart) return body;
-  return `${titlePart}. ${body}`;
-}
 
 /** Split long articles at paragraph / sentence boundaries for OpenAI TTS limits. */
 export function chunkTextForTts(

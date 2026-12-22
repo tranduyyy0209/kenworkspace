@@ -21,7 +21,7 @@ export type WritingSampleAnswer = {
   segments: WritingSampleSegment[];
 };
 
-export type WritingSampleAnswersBundle = {
+type WritingSampleAnswersBundle = {
   samples: WritingSampleAnswer[];
   generatedAt: string;
   task?: WritingTask;
@@ -53,7 +53,7 @@ export function writingSampleWordCount(sample: WritingSampleAnswer): number {
   return writingSampleFullText(sample).split(/\s+/).filter(Boolean).length;
 }
 
-export function writingSampleFullText(sample: WritingSampleAnswer): string {
+function writingSampleFullText(sample: WritingSampleAnswer): string {
   return sample.segments.map((s) => s.text).join(" ");
 }
 
@@ -61,7 +61,7 @@ export function minWritingSampleWords(task: WritingTask): number {
   return task === 1 ? 150 : 260;
 }
 
-export function minTask1SegmentWords(type: Task1SegmentType): number {
+function minTask1SegmentWords(type: Task1SegmentType): number {
   switch (type) {
     case "introduction":
       return 25;
@@ -74,7 +74,7 @@ export function minTask1SegmentWords(type: Task1SegmentType): number {
   }
 }
 
-export function minTask2SegmentWords(type: Task2SegmentType): number {
+function minTask2SegmentWords(type: Task2SegmentType): number {
   switch (type) {
     case "introduction":
       return 40;
@@ -87,16 +87,16 @@ export function minTask2SegmentWords(type: Task2SegmentType): number {
   }
 }
 
-export function writingSampleSentenceCount(sample: WritingSampleAnswer): number {
+function writingSampleSentenceCount(sample: WritingSampleAnswer): number {
   const text = writingSampleFullText(sample);
   return text.split(/[.!?]+/).filter((s) => s.trim().length > 4).length;
 }
 
-export function minWritingSampleSentences(task: WritingTask): number {
+function minWritingSampleSentences(task: WritingTask): number {
   return task === 1 ? 8 : 12;
 }
 
-export function isWritingSampleLongEnough(
+function isWritingSampleLongEnough(
   sample: WritingSampleAnswer,
   task: WritingTask,
 ): boolean {
@@ -160,7 +160,7 @@ export function isWritingSampleBand65Quality(
   return true;
 }
 
-export function cacheKeyForWritingSamples(
+function cacheKeyForWritingSamples(
   promptId: string,
   task: WritingTask,
 ): string {

@@ -6,10 +6,10 @@ import {
 } from "@/lib/daily-task-counter-tasks";
 import { isDailyTaskScheduledToday } from "@/lib/daily-task-schedule";
 
-export const READING_TASK_IDS = ["read_vnexpress", "read_football"] as const;
+const READING_TASK_IDS = ["read_vnexpress", "read_football"] as const;
 
 /** Mistake log is a task of its own (2026-12-22), beside the IELTS group, not in it. */
-export const IELTS_TASK_IDS = [
+const IELTS_TASK_IDS = [
   "ielts_reading_passage",
   "ielts_listening_part",
   "ielts_speaking_practice",
@@ -25,13 +25,13 @@ export const ONE_SHOT_DAILY_TASK_IDS = new Set<string>([
 ]);
 
 /** Empty since 2026-12-22: Check words is a part of Mistake log, Word practice is retired. */
-export const VOCAB_TASK_IDS = [] as readonly string[];
+const VOCAB_TASK_IDS = [] as readonly string[];
 
 /**
  * Kept in the database (its counter still counts the day's words) but not listed:
  * Check words is one of Mistake log's four parts since 2026-12-22.
  */
-export const MERGED_INTO_MISTAKE_LOG_TASK_IDS = ["vocab_10"] as const;
+const MERGED_INTO_MISTAKE_LOG_TASK_IDS = ["vocab_10"] as const;
 const MERGED_TASK_ID_SET = new Set<string>(MERGED_INTO_MISTAKE_LOG_TASK_IDS);
 
 /** Removed from defaults — purged on template fetch for existing users. */
@@ -68,7 +68,7 @@ export function filterVisibleDailyTaskTemplates<T extends { id: string }>(
 }
 
 /** Chess daily tasks — same set every day (no weekend split). */
-export const CHESS_TASK_IDS = [
+const CHESS_TASK_IDS = [
   "chess_learn_chapter",
   "chess_puzzles_15",
   "chess_game_analysis",

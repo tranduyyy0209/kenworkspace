@@ -12,7 +12,7 @@ import {
   type SampleAnswerSegment,
 } from "@/lib/speaking-sample-answers";
 
-export const speakingSampleAnswersActionSchema = z.enum([
+const speakingSampleAnswersActionSchema = z.enum([
   "generate_batch",
   "generate_one",
 ]);
@@ -27,7 +27,7 @@ export const speakingSampleAnswersRequestSchema = z.object({
   tag: z.string().min(1).max(80).optional(),
 });
 
-export type SpeakingSampleAnswersRequest = z.infer<
+type SpeakingSampleAnswersRequest = z.infer<
   typeof speakingSampleAnswersRequestSchema
 >;
 

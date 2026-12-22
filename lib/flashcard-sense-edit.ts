@@ -28,7 +28,7 @@ export type EditableSenseDraft = {
   snapshotLemma: string;
 };
 
-export function trimSenseExamples(
+function trimSenseExamples(
   examples: string[],
   max = FLASHCARD_DICTIONARY_EXAMPLES_MAX,
 ): string[] {
@@ -125,7 +125,7 @@ export function entryToEditableDraft(
   };
 }
 
-export function applyDraftToEntry(
+function applyDraftToEntry(
   entry: DictionaryEntry,
   draft: EditableSenseDraft,
 ): DictionaryEntry {

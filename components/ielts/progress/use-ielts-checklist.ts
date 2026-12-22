@@ -13,7 +13,7 @@ const DAILY_TASK_FOR_SKILL: Record<ChecklistSkill, string> = {
   speaking: "ielts_speaking_practice",
 };
 
-export type ChecklistLoadState = "loading" | "ready" | "missing_table" | "signed_out" | "error";
+type ChecklistLoadState = "loading" | "ready" | "missing_table" | "signed_out" | "error";
 
 export type CellInput = {
   setId: string;

@@ -22,7 +22,7 @@ import { sentencesMatchForSuggestion } from "@/lib/sentence-suggestion-match";
 import { markCardProductionToday } from "@/lib/flashcard-study-local";
 import { sentenceCountsAsProduction } from "@/lib/flashcard-study-local";
 
-export type VocabPracticeTarget = {
+type VocabPracticeTarget = {
   word: string;
   definition?: string;
   example?: string;

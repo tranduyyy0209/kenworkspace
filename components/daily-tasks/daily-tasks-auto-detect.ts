@@ -41,23 +41,6 @@ export function markDailyTask(taskKey: string): void {
   });
 }
 
-export type CounterTaskConfig = {
-  counterKey: string;
-};
-
-/** Counter-backed tasks — threshold lives on template `target_count`. */
-export const COUNTER_TASKS: Record<string, CounterTaskConfig> = {
-  [VNEXPRESS_READ_TASK_ID]: { counterKey: VNEXPRESS_READ_COUNTER_KEY },
-  [FOOTBALL_READ_TASK_ID]: { counterKey: FOOTBALL_READ_COUNTER_KEY },
-  [YOUTUBE_WATCH_TASK_ID]: { counterKey: YOUTUBE_WATCH_COUNTER_KEY },
-  vocab_10: { counterKey: "vocab_ai" },
-  vocab_practice_daily: { counterKey: "vocab_practice" },
-  chess_puzzles_15: { counterKey: "chess" },
-  [CHESS_ANALYSIS_DAILY_TASK_ID]: { counterKey: CHESS_ANALYSIS_DAILY_COUNTER_KEY },
-  diary_write: { counterKey: "diary_words" },
-  [IELTS_MISTAKE_LOG_DAILY_TASK_ID]: { counterKey: IELTS_MISTAKE_LOG_COUNTER_KEY },
-};
-
 async function postCounter(
   counterKey: string,
   taskKey: string,
@@ -138,30 +121,6 @@ export function tryIncrementFootballReadCounter(articleUrl: string): void {
   void incrementDailyCounter(FOOTBALL_READ_COUNTER_KEY, FOOTBALL_READ_TASK_ID);
 }
 
-
-/** +1 after discussing one word with the vocab AI tutor. */
-export async function incrementVocabAiCounter(): Promise<{
-  value: number;
-  completed: boolean;
-} | null> {
-  return postCounter("vocab_ai", "vocab_10", { mode: "increment" });
-}
-
-/** After server already incremented (e.g. flashcard API), sync all open Ken tabs. */
-export function publishVocabAiCounterFromServer(
-  value: number,
-  completed: boolean,
-): void {
-  const key = `${localDate()}:vocab_10`;
-  if (completed) marked.add(key);
-  broadcastDailyCounterUpdate({
-    counterKey: "vocab_ai",
-    value,
-    taskKey: "vocab_10",
-    completed,
-  });
-}
-
 /** +1 per completed practice card (cumulative across sessions today). */
 export async function incrementVocabPracticeCounter(): Promise<{
   value: number;
@@ -170,37 +129,6 @@ export async function incrementVocabPracticeCounter(): Promise<{
   return postCounter("vocab_practice", "vocab_practice_daily", {
     mode: "increment",
   });
-}
-
-/** +1 when a vocab push gate word is passed in-app (once per word per day). */
-export async function incrementVocabReminderCounter(): Promise<{
-  value: number;
-  completed: boolean;
-} | null> {
-  return postCounter("vocab_ai", "vocab_10", { mode: "increment" });
-}
-
-export function tryIncrementVocabReminderCounter(wordKey: string): void {
-  if (typeof window === "undefined") return;
-  const key = wordKey.trim().toLowerCase();
-  if (!key) return;
-  const dedupeKey = `vocab_ai_gate_counted_v1_${localDate()}:${key}`;
-  if (sessionStorage.getItem(dedupeKey)) return;
-  sessionStorage.setItem(dedupeKey, "1");
-  void incrementVocabReminderCounter();
-}
-
-const CHESS_PUZZLE_COUNT_STORAGE_PREFIX = "chess_puzzle_counted_v1_";
-
-/** +1 toward Solve puzzles (15/day) when a puzzle is solved (once per puzzle per day). */
-export function tryIncrementChessPuzzleCounter(puzzleId: string): void {
-  if (typeof window === "undefined") return;
-  const id = puzzleId.trim();
-  if (!id) return;
-  const dedupeKey = `${CHESS_PUZZLE_COUNT_STORAGE_PREFIX}${localDate()}:${id}`;
-  if (sessionStorage.getItem(dedupeKey)) return;
-  sessionStorage.setItem(dedupeKey, "1");
-  void incrementDailyCounter("chess", "chess_puzzles_15");
 }
 
 /** +1 toward Game analysis (3/day) each time a game review finishes. */

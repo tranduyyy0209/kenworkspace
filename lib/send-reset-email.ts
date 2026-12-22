@@ -1,7 +1,7 @@
 const SUBJECT = "Reset your password";
 const RESEND_TIMEOUT_MS = 20_000;
 
-export type PasswordResetMailResult = {
+type PasswordResetMailResult = {
     sent: boolean;
     /** Set when `sent` is false — surfaced in forgot-password `debug` (development only). */
     mailError?: string;

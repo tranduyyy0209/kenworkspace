@@ -6,7 +6,7 @@ import {
 } from "@/lib/reading-progress-review";
 import { engnovateReadingContentKeys } from "@/lib/engnovate-reading-generated/keys";
 
-export function readingEvidenceKey(setId: string, testId: string): string {
+function readingEvidenceKey(setId: string, testId: string): string {
   return `${setId}|${testId}`;
 }
 
@@ -24,13 +24,6 @@ async function loadEngnovateReadingEvidence(): Promise<Record<string, EvidenceRo
     });
   }
   return evidencePromise;
-}
-
-export function getBundledReadingEvidenceRows(
-  _setId: string,
-  _testId: string,
-): EvidenceRows | null {
-  return null;
 }
 
 export async function getBundledReadingEvidenceRowsAsync(
@@ -56,14 +49,6 @@ export function hasBundledReadingEvidence(
   return engnovateReadingContentKeys.has(readingEvidenceKey(setId, testId));
 }
 
-export function bundledToStoredExplanations(
-  setId: string,
-  testId: string,
-  _source: StoredReadingExplanationSource = "bundled",
-): Record<number, StoredReadingExplanationEntry> | null {
-  return null;
-}
-
 export async function bundledToStoredExplanationsAsync(
   setId: string,
   testId: string,
@@ -80,14 +65,6 @@ export async function bundledToStoredExplanationsAsync(
     };
   }
   return out;
-}
-
-export function buildReviewFromBundledEvidence(
-  _setId: string,
-  _testId: string,
-  _answers: Record<number, string>,
-) {
-  return null;
 }
 
 export async function buildReviewFromBundledEvidenceAsync(

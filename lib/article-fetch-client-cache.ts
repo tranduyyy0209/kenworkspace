@@ -4,7 +4,7 @@ const STORAGE_KEY = "kfc-article-fetch-v1";
 const TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_ENTRIES = 40;
 
-export type ArticleFetchClientCacheEntry = {
+type ArticleFetchClientCacheEntry = {
   title: string;
   content: string;
   url: string;

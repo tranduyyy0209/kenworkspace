@@ -44,9 +44,9 @@ import {
   isValidSentencePickQuestion,
 } from "@/lib/flashcard-quiz-validate";
 
-export type FlashcardQuizSource = "ai" | "cache" | "fallback";
+type FlashcardQuizSource = "ai" | "cache" | "fallback";
 
-export type FetchCardQuizOptions = {
+type FetchCardQuizOptions = {
   /** Practice sessions: skip localStorage cache so each round gets new AI content. */
   fresh?: boolean;
   /** Passed to the API to vary wording between sessions. */
@@ -55,7 +55,7 @@ export type FetchCardQuizOptions = {
   practiceFast?: boolean;
 };
 
-export type BuildInstantPracticeQuizOptions = {
+type BuildInstantPracticeQuizOptions = {
   avoidCorrectLabels?: Set<string>;
   oneQuestionPerWord?: boolean;
 };

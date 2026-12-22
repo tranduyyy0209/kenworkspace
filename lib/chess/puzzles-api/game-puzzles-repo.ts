@@ -170,7 +170,7 @@ export interface GamePuzzleQuery {
   sort: "newest" | "hardest" | "easiest" | "popular" | "random";
 }
 
-export interface GamePuzzleListResult {
+interface GamePuzzleListResult {
   items: GamePuzzleAsLibrary[];
   total: number;
 }
@@ -185,7 +185,7 @@ export async function purgeAllGamePuzzles(userId: string): Promise<number> {
 }
 
 /** Drop completed puzzles from storage (attempt rows cascade). */
-export async function purgeCompletedGamePuzzles(userId: string): Promise<number> {
+async function purgeCompletedGamePuzzles(userId: string): Promise<number> {
   const res = await getPool().query(
     `DELETE FROM public.chess_game_puzzles gp
      WHERE gp.user_id = $1
@@ -295,7 +295,7 @@ export async function listGamePuzzles(
   return { items: rows.map(rowToLibraryPuzzle), total };
 }
 
-export interface GamePuzzleSummary {
+interface GamePuzzleSummary {
   total: number;
   byClassification: { mistake: number; blunder: number };
   attempted: number;
@@ -368,7 +368,7 @@ export async function getGamePuzzleSummary(userId: string): Promise<GamePuzzleSu
   };
 }
 
-export interface ExtractInput {
+interface ExtractInput {
   pgn: string;
   sourceUrl?: string | null;
   whiteName?: string | null;

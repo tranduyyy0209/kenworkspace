@@ -37,7 +37,7 @@ async function chatGenerate(
   return parseGeneratedPrompts(raw);
 }
 
-export async function generateWritingTopicPrompts(
+async function generateWritingTopicPrompts(
   openai: OpenAI,
   topicName: string,
   locale: "en" | "vi",

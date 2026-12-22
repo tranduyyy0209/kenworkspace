@@ -6,7 +6,7 @@
 import { parseHTML } from "linkedom";
 
 const UA = "Mozilla/5.0 (compatible; KenWorkspace/1.0; private in-app article reader)";
-export const BONGDA_SITEMAP_URL = "https://bongda.com.vn/news-sitemap.xml";
+const BONGDA_SITEMAP_URL = "https://bongda.com.vn/news-sitemap.xml";
 
 export interface BongdaListItem {
   url: string;
@@ -96,7 +96,7 @@ export type BongdaBlock =
   | { kind: "p" | "h"; text: string }
   | { kind: "img"; src: string; caption: string };
 
-export interface BongdaArticle {
+interface BongdaArticle {
   url: string;
   titleVi: string;
   summaryVi: string;

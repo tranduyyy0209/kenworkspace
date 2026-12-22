@@ -17,19 +17,6 @@ import {
 import { speakingCamSets } from "@/lib/speaking-cam-data";
 import { hasSpeakingCamContent } from "@/lib/speaking-cam-content";
 import type { IeltsHubCard, IeltsHubSkill } from "@/lib/ielts-hub-types";
-export {
-  filterIeltsHubCards,
-  filterSpeakingHubCards,
-  filterWritingHubCards,
-  ieltsHubPassageCounts,
-  ieltsHubQuestionTypeLabels,
-  speakingPart1TopicCounts,
-  speakingPart2TypeCounts,
-  speakingPart3TopicCounts,
-  speakingPracticeTopicCounts,
-  writingTask1TypeCounts,
-  writingTask2TopicCounts,
-} from "@/lib/ielts-hub-filters";
 import {
   formatCambridgeTestTag,
   uniqueOrderedLabels,

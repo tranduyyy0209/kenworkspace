@@ -1,24 +1,7 @@
 /** Shared mic + MediaRecorder helpers for speaking practice and exam runner. */
 
 import { getIeltsGuestOrAuthHeaders } from "@/lib/ielts-guest-fetch";
-
-export const IELTS_SPEAKING_MIC_GAIN_KEY = "ielts_speaking_mic_gain";
 export const DEFAULT_MIC_GAIN = 2;
-
-export function readMicGain(): number {
-  if (typeof window === "undefined") return DEFAULT_MIC_GAIN;
-  const raw = localStorage.getItem(IELTS_SPEAKING_MIC_GAIN_KEY);
-  const v = parseFloat(raw ?? String(DEFAULT_MIC_GAIN));
-  return Number.isFinite(v) ? Math.min(3, Math.max(1, v)) : DEFAULT_MIC_GAIN;
-}
-
-export function writeMicGain(gain: number): void {
-  if (typeof window === "undefined") return;
-  localStorage.setItem(
-    IELTS_SPEAKING_MIC_GAIN_KEY,
-    String(Math.min(3, Math.max(1, gain))),
-  );
-}
 
 let micUserMediaGate: Promise<void> = Promise.resolve();
 
@@ -41,15 +24,6 @@ const BUILT_IN_MIC_LABEL = /built-?in|macbook|internal|microphone array|imac/i;
 
 /** True when the OS default input looks like a Bluetooth headset (e.g. AirPods). */
 let defaultMicIsBluetooth = false;
-
-/**
- * Whether the system default mic is Bluetooth. When it is, any other consumer
- * of the default mic (e.g. Chrome SpeechRecognition) switches the headset into
- * low-quality "call" mode, which distorts playback.
- */
-export function systemDefaultMicIsBluetooth(): boolean {
-  return defaultMicIsBluetooth;
-}
 
 /**
  * True when we recorded from a non-Bluetooth mic because the default is
@@ -118,7 +92,7 @@ async function openMicDevice(deviceId: string): Promise<MediaStream | null> {
 }
 
 /** Raw microphone from getUserMedia (no software gain). */
-export async function acquireMicrophoneStream(): Promise<MediaStream> {
+async function acquireMicrophoneStream(): Promise<MediaStream> {
   return withSingleMicAcquisition(async () => {
     // Permission already granted → labels are visible; skip Bluetooth up front.
     const preferredId = await preferredNonBluetoothMicId();
@@ -190,12 +164,12 @@ async function acquireDefaultMicrophoneStream(): Promise<MediaStream> {
   throw last;
 }
 
-export function releaseMicrophoneStream(stream: MediaStream | null) {
+function releaseMicrophoneStream(stream: MediaStream | null) {
   stream?.getTracks().forEach((track) => track.stop());
 }
 
 /** Mute/unmute mic capture (e.g. while examiner TTS plays on speakers). */
-export function setMicrophoneTracksEnabled(
+function setMicrophoneTracksEnabled(
   stream: MediaStream,
   enabled: boolean,
 ): void {
@@ -220,7 +194,7 @@ export type BoostedMicSession = {
   dispose: () => void;
 };
 
-export async function wrapMicrophoneWithGain(
+async function wrapMicrophoneWithGain(
   rawStream: MediaStream,
   gain: number,
 ): Promise<BoostedMicSession> {
@@ -297,7 +271,7 @@ export function createAudioMediaRecorder(stream: MediaStream): {
   return { recorder, blobMime: mt, fileExt };
 }
 
-export type UploadSpeakingClipResult = {
+type UploadSpeakingClipResult = {
   text: string;
   transcript: string;
   audioPath?: string;

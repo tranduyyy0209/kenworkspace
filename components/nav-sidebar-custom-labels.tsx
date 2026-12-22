@@ -270,7 +270,7 @@ export function NavLabelsProvider({ children }: { children: ReactNode }) {
     );
 }
 
-export function NavSectionEditableTitle({
+function NavSectionEditableTitle({
     labelKey,
     className,
 }: {

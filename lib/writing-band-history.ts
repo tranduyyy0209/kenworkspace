@@ -12,7 +12,7 @@ export type WritingBandSnapshot = {
 };
 
 /** Attempts kept per task (oldest dropped). */
-export const WRITING_BAND_HISTORY_MAX = 20;
+const WRITING_BAND_HISTORY_MAX = 20;
 
 export function snapshotFromFeedback(fb: WritingFeedbackResult, words: number): WritingBandSnapshot {
   return {

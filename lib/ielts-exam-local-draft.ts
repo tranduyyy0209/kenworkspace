@@ -6,7 +6,7 @@ import {
 
 export type IeltsExamKind = "listening" | "reading";
 
-export type IeltsExamLocalDraft = {
+type IeltsExamLocalDraft = {
   answers: Record<number, string>;
   currentPart: number;
   updatedAt: string;

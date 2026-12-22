@@ -2,7 +2,6 @@
  * Engnovate WordPress metadata for reading test submit + explanations.
  * Generate mappings via: npx tsx scripts/scrape-reading-engnovate-meta.ts
  */
-import type { ExplanationFetchParams } from "@/lib/ielts-explanation/types";
 
 export type ReadingEngnovateQuestionField = {
   questionNumber: number;
@@ -18,7 +17,7 @@ export type ReadingEngnovateTestMeta = {
   questions: ReadingEngnovateQuestionField[];
 };
 
-export const readingEngnovateMeta: Record<string, ReadingEngnovateTestMeta> = {
+const readingEngnovateMeta: Record<string, ReadingEngnovateTestMeta> = {
   "cambridge-20|test-4": {
     postId: "1597584",
     questions: [
@@ -73,28 +72,6 @@ export function getReadingEngnovateMeta(
   return readingEngnovateMeta[`${setId}|${testId}`] ?? null;
 }
 
-export function getReadingExplanationParams(
-  setId: string,
-  testId: string,
-  partNumber: 1 | 2 | 3,
-  questionNumber: number,
-): ExplanationFetchParams | null {
-  const meta = getReadingEngnovateMeta(setId, testId);
-  if (!meta) return null;
-
-  const field = meta.questions.find((q) => q.questionNumber === questionNumber);
-  if (!field) return null;
-
-  return {
-    testId: meta.postId,
-    sectionId: field.sectionId,
-    partNumber,
-    questionNumberInSection: field.questionNumberInSection,
-    questionNumber,
-    nonce: meta.nonce,
-  };
-}
-
 export function buildEngnovateSubmitBody(
   meta: ReadingEngnovateTestMeta,
   answers: Record<number, string>,
@@ -120,6 +97,3 @@ export function buildEngnovateSubmitBody(
 
   return body;
 }
-
-/** @deprecated use getReadingEngnovateMeta */
-export const readingEngnovateExplanationMeta = readingEngnovateMeta;

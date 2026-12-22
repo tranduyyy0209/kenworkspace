@@ -50,7 +50,7 @@ export const SPELLING_COMMON_WORDS = [
 
 // ——— Letter diff ———
 
-export type DiffPart = { kind: "same" | "missing" | "extra" | "wrong"; text: string; wrote?: string };
+type DiffPart = { kind: "same" | "missing" | "extra" | "wrong"; text: string; wrote?: string };
 
 /**
  * How `wrote` differs from `word`, letter by letter (case ignored): runs of
@@ -154,7 +154,7 @@ export function spellingTraps(word: string, wrote: string): SpellingTrap[] {
 // ——— Listening Part 1 drills ———
 
 /** "staff" asks (form filler), "caller" gives the details; each has its own voice. */
-export type DrillSpeaker = "staff" | "caller";
+type DrillSpeaker = "staff" | "caller";
 export type DrillLine = { who: DrillSpeaker; text: string };
 
 export type Part1Drill = {

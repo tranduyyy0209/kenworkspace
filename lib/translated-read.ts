@@ -19,9 +19,9 @@ import {
 import { getStoredTranslation, storeTranslation } from "@/lib/bongda/translation-store";
 import { assertOpenAiBudget } from "@/lib/openai-usage-budget";
 
-export type TranslateEngine = "openai" | "google" | "none";
+type TranslateEngine = "openai" | "google" | "none";
 
-export interface TranslatedReadPayload {
+interface TranslatedReadPayload {
   url: string;
   title: string;
   titleVi: string;

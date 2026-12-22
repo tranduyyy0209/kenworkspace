@@ -1,5 +1,4 @@
-import { formatCorrectAnswer as formatCorrectAnswerShared, getNormalizedAnswer as getNormalizedAnswerShared, } from "@/lib/ielts-utils";
-export const getNormalizedAnswer = getNormalizedAnswerShared;
+import { formatCorrectAnswer as formatCorrectAnswerShared, } from "@/lib/ielts-utils";
 export const formatCorrectAnswer = formatCorrectAnswerShared;
 const HALF_PAST_WORD: Record<string, string> = {
     one: "1",
@@ -88,26 +87,4 @@ export function rawScoreToBand(raw: number): number | null {
     if (raw >= 10)
         return 4;
     return null;
-}
-export const LISTENING_HISTORY_KEY = "listening-test-history";
-export type ListeningHistoryEntry = {
-    setId: string;
-    testId: string;
-    setLabel: string;
-    testLabel: string;
-    correctCount: number;
-    totalCount: number;
-    band: number | null;
-    date: string;
-};
-/** @deprecated Use `upsertListeningProgress` from `@/lib/listening-progress`. */
-export async function saveListeningResultToHistory(
-  _entry: ListeningHistoryEntry,
-): Promise<void> {
-  /* no-op: progress is stored in listening_progress via upsertListeningProgress */
-}
-
-/** @deprecated Progress hub uses `getListeningProgressMap`. */
-export async function getListeningHistory(): Promise<ListeningHistoryEntry[]> {
-  return [];
 }

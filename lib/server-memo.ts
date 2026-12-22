@@ -38,10 +38,6 @@ export function memoSet<T>(key: string, value: T, ttlMs: number): void {
   prune();
 }
 
-export function memoDelete(key: string): void {
-  store.delete(key);
-}
-
 /** Drop every entry whose key starts with `prefix` (e.g. one user's YouTube data). */
 export function memoDeletePrefix(prefix: string): void {
   for (const k of store.keys()) if (k.startsWith(prefix)) store.delete(k);

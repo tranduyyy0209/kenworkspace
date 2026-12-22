@@ -17,7 +17,7 @@ function wordPattern(word: string): string {
 }
 
 /** Normalize for fuzzy passage matching (ignore most punctuation). */
-export function normalizeEvidenceText(text: string): string {
+function normalizeEvidenceText(text: string): string {
   return text
     .normalize("NFKD")
     .replace(/[\u2018\u2019\u201A\u201B\u2032\u0060]/g, "'")
@@ -125,7 +125,7 @@ function findFlexibleWordRange(
  * Locate engnovate `result.explanation` excerpt inside passage text.
  * Uses exact → normalized → flexible word chain matching only.
  */
-export function findEvidenceRangeInPassage(
+function findEvidenceRangeInPassage(
   passage: string,
   evidenceText: string,
   allowPrefix = true,

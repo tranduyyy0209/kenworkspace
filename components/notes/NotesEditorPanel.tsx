@@ -23,7 +23,7 @@ const RichTextEditor = dynamic(
   { ssr: false },
 );
 
-export type NotesEditorPanelProps = {
+type NotesEditorPanelProps = {
   show: boolean;
   isNarrow: boolean;
   t: (key: TranslationKey) => string;

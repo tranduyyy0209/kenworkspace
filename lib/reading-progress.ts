@@ -1,15 +1,9 @@
 import { authFetch } from "@/lib/auth-context";
 import type { Highlight } from "@/components/ielts";
 import {
-  countAnsweredQuestions,
-  countCompletedParts,
-  getIeltsExamHubStatus,
-  ieltsExamHubBadgeClass,
-  ieltsExamHubRowClass,
   parseHighlights,
   parseStoredAnswers,
   serializeAnswers,
-  type IeltsExamHubStatus,
   type IeltsExamProgressEntry,
 } from "@/lib/ielts-exam-progress-shared";
 import { getNormalizedAnswer } from "@/lib/ielts-utils";
@@ -21,7 +15,7 @@ import { rawScoreToBand } from "@/lib/listening-utils";
 import type { StoredReadingExplanationEntry } from "@/lib/reading-progress-review";
 import type { ReadingAnswer } from "@/lib/reading-data";
 
-export { parseStoredAnswers, parseHighlights };
+export { parseStoredAnswers };
 
 export const READING_PART_STARTS = [1, 14, 27] as const;
 export const READING_PART_COUNTS = [13, 13, 14] as const;
@@ -35,15 +29,7 @@ export type ReadingProgressEntry = IeltsExamProgressEntry & {
   timeTakenSeconds?: number | null;
 };
 
-export type { IeltsExamHubStatus as ReadingHubStatus };
-
-export {
-  getIeltsExamHubStatus as getReadingHubStatus,
-  ieltsExamHubRowClass as readingHubRowClass,
-  ieltsExamHubBadgeClass as readingHubBadgeClass,
-};
-
-export function isPartComplete(
+function isPartComplete(
   answers: Record<number, string>,
   part: 1 | 2 | 3,
 ): boolean {
@@ -65,12 +51,6 @@ export function computePartsCompletedBitmask(
   }
   return mask;
 }
-
-export function countReadingCompletedParts(mask: number): number {
-  return countCompletedParts(mask, READING_PART_COUNT);
-}
-
-export { countAnsweredQuestions };
 
 export function computeReadingCorrectCount(
   answers: Record<number, string>,
@@ -114,7 +94,7 @@ export function computeBandFromAnswers(
   };
 }
 
-export async function getReadingProgressList(): Promise<ReadingProgressEntry[]> {
+async function getReadingProgressList(): Promise<ReadingProgressEntry[]> {
   try {
     const res = await authFetch("/api/reading/progress");
     if (!res.ok) return [];
@@ -137,7 +117,7 @@ export async function getReadingProgressMap(): Promise<
   return map;
 }
 
-export type UpsertReadingProgressInput = {
+type UpsertReadingProgressInput = {
   setId: string;
   testId: string;
   answers: Record<number, string>;
@@ -188,19 +168,7 @@ export async function upsertReadingProgress(
   }
 }
 
-// ─── Public sharing (read/write via ?author= — no login) ──
-
-export type PublicReadingListItem = {
-  username: string;
-  setId: string;
-  testId: string;
-  partsCompleted: number;
-  submittedAt: string | null;
-  highlightCount: number;
-  updatedAt: string;
-};
-
-export type PublicReadingDetail = {
+type PublicReadingDetail = {
   username: string;
   setId: string;
   testId: string;
@@ -213,25 +181,6 @@ export type PublicReadingDetail = {
   correctAnswers?: Record<number, ReadingAnswer>;
   timeTakenSeconds?: number | null;
 };
-
-export async function getPublicReadingList(): Promise<PublicReadingListItem[]> {
-  try {
-    const res = await fetch("/api/reading/public", { cache: "no-store" });
-    if (!res.ok) return [];
-    const data = await res.json();
-    if (!Array.isArray(data)) return [];
-    return data.filter(
-      (r): r is PublicReadingListItem =>
-        r != null &&
-        typeof r === "object" &&
-        typeof (r as PublicReadingListItem).username === "string" &&
-        typeof (r as PublicReadingListItem).setId === "string" &&
-        typeof (r as PublicReadingListItem).testId === "string",
-    );
-  } catch {
-    return [];
-  }
-}
 
 export async function getPublicReading(
   username: string,
@@ -283,7 +232,7 @@ export async function getPublicReading(
   }
 }
 
-export type UpsertPublicReadingInput = {
+type UpsertPublicReadingInput = {
   username: string;
   setId: string;
   testId: string;
@@ -334,14 +283,4 @@ export async function upsertPublicReading(
   } catch {
     return false;
   }
-}
-
-/** @deprecated use upsertPublicReading */
-export async function upsertPublicReadingHighlights(input: {
-  username: string;
-  setId: string;
-  testId: string;
-  highlights: Highlight[];
-}): Promise<boolean> {
-  return upsertPublicReading(input);
 }

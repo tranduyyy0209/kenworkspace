@@ -5,7 +5,7 @@ import { getPracticeSectionsByType } from "@/lib/reading-practice-by-type";
 import { answerKeyFor } from "@/lib/ielts-mistakes/answer-key.server";
 
 /** One paragraph to give a heading to (the answer stays on the server). */
-export type HeadingDrill = {
+type HeadingDrill = {
   id: string;
   label: string;
   title: string;
@@ -69,10 +69,6 @@ function allDrills(): DrillWithAnswer[] {
   }
   cache = drills;
   return drills;
-}
-
-export function headingDrillIds(): string[] {
-  return allDrills().map((d) => d.id);
 }
 
 /** A drill the user has not done (random), or any when all are done. */

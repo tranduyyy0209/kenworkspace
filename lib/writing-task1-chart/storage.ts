@@ -2,7 +2,7 @@ import type { Task1ChartSpec } from "@/lib/writing-task1-chart/types";
 import { parseTask1ChartSpec } from "@/lib/writing-task1-chart/types";
 import { renderTask1ChartSvg } from "@/lib/writing-task1-chart/render-svg";
 
-export const CHART_SPEC_PREFIX = "chartjson:";
+const CHART_SPEC_PREFIX = "chartjson:";
 
 export function encodeChartSpecUrl(spec: Task1ChartSpec): string {
   return `${CHART_SPEC_PREFIX}${JSON.stringify(spec)}`;
@@ -21,7 +21,7 @@ export function parseChartSpecUrl(url: string): Task1ChartSpec | null {
   }
 }
 
-export function svgToDataUrl(svg: string): string {
+function svgToDataUrl(svg: string): string {
   const encoded =
     typeof btoa !== "undefined"
       ? btoa(unescape(encodeURIComponent(svg)))

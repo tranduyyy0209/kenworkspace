@@ -1,7 +1,7 @@
 import type { ReadingQuestionBlock } from "@/lib/reading-content";
 import { collectQuestionNumbersFromBlock } from "@/lib/reading-intro-parse";
 
-export type ReadingBlockTypeKey =
+type ReadingBlockTypeKey =
   | "yesNoNg"
   | "trueFalseNg"
   | "multipleChoice"
@@ -14,7 +14,7 @@ export type ReadingBlockTypeKey =
   | "matchingHeadings"
   | "matchingFeatures";
 
-export function readingBlockTypeKey(
+function readingBlockTypeKey(
   block: ReadingQuestionBlock,
 ): ReadingBlockTypeKey | null {
   switch (block.type) {

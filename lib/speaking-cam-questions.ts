@@ -2,7 +2,6 @@ import type { SpeakingPartContent } from "@/lib/speaking-cam-content";
 import type { GeneratedSpeakingExam } from "@/lib/ielts-speaking-exam-segments";
 import type {
   SpeakingPart,
-  SpeakingQuestion,
   SpeakingQuestionWithTopic,
 } from "@/lib/ielts-speaking-storage";
 
@@ -96,17 +95,6 @@ export function camExamFromContent(
   };
 }
 
-export function camQuestionLabel(q: SpeakingQuestion): string {
-  const m = q.id.match(/:p([123]):q(\d+)$/);
-  if (!m) return q.text.slice(0, 40);
-  return `Part ${m[1]} · Q${m[2]}`;
-}
-
 export function camTutorSharePath(setId: string, testId: string): string {
   return `/ielts-speaking/cam/${encodeURIComponent(setId)}/${encodeURIComponent(testId)}`;
-}
-
-/** Aggregated recording view for tutors (recordings only; notes live on the test page too). */
-export function camRecordingsSharePath(setId: string, testId: string): string {
-  return `/ielts-speaking/cam/share/${encodeURIComponent(setId)}/${encodeURIComponent(testId)}`;
 }

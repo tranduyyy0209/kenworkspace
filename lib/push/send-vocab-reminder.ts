@@ -167,7 +167,7 @@ function pickBodyForPush(item: VocabItem, exampleSlot: number): string {
 }
 
 /** Vocab push cadence — one batch (up to 2 words) per bucket. */
-export const VOCAB_PUSH_BUCKET_MINUTES = 30;
+const VOCAB_PUSH_BUCKET_MINUTES = 30;
 
 function vocabPushBucket(minuteStep: number): string {
   const tz = getCalendarEventStorageTimeZone();
@@ -184,7 +184,7 @@ function vocabPushBucket(minuteStep: number): string {
  * Dedup bucket: floor current time to the nearest 30-minute mark (:00, :30).
  * Prevents duplicate sends if the cron is called multiple times within the same window.
  */
-export function thirtyMinuteBucket(): string {
+function thirtyMinuteBucket(): string {
   return vocabPushBucket(VOCAB_PUSH_BUCKET_MINUTES);
 }
 
@@ -672,7 +672,7 @@ async function runVocabReminderSweepImpl(
   };
 }
 
-export type VocabTestPushResult = {
+type VocabTestPushResult = {
   sent: number;
   failed: number;
   skipped: string;

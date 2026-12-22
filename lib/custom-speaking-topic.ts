@@ -8,15 +8,11 @@ import type {
 
 export const TOPIC_SHARED_TEST_ID = "main";
 
-export function topicSharePath(topicId: string): string {
-  return `/ielts-speaking/topic/share/${encodeURIComponent(topicId)}`;
-}
-
 export function topicPracticePath(topicId: string): string {
   return `/ielts-speaking/${encodeURIComponent(topicId)}`;
 }
 
-export function questionsToPartContent(
+function questionsToPartContent(
   questions: SpeakingQuestion[],
 ): SpeakingPartContent {
   const byPart = (part: SpeakingPart) =>
@@ -35,7 +31,7 @@ export function questionsToPartContent(
   };
 }
 
-export type TopicPaginatedQuestion = {
+type TopicPaginatedQuestion = {
   questionId: string;
   part: SpeakingPart;
   number: number;

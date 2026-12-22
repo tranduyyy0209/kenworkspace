@@ -14,7 +14,7 @@ import { authFetch } from "@/lib/auth-context";
 import { WATCH_PROVIDER_PIN_KEY } from "@/lib/route-provider-pins";
 import { MEETS_ROOM_NAME_RE } from "@/lib/meets-recent-rooms";
 
-export type WatchPartySession = {
+type WatchPartySession = {
     token: string;
     serverUrl: string;
     displayName: string;

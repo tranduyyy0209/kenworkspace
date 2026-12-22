@@ -7,8 +7,8 @@ import {
   questionRangeFromBlock,
 } from "@/lib/reading-intro-parse";
 
-export const READING_PRACTICE_MIN_CAM = 10;
-export const READING_PRACTICE_MAX_CAM = 21;
+const READING_PRACTICE_MIN_CAM = 10;
+const READING_PRACTICE_MAX_CAM = 21;
 
 import {
   READING_PRACTICE_TYPES,
@@ -17,9 +17,8 @@ import {
   type ReadingPracticeTypeSlug,
 } from "@/lib/reading-practice-types";
 export { READING_PRACTICE_TYPES, isReadingPracticeTypeSlug };
-export type { ReadingPracticeTypeMeta, ReadingPracticeTypeSlug };
 
-export type ReadingPracticeSection = {
+type ReadingPracticeSection = {
   setId: string;
   testId: string;
   part: 1 | 2 | 3;
@@ -136,19 +135,8 @@ export function getReadingPracticeSections(
   return catalog[type] ?? [];
 }
 
-export function getAllReadingPracticeSections(): ReadingPracticeSection[] {
-  return READING_PRACTICE_TYPES.flatMap((t) => catalog[t.slug] ?? []);
-}
-
 export function getReadingPracticeTypeMeta(
   type: ReadingPracticeTypeSlug,
 ): ReadingPracticeTypeMeta | undefined {
   return READING_PRACTICE_TYPES.find((t) => t.slug === type);
-}
-
-
-export function formatReadingPracticeSectionLabel(
-  section: ReadingPracticeSection,
-): string {
-  return `${section.examLabel} · ${section.testLabel} · Passage ${section.part} · Questions ${section.questionStart}–${section.questionEnd}`;
 }

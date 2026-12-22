@@ -214,20 +214,3 @@ export function resolveIeltsHubCardProgress(
       return null;
   }
 }
-
-export function ieltsHubProgressBadgeClass(
-  status: IeltsExamHubStatus,
-): string {
-  switch (status) {
-    case "in_progress":
-      return "bg-amber-500/95 text-white";
-    case "done_strong":
-      return "bg-emerald-600/95 text-white";
-    case "done_mid":
-      return "bg-lime-600/95 text-white";
-    case "done_weak":
-      return "bg-orange-500/95 text-white";
-    default:
-      return "bg-zinc-700/90 text-white";
-  }
-}

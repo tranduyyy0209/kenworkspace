@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-export type TtsDiskCacheKey = {
+type TtsDiskCacheKey = {
   text: string;
   voice: string;
   model: string;
@@ -29,7 +29,7 @@ function cacheFilePath(input: TtsDiskCacheKey): string {
   return path.join(cacheDir(), `${hashTtsInput(input)}.mp3`);
 }
 
-export function isOpenAiTtsDiskCacheEnabled(): boolean {
+function isOpenAiTtsDiskCacheEnabled(): boolean {
   return process.env.OPENAI_TTS_DISK_CACHE !== "0";
 }
 

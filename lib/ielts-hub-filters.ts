@@ -5,11 +5,9 @@ import {
   SPEAKING_PART1_TOPICS,
   SPEAKING_PART2_TYPES,
   SPEAKING_PART3_TOPICS,
-  SPEAKING_PRACTICE_TOPICS,
   SpeakingPart1TopicId,
   SpeakingPart2TypeId,
   SpeakingPart3TopicId,
-  SpeakingPracticeTopicId,
 } from "@/lib/speaking-hub-metadata";
 import {
   WRITING_TASK1_TYPES,
@@ -247,16 +245,6 @@ export function ieltsHubPassageCounts(
   return counts;
 }
 
-export function ieltsHubQuestionTypeLabels(cards: IeltsHubCard[]): string[] {
-  const labels = new Set<string>();
-  for (const card of cards) {
-    for (const label of card.questionTypes) {
-      if (label.trim()) labels.add(label);
-    }
-  }
-  return [...labels].sort((a, b) => a.localeCompare(b));
-}
-
 export function speakingPart1TopicCounts(
   sectionCards: IeltsHubCard[],
 ): Array<{ id: SpeakingPart1TopicId; label: string; count: number }> {
@@ -307,26 +295,6 @@ export function speakingPart3TopicCounts(
     }
   }
   return SPEAKING_PART3_TOPICS.map((t) => ({
-    id: t.id,
-    label: t.label,
-    count: counts.get(t.id) ?? 0,
-  }));
-}
-
-export function speakingPracticeTopicCounts(
-  cards: IeltsHubCard[],
-): Array<{ id: SpeakingPracticeTopicId; label: string; count: number }> {
-  const counts = new Map<SpeakingPracticeTopicId, number>();
-  for (const card of cards) {
-    if (card.kind !== "section" && card.kind !== "full") continue;
-    for (const id of card.speakingPracticeTopicIds ?? []) {
-      counts.set(
-        id as SpeakingPracticeTopicId,
-        (counts.get(id as SpeakingPracticeTopicId) ?? 0) + 1,
-      );
-    }
-  }
-  return SPEAKING_PRACTICE_TOPICS.map((t) => ({
     id: t.id,
     label: t.label,
     count: counts.get(t.id) ?? 0,

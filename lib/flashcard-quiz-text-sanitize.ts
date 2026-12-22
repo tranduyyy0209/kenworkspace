@@ -1,7 +1,7 @@
 import { stripInlineIpaFromHeadword } from "@/lib/flashcard-display";
 
 /** Decode common HTML entities in flashcard / quiz strings. */
-export function decodeQuizHtmlEntities(raw: string): string {
+function decodeQuizHtmlEntities(raw: string): string {
   return raw
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")
@@ -13,7 +13,7 @@ export function decodeQuizHtmlEntities(raw: string): string {
 }
 
 /** Remove IPA and phonetic brackets from learner-facing quiz text. */
-export function stripQuizIpa(text: string): string {
+function stripQuizIpa(text: string): string {
   return text
     .replace(/\s*\/[^/\s][^/]*\/\s*/g, " ")
     .replace(/\s*\[[^\]\s][^\]]*\]\s*/g, " ")
@@ -21,7 +21,7 @@ export function stripQuizIpa(text: string): string {
 }
 
 /** `genre s/ types/ kinds` → `genres`; `word / alt / alt2` → first word + s if plural hint. */
-export function collapseSlashWordVariants(text: string): string {
+function collapseSlashWordVariants(text: string): string {
   return text
     .replace(
       /\b([\p{L}]+)\s+s\/\s*(?:[\p{L}]+\s*\/\s*)+[\p{L}]+/giu,
@@ -32,7 +32,7 @@ export function collapseSlashWordVariants(text: string): string {
 }
 
 /** Strip POS-only parens and empty metadata chunks. */
-export function stripQuizPosMetadata(text: string): string {
+function stripQuizPosMetadata(text: string): string {
   let s = text;
   s = s.replace(/\(\s*(?:n|v|adj|adv|phr|prep|conj|det|pron)\.\s*\)/gi, " ");
   s = s.replace(/\(\s*(?:noun|verb|adjective|adverb|phrase)\.?\s*\)/gi, " ");
@@ -76,7 +76,7 @@ export function quizTextHasIpa(text: string): boolean {
 }
 
 /** Vietnamese letters (including đ/Đ) — practice MC must never show these. */
-export const QUIZ_VIETNAMESE_CHARS =
+const QUIZ_VIETNAMESE_CHARS =
   /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ]/;
 
 export function quizTextHasVietnamese(text: string): boolean {

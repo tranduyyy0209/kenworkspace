@@ -6,7 +6,7 @@ import { KenChessboard, KenChessboardSkeleton } from "@/components/chess/ken-che
 
 // All board modes now use sidebar-left + board-right layout with no top header bar.
 
-export function computeChessBoardSize(): number {
+function computeChessBoardSize(): number {
   if (typeof window === "undefined") return 400;
   // Play game: board + player rows (2×40) + gaps + padding
   const fromHeight = window.innerHeight - 40 * 2 - 48 - 24;
@@ -17,7 +17,7 @@ export function computeChessBoardSize(): number {
 }
 
 /** Puzzle solve: matches compact sidebar + gap-3/4 + max-w-6xl shell (skeleton / fallback only). */
-export function computePuzzleSolveChessBoardSize(): number {
+function computePuzzleSolveChessBoardSize(): number {
   if (typeof window === "undefined") return 400;
   const sidebarW = window.innerWidth < 640 ? 184 : window.innerWidth >= 1024 ? 224 : 208;
   const shellW = Math.min(window.innerWidth, 1152);
@@ -31,7 +31,7 @@ export function computePuzzleSolveChessBoardSize(): number {
 /**
  * Endgame trainer: left sidebar ~200px, board fills rest.
  */
-export function computeEndgameChessBoardSize(): number {
+function computeEndgameChessBoardSize(): number {
   if (typeof window === "undefined") return 440;
   const sidebarW = window.innerWidth < 640 ? 208 : 256;
   const fromHeight = window.innerHeight - 48;
@@ -44,7 +44,7 @@ export function computeEndgameChessBoardSize(): number {
  * left side and p-4 (32px) / p-6 (48px) outer padding. On md+ a right
  * panel ~288px wide takes additional space in a flex-row layout.
  */
-export function computeGameReviewBoardSize(): number {
+function computeGameReviewBoardSize(): number {
   if (typeof window === "undefined") return 400;
   const evalBarOverhead = 20 + 8; // w-5 + gap-2
   const hPad = window.innerWidth >= 768 ? 48 : 32; // p-6 on md, p-4 mobile
@@ -58,7 +58,7 @@ export function computeGameReviewBoardSize(): number {
 /**
  * Opening trainer practice: left sidebar ~256px, board fills rest.
  */
-export function computeOpeningChessBoardSize(): number {
+function computeOpeningChessBoardSize(): number {
   if (typeof window === "undefined") return 360;
   const sidebarW = window.innerWidth < 640 ? 208 : 256;
   const fromHeight = window.innerHeight - 48;
@@ -67,16 +67,11 @@ export function computeOpeningChessBoardSize(): number {
 }
 
 /** Kept for backward compat — same as opening. */
-export function computeOpeningExploreChessBoardSize(): number {
+function computeOpeningExploreChessBoardSize(): number {
   return computeOpeningChessBoardSize();
 }
 
-// Legacy constants — kept for components that still reference them.
-export const HEADER_HEIGHT = 0;
-export const PLAYER_ROW_HEIGHT = 40;
-export const PADDING = 24;
-
-export type ChessBoardSizePreset =
+type ChessBoardSizePreset =
   | "default"
   | "gameReview"
   | "endgame"
@@ -84,7 +79,7 @@ export type ChessBoardSizePreset =
   | "openingExplore"
   | "puzzleSolve";
 
-export function computeBoardSizeForPreset(preset: ChessBoardSizePreset): number {
+function computeBoardSizeForPreset(preset: ChessBoardSizePreset): number {
   if (preset === "gameReview") return computeGameReviewBoardSize();
   if (preset === "endgame") return computeEndgameChessBoardSize();
   if (preset === "openingExplore") return computeOpeningExploreChessBoardSize();
@@ -94,7 +89,7 @@ export function computeBoardSizeForPreset(preset: ChessBoardSizePreset): number 
 }
 
 /** Viewport-based size only; ignores parent/sibling layout. */
-export function useChessBoardSize(preset: ChessBoardSizePreset = "default"): number {
+function useChessBoardSize(preset: ChessBoardSizePreset = "default"): number {
   const [size, setSize] = useState(0);
   useLayoutEffect(() => {
     const sync = () => setSize(computeBoardSizeForPreset(preset));

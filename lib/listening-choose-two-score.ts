@@ -40,7 +40,7 @@ export function collectChooseTwoPairsFromPartContent(
 }
 
 /** Consecutive questions sharing the same A–E letter set in the answer key. */
-export function detectListeningChooseTwoPairs(
+function detectListeningChooseTwoPairs(
   correctAnswers: Record<number, string | string[]>,
 ): ChooseTwoPair[] {
   const keys = Object.keys(correctAnswers)
@@ -65,7 +65,7 @@ export function detectListeningChooseTwoPairs(
   return pairs;
 }
 
-export function resolveListeningChooseTwoPairs(
+function resolveListeningChooseTwoPairs(
   correctAnswers: Record<number, string | string[]>,
   fromPartContent?: ChooseTwoPair[],
 ): ChooseTwoPair[] {
@@ -87,7 +87,7 @@ function getPairForQuestion(
   return pairs.find(([a, b]) => a === qNum || b === qNum) ?? null;
 }
 
-export function correctLettersForChooseTwoPair(
+function correctLettersForChooseTwoPair(
   correctAnswers: Record<number, string | string[]>,
   primary: number,
   secondary: number,
@@ -111,7 +111,7 @@ export function correctLettersForChooseTwoPair(
 }
 
 /** IELTS: each correct letter counts once across the two boxes (order-free). */
-export function scoreListeningChooseTwoPair(
+function scoreListeningChooseTwoPair(
   answers: Record<number, string>,
   correctLetters: string[],
   primary: number,
@@ -236,15 +236,4 @@ export function formatListeningResultCorrectAnswer(
     }
   }
   return formatCorrectAnswer(ans);
-}
-
-/** @deprecated Use resolveListeningChooseTwoPairs + getPairForQuestion. */
-export function getListeningChooseTwoPairForQuestion(
-  qNum: number,
-  correctAnswers: Record<number, string | string[]>,
-): ChooseTwoPair | null {
-  return getPairForQuestion(
-    qNum,
-    resolveListeningChooseTwoPairs(correctAnswers),
-  );
 }

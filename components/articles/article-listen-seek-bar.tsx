@@ -10,7 +10,7 @@ import {
 import { createPortal } from "react-dom";
 import { formatMediaTime } from "@/lib/format-media-time";
 
-export type ArticleListenSeekBarProps = {
+type ArticleListenSeekBarProps = {
   /** 0–1 playback position */
   progress: number;
   /** 0–1 audio loaded (optional, YouTube-style gray→light green→dark green) */

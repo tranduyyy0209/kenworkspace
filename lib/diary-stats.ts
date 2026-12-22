@@ -70,7 +70,7 @@ export function countDiaryGoalWords(html: string): number {
   return countPlainTextWords(text);
 }
 
-export type DiaryStreakInfo = {
+type DiaryStreakInfo = {
   streak: number;
   wroteToday: boolean;
   atRisk: boolean;
@@ -100,12 +100,12 @@ export function computeDiaryStreak(
   };
 }
 
-export type DiaryEntryWords = {
+type DiaryEntryWords = {
   diaryDate: string | null;
   body: string;
 };
 
-export function wordsForDiaryDate(
+function wordsForDiaryDate(
   entries: DiaryEntryWords[],
   ymd: string,
 ): number {

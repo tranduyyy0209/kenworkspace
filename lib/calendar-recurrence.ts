@@ -1,4 +1,4 @@
-export type CalendarSeriesEvent = {
+type CalendarSeriesEvent = {
   id: string;
   title: string;
   startTime?: string;
@@ -14,7 +14,7 @@ export function newRecurrenceGroupId(): string {
   return `rec_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export function seriesSignature(
+function seriesSignature(
   ev: Pick<CalendarSeriesEvent, "title" | "startTime" | "endTime" | "color">,
 ): string {
   return [ev.title.trim(), ev.startTime ?? "", ev.endTime ?? "", ev.color].join("\0");

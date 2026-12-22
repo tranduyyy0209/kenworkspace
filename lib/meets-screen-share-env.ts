@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
  * - no-api: `getDisplayMedia` missing (common on mobile WebViews / older Safari).
  * - in-app-browser: Facebook/Messenger/Instagram/TikTok embedded browsers block capture.
  */
-export type MeetsScreenShareBlockReason = "none" | "no-api" | "in-app-browser";
+type MeetsScreenShareBlockReason = "none" | "no-api" | "in-app-browser";
 
 export function getMeetsScreenShareBlockReason(): MeetsScreenShareBlockReason {
   if (typeof navigator === "undefined") return "no-api";

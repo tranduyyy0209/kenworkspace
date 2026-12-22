@@ -3,7 +3,6 @@
 import Image from "next/image";
 import Link from "next/link";
 import {
-  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -1005,13 +1004,5 @@ export function EngooDailyNewsHomeInner({
         )}
       </main>
     </div>
-  );
-}
-
-export function EngooDailyNewsHome() {
-  return (
-    <Suspense fallback={<HomeSkeleton layout="featured" />}>
-      <EngooDailyNewsHomeInner />
-    </Suspense>
   );
 }

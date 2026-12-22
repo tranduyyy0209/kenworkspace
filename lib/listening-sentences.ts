@@ -5,7 +5,7 @@
  * matched to sentences by position.
  */
 
-export function stripHtml(html: string): string {
+function stripHtml(html: string): string {
     return html
         .replace(/<[^>]+>/g, "")
         .replace(/&mdash;/g, "—")
@@ -20,7 +20,7 @@ export function stripHtml(html: string): string {
 }
 
 /** Strip "SPEAKER NAME: " label and embedded IELTS question-number markers (e.g. fish1 → fish). */
-export function cleanSentenceText(text: string): string {
+function cleanSentenceText(text: string): string {
     return text
         .replace(/^[A-Z][A-Z0-9\s/'-]+:\s*/, "")
         .replace(/([a-zA-Z])(\d{1,2})(?=[^a-zA-Z0-9]|$)/g, "$1")

@@ -33,6 +33,3 @@ export function useMeetsCamera1080Resolution() {
         };
     }, [room]);
 }
-
-/** @deprecated Dùng useMeetsCamera1080Resolution */
-export const useMeetsCamera720Resolution = useMeetsCamera1080Resolution;

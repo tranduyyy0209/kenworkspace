@@ -1,41 +1,6 @@
-/**
- * Forgiving streak algorithm — computes a user's current/longest streak from
- * raw daily completion counts. Pure function so it can be unit-tested without
- * a DB.
- *
- * Rules (matches the spec in components/daily-tasks):
- *   - A day is "complete" if completedTaskCount >= ceil(templateCount * threshold / 100)
- *     (default threshold 100% — every task done).
- *   - Walking back from `today` (today inclusive):
- *       - Today incomplete is OK (mid-day) — anchor effective start at yesterday
- *         instead of breaking immediately.
- *       - 2 consecutive non-complete days → break.
- *       - 1 miss inside any rolling 7-day window is OK; a 2nd miss inside the
- *         same window → break. ("Never miss twice" / Atomic Habits.)
- *   - Status:
- *       'active'        — last activity was today or yesterday, no warning
- *       'at_risk'       — used the 7-day window's 1 miss budget
- *       'broken'        — current_streak === 0 AND there was activity in the
- *                         last 14 days
- *       'never_started' — no recent activity (new user)
- *
- * Caller is responsible for converting to the user's local date *before*
- * passing into this function — everything here is in plain `YYYY-MM-DD`
- * strings, no timezone math.
- *
- * Sick day / travel mode were intentionally removed (see streak_v3_remove_freezes.sql)
- * because the 1-miss/7-day rule already covers those cases for personal use,
- * and quota tracking added complexity with little value at single-user scale.
- */
 
-export type DayCompletion = {
-    /** YYYY-MM-DD in user's local timezone */
-    date: string;
-    /** distinct completed task_keys on this date */
-    completedCount: number;
-};
 
-export type StreakInput = {
+type StreakInput = {
     today: string; // YYYY-MM-DD
     completionsByDate: Map<string, number>; // date -> distinctCompletedTaskCount
     templateCount: number; // current number of tasks in the user's template

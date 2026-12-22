@@ -10,7 +10,7 @@ import {
 } from "@/lib/speaking-cam-questions";
 import { camQuestionHasMockRecording } from "@/lib/speaking-cam-recording-status";
 
-export type CamRecordingBackfillItem = {
+type CamRecordingBackfillItem = {
   questionId: string;
   part: "1" | "2" | "3";
   number: number;

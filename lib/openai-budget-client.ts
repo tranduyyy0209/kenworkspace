@@ -6,7 +6,7 @@ let cachedAt = 0;
 
 const CACHE_MS = 30_000;
 
-export async function fetchOpenAiBudgetStatus(
+async function fetchOpenAiBudgetStatus(
   force = false,
 ): Promise<OpenAiBudgetStatus | null> {
   const now = Date.now();

@@ -118,7 +118,3 @@ export function useQuestionExplanation({
     isOpen: state.status === "success" || state.status === "loading" || state.status === "error",
   };
 }
-
-export function clearAllExplanationClientCache() {
-  clientCache.clear();
-}

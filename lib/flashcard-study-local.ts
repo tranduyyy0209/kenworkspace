@@ -1,16 +1,9 @@
 /** Client-only study state: user sentences + daily production log. */
 
 import { dailyTaskLocalDate } from "@/lib/daily-task-date";
-
-const SENTENCES_KEY = "flashcard_user_sentences_v1";
 const DAILY_KEY_PREFIX = "flashcard_daily_production_v1";
-const SENTENCE_FEEDBACK_KEY = "flashcard_sentence_feedback_v1";
-
-export const FLASHCARD_MAX_ACTIVE_PER_SET = 5;
-/** @deprecated UI no longer enforces a daily target */
-export const FLASHCARD_DAILY_TARGET = 3;
 /** Minimum trimmed length for a sentence to count as production. */
-export const FLASHCARD_MIN_SENTENCE_LEN = 8;
+const FLASHCARD_MIN_SENTENCE_LEN = 8;
 
 function todayKey(): string {
   return dailyTaskLocalDate();
@@ -27,19 +20,6 @@ type DailyProduction = {
   reverseDoneCardIds: string[];
   gapDoneCardIds: string[];
   dailyReviewDone: boolean;
-};
-
-type SentenceFeedback = {
-  status?: "good" | "minor" | "wrong";
-  headline?: string;
-  spelling?: string;
-  grammar?: string;
-  tip?: string;
-  /** @deprecated */
-  feedback?: string;
-  overallOk: boolean;
-  corrected: string;
-  checkedAt: string;
 };
 
 function readDaily(): DailyProduction {
@@ -101,49 +81,9 @@ function writeDaily(data: DailyProduction): void {
   localStorage.setItem(dailyStorageKey(), JSON.stringify(data));
 }
 
-function readSentences(): Record<string, string> {
-  if (typeof window === "undefined") return {};
-  try {
-    const raw = localStorage.getItem(SENTENCES_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(parsed)) {
-      if (typeof v === "string") out[k] = v;
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-function writeSentences(map: Record<string, string>): void {
-  if (typeof window === "undefined") return;
-  localStorage.setItem(SENTENCES_KEY, JSON.stringify(map));
-}
-
-export function getUserSentence(cardId: string): string {
-  return readSentences()[cardId] ?? "";
-}
-
-export function setUserSentence(cardId: string, text: string): void {
-  const map = readSentences();
-  const trimmed = text.trim();
-  if (!trimmed) {
-    delete map[cardId];
-  } else {
-    map[cardId] = trimmed;
-  }
-  writeSentences(map);
-}
-
 export function isCardUsedToday(cardId: string): boolean {
   const d = readDaily();
   return d.usedCardIds.includes(cardId);
-}
-
-export function wasRecallCorrectToday(cardId: string): boolean {
-  return readDaily().recallCardIds.includes(cardId);
 }
 
 /** Sentence production or self-reported recall counts toward daily target. */
@@ -175,74 +115,6 @@ export function markCardProductionToday(
   }
   writeDaily(d);
   dispatchDailyUpdated();
-}
-
-export function markDailyReviewComplete(): void {
-  const d = readDaily();
-  d.dailyReviewDone = true;
-  writeDaily(d);
-  dispatchDailyUpdated();
-}
-
-export function resetDailyReviewDone(): void {
-  const d = readDaily();
-  d.dailyReviewDone = false;
-  writeDaily(d);
-  dispatchDailyUpdated();
-}
-
-export function isDailyReviewDone(): boolean {
-  return readDaily().dailyReviewDone;
-}
-
-export function getDailyQuizProgress(cardIds: string[]): {
-  mc: number;
-  reverse: number;
-  gap: number;
-  total: number;
-} {
-  const d = readDaily();
-  const inSet = new Set(cardIds);
-  const total = cardIds.length;
-  const mc = d.mcDoneCardIds.filter((id) => inSet.has(id)).length;
-  const reverse = d.reverseDoneCardIds.filter((id) => inSet.has(id)).length;
-  const gap = d.gapDoneCardIds.filter((id) => inSet.has(id)).length;
-  return { mc, reverse, gap, total };
-}
-
-export function getSentenceFeedback(cardId: string): SentenceFeedback | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = localStorage.getItem(SENTENCE_FEEDBACK_KEY);
-    if (!raw) return null;
-    const map = JSON.parse(raw) as Record<string, SentenceFeedback>;
-    return map[cardId] ?? null;
-  } catch {
-    return null;
-  }
-}
-
-export function setSentenceFeedback(
-  cardId: string,
-  fb: Omit<SentenceFeedback, "checkedAt">,
-): void {
-  if (typeof window === "undefined") return;
-  try {
-    const raw = localStorage.getItem(SENTENCE_FEEDBACK_KEY);
-    const map = raw
-      ? (JSON.parse(raw) as Record<string, SentenceFeedback>)
-      : {};
-    map[cardId] = { ...fb, checkedAt: new Date().toISOString() };
-    localStorage.setItem(SENTENCE_FEEDBACK_KEY, JSON.stringify(map));
-  } catch {
-    /* ignore */
-  }
-}
-
-export function countProductionToday(activeCardIds: string[]): number {
-  const d = readDaily();
-  const active = new Set(activeCardIds);
-  return d.usedCardIds.filter((id) => active.has(id)).length;
 }
 
 export function sentenceCountsAsProduction(text: string): boolean {

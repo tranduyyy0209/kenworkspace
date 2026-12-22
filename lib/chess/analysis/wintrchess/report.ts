@@ -11,7 +11,7 @@ import { getOpeningName } from "./utils/opening";
 import { getMoveAccuracy } from "./accuracy";
 import { classify } from "./classify";
 
-export interface GameAnalysis {
+interface GameAnalysis {
   stateTree: StateTreeNode;
 }
 

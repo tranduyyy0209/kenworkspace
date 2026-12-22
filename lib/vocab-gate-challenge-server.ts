@@ -20,8 +20,6 @@ import {
   type VocabGateChallenge,
 } from "@/lib/vocab-gate-challenge";
 
-export type { VocabGateChallenge };
-
 function vocabItemToChallenge(item: {
   word: string;
   explanation?: string;
@@ -146,7 +144,7 @@ async function syncGateRowFromChallenge(
 }
 
 /** Overlay live flashcard (or IELTS) data onto a pending gate row. */
-export async function hydrateVocabGateChallengeFromLive(
+async function hydrateVocabGateChallengeFromLive(
   db: SupabaseClient,
   userId: string,
   gateRow: VocabPushGateRow,

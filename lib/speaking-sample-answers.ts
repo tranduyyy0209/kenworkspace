@@ -28,7 +28,7 @@ export type SampleAnswer = {
   segments: SampleAnswerSegment[];
 };
 
-export type SampleAnswersBundle = {
+type SampleAnswersBundle = {
   samples: SampleAnswer[];
   generatedAt: string;
   part?: SpeakingPart;
@@ -61,7 +61,7 @@ export function sampleAnswerWordCount(sample: SampleAnswer): number {
   return sampleAnswerFullText(sample).split(/\s+/).filter(Boolean).length;
 }
 
-export function sampleAnswerFullText(sample: SampleAnswer): string {
+function sampleAnswerFullText(sample: SampleAnswer): string {
   return sample.segments.map((s) => s.text).join(" ");
 }
 
@@ -71,7 +71,7 @@ export function minSampleAnswerWords(part: SpeakingPart): number {
   return 34;
 }
 
-export function minPart2SegmentWords(
+function minPart2SegmentWords(
   type: SampleAnswerPart2SegmentType,
 ): number {
   switch (type) {
@@ -86,12 +86,12 @@ export function minPart2SegmentWords(
   }
 }
 
-export function sampleAnswerSentenceCount(sample: SampleAnswer): number {
+function sampleAnswerSentenceCount(sample: SampleAnswer): number {
   const text = sampleAnswerFullText(sample);
   return text.split(/[.!?]+/).filter((s) => s.trim().length > 4).length;
 }
 
-export function minSampleAnswerSentences(part: SpeakingPart): number {
+function minSampleAnswerSentences(part: SpeakingPart): number {
   if (part === "2") return 8;
   if (part === "3") return 5;
   return 3;
@@ -138,7 +138,7 @@ export function isSampleAnswerBand65Quality(
   return true;
 }
 
-export function isSampleAnswerLongEnough(
+function isSampleAnswerLongEnough(
   sample: SampleAnswer,
   part: SpeakingPart,
 ): boolean {
@@ -160,7 +160,7 @@ export function isSampleAnswerLongEnough(
   );
 }
 
-export function cacheKeyForSampleAnswers(
+function cacheKeyForSampleAnswers(
   questionId: string,
   part: SpeakingPart,
 ): string {

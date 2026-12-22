@@ -8,7 +8,7 @@ import type { ListeningTranscriptPartTimeline } from "@/lib/listening-transcript
 
 const AUDIO_BASE = "https://pub-07cb27fc21e14030b9a45e98dc04b6ee.r2.dev";
 
-export function audioUrl(setId: string, testId: string, part: number): string {
+function audioUrl(setId: string, testId: string, part: number): string {
     const book = setId.replace("cambridge-", "");
     const testNum = testId.replace("test-", "");
     return `${AUDIO_BASE}/cambridge-${book}/test-${testNum}/part-${part}.mp3`;
@@ -38,7 +38,7 @@ export function useAudioSrc(urls: string[]): [string, () => void] {
     return [urls[i] ?? "", onError];
 }
 
-export { parseTranscriptSentences, type Sentence } from "@/lib/listening-sentences";
+export { parseTranscriptSentences } from "@/lib/listening-sentences";
 import { parseTranscriptSentences, type Sentence } from "@/lib/listening-sentences";
 
 type SentencePhase = "ready" | "playing" | "paused" | "checked";
@@ -50,7 +50,7 @@ type Props = {
     part: number;
 };
 
-export function fmt(s: number): string {
+function fmt(s: number): string {
     if (!isFinite(s) || s < 0) return "0:00";
     const m = Math.floor(s / 60);
     const sec = Math.floor(s % 60);

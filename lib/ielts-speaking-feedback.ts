@@ -24,10 +24,6 @@ export const speakingFeedbackRequestSchema = z
     message: "audioPath or transcript required",
   });
 
-export type SpeakingFeedbackRequest = z.infer<
-  typeof speakingFeedbackRequestSchema
->;
-
 function parseBandValue(raw: unknown): number {
   if (typeof raw === "number" && Number.isFinite(raw)) {
     return clampIeltsBand(raw);
@@ -96,7 +92,7 @@ export type SpeakingFeedbackResult = {
   improved_answer: string;
 };
 
-export function listSpeakingCriterionBands(
+function listSpeakingCriterionBands(
   criteria: SpeakingFeedbackResult["criteria"],
 ): number[] {
   return [
@@ -167,18 +163,6 @@ export type SpeakingCriteriaBandAverages = {
   grammatical_range: number;
   pronunciation: number;
 };
-
-export function criteriaBandsFromFeedback(
-  feedback: SpeakingFeedbackResult | null | undefined,
-): SpeakingCriteriaBandAverages | null {
-  if (!feedback) return null;
-  return {
-    fluency_coherence: feedback.criteria.fluency_coherence.band,
-    lexical_resource: feedback.criteria.lexical_resource.band,
-    grammatical_range: feedback.criteria.grammatical_range.band,
-    pronunciation: feedback.criteria.pronunciation.band,
-  };
-}
 
 /** Mean of each criterion across multiple scored answers. */
 export function averageCriteriaBandsFromFeedbacks(
@@ -289,16 +273,6 @@ Four criteria (JSON keys):
 4. pronunciation — Pronunciation${textOnlyScoring ? " (text-based estimate)" : " (from audio)"}
 
 Return ONLY valid JSON matching the user schema.`;
-}
-
-export function buildSpeakingFeedbackRescorePrompt(locale: "en" | "vi"): string {
-  const lang =
-    locale === "vi"
-      ? "Keep comments in Vietnamese."
-      : "Keep comments in English.";
-  return `You previously scored all four IELTS Speaking criteria the same band. Re-listen and ADJUST ONLY band fields (and overall_band) so they differ where justified. Keep edits, next_steps, and improved_answer unchanged unless a tiny tweak is required.
-${lang}
-Return the full JSON again.`;
 }
 
 export function buildSpeakingFeedbackUserText(

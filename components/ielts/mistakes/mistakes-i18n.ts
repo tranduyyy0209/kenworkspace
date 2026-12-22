@@ -303,7 +303,7 @@ const en = {
   err_load_failed: "Couldn't load your mistake log.",
 } as const;
 
-export type MistakesKey = keyof typeof en;
+type MistakesKey = keyof typeof en;
 
 const vi: Record<MistakesKey, string> = {
   pageTitle: "Sổ lỗi",
@@ -578,9 +578,9 @@ const vi: Record<MistakesKey, string> = {
 
 const DICTS: Record<IeltsMistakeLocale, Record<MistakesKey, string>> = { en, vi };
 
-export type MistakesT = (key: MistakesKey, vars?: Record<string, string | number>) => string;
+type MistakesT = (key: MistakesKey, vars?: Record<string, string | number>) => string;
 
-export function translateMistakes(
+function translateMistakes(
   locale: IeltsMistakeLocale,
   key: MistakesKey,
   vars?: Record<string, string | number>,

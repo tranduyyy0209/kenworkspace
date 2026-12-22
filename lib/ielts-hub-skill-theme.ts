@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import { BookText, Headphones, Mic, PenLine } from "lucide-react";
 import type { IeltsHubSkill } from "@/lib/ielts-hub-types";
 
-export type IeltsHubSkillTheme = {
+type IeltsHubSkillTheme = {
   icon: LucideIcon;
   /** Gradient hero background */
   hero: string;
@@ -24,7 +24,7 @@ export type IeltsHubSkillTheme = {
   tabIcon: string;
 };
 
-export const IELTS_HUB_SKILL_THEME: Record<IeltsHubSkill, IeltsHubSkillTheme> = {
+const IELTS_HUB_SKILL_THEME: Record<IeltsHubSkill, IeltsHubSkillTheme> = {
   reading: {
     icon: BookText,
     hero: "from-emerald-50 via-white to-teal-50/80 dark:from-emerald-950/40 dark:via-zinc-900 dark:to-teal-950/20",

@@ -1,7 +1,7 @@
 import type { Flashcard } from "@/lib/flashcard-storage";
 import { VOCAB_PRACTICE_DAILY_TARGET } from "@/lib/vocab-practice-daily";
 
-export type FlashcardWithSet = Flashcard & { setName: string };
+type FlashcardWithSet = Flashcard & { setName: string };
 
 export type PracticeSlotKind = "quiz" | "write";
 
@@ -17,11 +17,8 @@ export const PRACTICE_QUIZ_COUNT = 6;
 export const PRACTICE_WRITE_COUNT = 4;
 
 /** Target total when the library is large enough. */
-export const PRACTICE_SESSION_TOTAL =
+const PRACTICE_SESSION_TOTAL =
   PRACTICE_QUIZ_COUNT + PRACTICE_WRITE_COUNT;
-
-/** @deprecated Use {@link PRACTICE_SESSION_TOTAL}. */
-export const PRACTICE_SESSION_WORD_COUNT = PRACTICE_SESSION_TOTAL;
 
 /** Completed slots (cards) needed to mark the daily vocab practice task done. */
 export const PRACTICE_DAILY_MIN_ANSWERED = VOCAB_PRACTICE_DAILY_TARGET;
@@ -41,19 +38,11 @@ export type PracticeSessionPlan<T extends Flashcard = Flashcard> = {
   dailyMinSteps: number;
 };
 
-/** Cards eligible for random practice (active queue, or all if none active). */
-export function getPracticeEligibleCards<T extends Flashcard>(
-  cards: T[],
-): T[] {
-  const active = cards.filter((c) => c.isActive);
-  return active.length > 0 ? active : cards;
-}
-
 /**
  * Pool for drawing practice words: prefer active queue, but use the full
  * library when too few cards are active (avoids repeating the same 3–5 words).
  */
-export function practiceSelectionPool<T extends Flashcard>(cards: T[]): T[] {
+function practiceSelectionPool<T extends Flashcard>(cards: T[]): T[] {
   const active = cards.filter((c) => c.isActive);
   if (active.length >= MIN_ACTIVE_POOL_FOR_QUEUE) return active;
   return cards.length > 0 ? cards : active;
@@ -159,15 +148,6 @@ function pickDistinctCards<T extends Flashcard>(
 }
 
 /**
- * @deprecated Use {@link buildPracticeSession}. Kept for callers that only need quiz words.
- */
-export function buildRandomPracticeSession(
-  cards: FlashcardWithSet[],
-): FlashcardWithSet[] {
-  return pickDistinctCards(cards, PRACTICE_QUIZ_COUNT);
-}
-
-/**
  * One round: unique words only — split quiz / write (no overlap). Step count
  * scales down when the library is smaller than {@link PRACTICE_SESSION_TOTAL}.
  */
@@ -199,14 +179,4 @@ export function buildPracticeSession(
     writeSteps,
     dailyMinSteps: Math.min(PRACTICE_DAILY_MIN_ANSWERED, slots.length),
   };
-}
-
-export function qualifiesForDailyPracticeTask(
-  _correctCount: number,
-  completedSlots: number,
-  sessionSize: number,
-): boolean {
-  if (sessionSize === 0) return false;
-  const minCompleted = Math.min(PRACTICE_DAILY_MIN_ANSWERED, sessionSize);
-  return completedSlots >= minCompleted;
 }

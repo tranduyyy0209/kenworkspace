@@ -81,14 +81,3 @@ export function resumeYoutube(p: YtPlayerApi): void {
     /* ignore */
   }
 }
-
-/** True when player is playing or frozen via soft pause (not hard-paused). */
-export function isYoutubeActiveOrFrozen(p: YtPlayerApi): boolean {
-  if (isSoftPaused(p)) return true;
-  try {
-    const st = p.getPlayerState();
-    return st === YT_STATE_PLAYING || st === YT_STATE_BUFFERING;
-  } catch {
-    return false;
-  }
-}

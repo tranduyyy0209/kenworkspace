@@ -1,7 +1,7 @@
 // Browser-side fetch of one test's slice of the big bundled IELTS data
 // (see app/api/ielts-test-data). Memoised per kind+test for the session.
 
-export type IeltsTestDataKind =
+type IeltsTestDataKind =
   | "listening-evidence"
   | "reading-evidence"
   | "listening-transcript"

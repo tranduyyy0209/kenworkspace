@@ -4,9 +4,9 @@ import { fetchFile } from "@ffmpeg/util";
 import { getFfmpegWasm } from "@/lib/ffmpeg-wasm-client";
 
 /** ffmpeg.wasm remux is memory-heavy — skip faststart above this size. */
-export const WATCH_FASTSTART_MAX_BYTES = 800_000_000;
+const WATCH_FASTSTART_MAX_BYTES = 800_000_000;
 
-export type WatchPrepareProgress = (percent: number) => void;
+type WatchPrepareProgress = (percent: number) => void;
 
 export function shouldApplyMp4Faststart(file: File): boolean {
     if (file.size <= 0 || file.size > WATCH_FASTSTART_MAX_BYTES) {

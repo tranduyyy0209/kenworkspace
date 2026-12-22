@@ -15,7 +15,7 @@ import { supabaseForUserData } from "@/lib/supabase-server";
 
 const DEFAULT_LOOKBACK_DAYS = 90;
 
-export type StreakStatusPayload = StreakOutput & {
+type StreakStatusPayload = StreakOutput & {
     needsSkipRecoveryPrompt: boolean;
     yesterdayCompletion: {
         completedTasks: number;

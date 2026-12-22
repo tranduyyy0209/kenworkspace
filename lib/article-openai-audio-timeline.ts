@@ -4,7 +4,7 @@ import {
   type ArticleListenTimedSentence,
 } from "@/lib/article-tts-text";
 
-export type OpenAiChunkTiming = {
+type OpenAiChunkTiming = {
   chunkIndex: number;
   startTime: number;
   duration: number;
@@ -39,7 +39,7 @@ export function probeAudioBlobDuration(blob: Blob): Promise<number> {
   });
 }
 
-export function buildOpenAiChunkTimings(
+function buildOpenAiChunkTimings(
   allSentences: string[],
   chunkTexts: string[],
   chunkDurations: number[],

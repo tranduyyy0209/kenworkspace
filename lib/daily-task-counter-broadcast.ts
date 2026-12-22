@@ -2,7 +2,7 @@
 export const DAILY_COUNTER_BC = "ken-daily-counter-v1";
 export const DAILY_COUNTER_STORAGE_PING = "ken-daily-counter-ping";
 
-export type DailyCounterBroadcastDetail = {
+type DailyCounterBroadcastDetail = {
   counterKey: string;
   value: number;
   taskKey?: string;

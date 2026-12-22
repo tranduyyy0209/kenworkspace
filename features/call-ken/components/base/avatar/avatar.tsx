@@ -3,7 +3,7 @@ import { User01 } from "@untitledui/icons";
 import { cx } from "@/features/call-ken/utils/cx";
 import { AvatarOnlineIndicator, VerifiedTick } from "./base-components";
 type AvatarSize = "xxs" | "xs" | "sm" | "md" | "lg" | "xl" | "2xl";
-export interface AvatarProps {
+interface AvatarProps {
     size?: AvatarSize;
     className?: string;
     src?: string | null;

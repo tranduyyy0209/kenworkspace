@@ -15,11 +15,11 @@ const WHISPER_PER_MINUTE = 0.006;
  * lib/openai-client.ts), not only voice and translation, so the default went
  * from $1 to $3. Set OPENAI_DAILY_BUDGET_USD to change it.
  */
-export const OPENAI_DAILY_BUDGET_USD = parseFloat(
+const OPENAI_DAILY_BUDGET_USD = parseFloat(
   process.env.OPENAI_DAILY_BUDGET_USD?.trim() || "3",
 );
 
-export const OPENAI_DAILY_BUDGET_ENABLED =
+const OPENAI_DAILY_BUDGET_ENABLED =
   process.env.OPENAI_DAILY_BUDGET_ENABLED !== "0" &&
   Number.isFinite(OPENAI_DAILY_BUDGET_USD) &&
   OPENAI_DAILY_BUDGET_USD > 0;
@@ -32,9 +32,7 @@ export const OPENAI_WHISPER_MAX_DURATION_SEC = Math.min(
 
 import type { OpenAiBudgetStatus } from "@/lib/openai-budget-types";
 
-export type { OpenAiBudgetStatus } from "@/lib/openai-budget-types";
-
-export class OpenAiAccessDeniedError extends Error {
+class OpenAiAccessDeniedError extends Error {
   readonly code = "openai_access_denied" as const;
 
   constructor() {

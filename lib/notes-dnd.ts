@@ -2,11 +2,11 @@
 
 import { useSyncExternalStore } from "react";
 
-export type NotesDragPayload =
+type NotesDragPayload =
   | { kind: "note"; id: string }
   | { kind: "folder"; id: string };
 
-export type NotesDropTarget =
+type NotesDropTarget =
   | { kind: "folder"; id: string }
   | { kind: "root" };
 
@@ -98,12 +98,6 @@ function findDropTargetAt(x: number, y: number): NotesDropTarget | null {
   return null;
 }
 
-export const NOTES_DROP_ATTRS = {
-  data: DROP_ATTR,
-  kind: DROP_KIND_ATTR,
-  id: DROP_ID_ATTR,
-} as const;
-
 /** Attach to drop target element: `{...notesDropAttrs("folder", id)}` */
 export function notesDropAttrs(
   kind: "folder",
@@ -129,7 +123,7 @@ export function notesDropAttrs(
 
 const THRESHOLD_PX = 4;
 
-export type BeginDragOptions = {
+type BeginDragOptions = {
   payload: NotesDragPayload;
   ghostText: string;
   startX: number;

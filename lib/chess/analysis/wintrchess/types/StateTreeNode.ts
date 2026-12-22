@@ -1,7 +1,5 @@
 // Adapted from WintrChess (GPL-3.0). Personal use only. See ../LICENSE.md.
 
-import { Chess } from "chess.js";
-import { round, uniqueId } from "lodash-es";
 
 import { Classification } from "../constants/Classification";
 import PieceColour from "../constants/PieceColour";
@@ -46,56 +44,4 @@ export function getNodeChain(rootNode: StateTreeNode, expand?: boolean) {
   }
 
   return chain;
-}
-
-export function getNodeMoveNumber(
-  node: StateTreeNode,
-  initialPosition?: string,
-) {
-  let initialMoveNumber = 1;
-
-  if (initialPosition) {
-    const board = new Chess(initialPosition);
-    initialMoveNumber = board.moveNumber() + (board.turn() == "b" ? 0.5 : 0);
-  }
-
-  let current: StateTreeNode = node;
-  let depth = 0;
-
-  while (current?.parent) {
-    current = current.parent;
-    depth++;
-  }
-
-  const pairDepth = (depth - 1) / 2;
-  return round(pairDepth, 1) + initialMoveNumber;
-}
-
-export function addChildMove(node: StateTreeNode, san: string) {
-  const existingNode = node.children.find(
-    (child) => child.state.move?.san == san,
-  );
-
-  const childMove = new Chess(node.state.fen).move(san);
-
-  const createdNode: StateTreeNode = {
-    id: uniqueId(),
-    mainline:
-      node.mainline && !node.children.some((child) => child.mainline),
-    parent: node,
-    children: [],
-    state: {
-      fen: childMove.after,
-      engineLines: [],
-      move: { san: childMove.san, uci: childMove.lan },
-      moveColour:
-        childMove.color == "w" ? PieceColour.WHITE : PieceColour.BLACK,
-    },
-  };
-
-  if (!existingNode) {
-    node.children.push(createdNode);
-  }
-
-  return existingNode || createdNode;
 }

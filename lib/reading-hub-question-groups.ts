@@ -13,14 +13,14 @@ export type ReadingQuestionGroupId =
   | "map_diagram"
   | "other";
 
-export type ReadingQuestionGroup = {
+type ReadingQuestionGroup = {
   id: ReadingQuestionGroupId;
   label: string;
   /** Known subtypes; may include slugs with 0 sections until catalog grows. */
   subtypes: string[];
 };
 
-export const READING_QUESTION_GROUPS: ReadingQuestionGroup[] = [
+const READING_QUESTION_GROUPS: ReadingQuestionGroup[] = [
   {
     id: "gap_filling",
     label: "Gap Filling",
@@ -77,24 +77,15 @@ const ASSIGNED_SLUGS = new Set(
   ),
 );
 
-export function readingSlugToLabel(slug: string): string | undefined {
+function readingSlugToLabel(slug: string): string | undefined {
   return SLUG_TO_LABEL[slug];
 }
 
-export function readingLabelToSlug(label: string): ReadingPracticeTypeSlug | undefined {
+function readingLabelToSlug(label: string): ReadingPracticeTypeSlug | undefined {
   return LABEL_TO_SLUG[label];
 }
 
-export function readingGroupForSlug(slug: string): ReadingQuestionGroupId {
-  for (const group of READING_QUESTION_GROUPS) {
-    if (group.id === "other") continue;
-    if (group.subtypes.includes(slug)) return group.id;
-  }
-  if (isReadingPracticeTypeSlug(slug)) return "other";
-  return "other";
-}
-
-export function readingGroupSubtypes(
+function readingGroupSubtypes(
   groupId: ReadingQuestionGroupId,
 ): string[] {
   if (groupId === "other") {
@@ -107,16 +98,10 @@ export function readingGroupSubtypes(
   );
 }
 
-export function readingLabelsForSlugs(slugs: string[]): string[] {
+function readingLabelsForSlugs(slugs: string[]): string[] {
   return slugs
     .map((s) => readingSlugToLabel(s))
     .filter((l): l is string => Boolean(l));
-}
-
-export function readingSlugsFromLabels(labels: string[]): string[] {
-  return labels
-    .map((l) => readingLabelToSlug(l))
-    .filter((s): s is ReadingPracticeTypeSlug => Boolean(s));
 }
 
 export type ReadingSubtypeCount = {
@@ -172,13 +157,13 @@ export function readingQuestionGroupCounts(
   });
 }
 
-export function readingLabelsForGroup(
+function readingLabelsForGroup(
   groupId: ReadingQuestionGroupId,
 ): string[] {
   return readingLabelsForSlugs(readingGroupSubtypes(groupId));
 }
 
-export function isReadingQuestionGroupId(
+function isReadingQuestionGroupId(
   token: string,
 ): token is ReadingQuestionGroupId {
   return READING_QUESTION_GROUPS.some((g) => g.id === token);

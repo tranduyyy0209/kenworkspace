@@ -5,7 +5,7 @@ import { Button as AriaButton } from "react-aria-components";
 import { Avatar } from "@/features/call-ken/components/base/avatar/avatar";
 import { Tooltip } from "@/features/call-ken/components/base/tooltip/tooltip";
 import { cx } from "@/features/call-ken/utils/cx";
-export type Message = {
+type Message = {
     id: string;
     sentAt?: string;
     readAt?: string;
@@ -52,7 +52,7 @@ interface MessageStatusProps {
     status: "sent" | "read" | "failed";
     readAt?: string;
 }
-export const MessageStatus = ({ status, readAt }: MessageStatusProps) => {
+const MessageStatus = ({ status, readAt }: MessageStatusProps) => {
     return (<Tooltip title={status === "sent" ? "Unread" : status === "read" ? `Read${readAt ? ` ${readAt}` : ""}` : "Failed"}>
             <AriaButton className="focus:outline-hidden">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none">

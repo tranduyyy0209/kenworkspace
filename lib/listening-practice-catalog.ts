@@ -7,12 +7,10 @@ import {
   type ListeningPracticeTypeSlug,
 } from "@/lib/listening-practice-sections";
 
-export const LISTENING_PRACTICE_MIN_CAM = 10;
-export const LISTENING_PRACTICE_MAX_CAM = 20;
+const LISTENING_PRACTICE_MIN_CAM = 10;
+const LISTENING_PRACTICE_MAX_CAM = 20;
 
-export type { ListeningPracticeTypeSlug };
-
-export type ListeningPracticeTypeMeta = {
+type ListeningPracticeTypeMeta = {
   slug: ListeningPracticeTypeSlug;
   label: string;
 };
@@ -26,7 +24,7 @@ export const LISTENING_PRACTICE_TYPES: ListeningPracticeTypeMeta[] = [
   { slug: "map_labeling", label: "Plan / Map Labelling" },
 ];
 
-export type ListeningPracticeSection = {
+type ListeningPracticeSection = {
   setId: string;
   testId: string;
   part: 1 | 2 | 3 | 4;
@@ -107,28 +105,10 @@ function buildCatalogSync(): Record<ListeningPracticeTypeSlug, ListeningPractice
 
 const listeningPracticeCatalog = buildCatalogSync();
 
-let catalogPromise: Promise<Record<ListeningPracticeTypeSlug, ListeningPracticeSection[]>> | null = null;
-
-function ensureCatalog(): Promise<Record<ListeningPracticeTypeSlug, ListeningPracticeSection[]>> {
-  if (!catalogPromise) catalogPromise = Promise.resolve(listeningPracticeCatalog);
-  return catalogPromise;
-}
-
-export async function getListeningPracticeSectionsAsync(
-  type: ListeningPracticeTypeSlug,
-): Promise<ListeningPracticeSection[]> {
-  const catalog = await ensureCatalog();
-  return catalog[type] ?? [];
-}
-
 export function getListeningPracticeSections(
   type: ListeningPracticeTypeSlug,
 ): ListeningPracticeSection[] {
   return listeningPracticeCatalog[type] ?? [];
-}
-
-export function getAllListeningPracticeSections(): ListeningPracticeSection[] {
-  return LISTENING_PRACTICE_TYPES.flatMap((t) => listeningPracticeCatalog[t.slug] ?? []);
 }
 
 export function getListeningPracticeTypeMeta(
@@ -141,10 +121,4 @@ export function isListeningPracticeTypeSlug(
   value: string,
 ): value is ListeningPracticeTypeSlug {
   return LISTENING_PRACTICE_TYPES.some((t) => t.slug === value);
-}
-
-export function formatListeningPracticeSectionLabel(
-  section: ListeningPracticeSection,
-): string {
-  return `${section.examLabel} · ${section.testLabel} · Part ${section.part} · Questions ${section.questionStart}–${section.questionEnd}`;
 }

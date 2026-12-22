@@ -9,7 +9,7 @@ import "katex/dist/katex.min.css";
 /**
  * remark-math expects `$…$` / `$$…$$`; models often emit LaTeX `\(…\)` / `\[…\]`.
  */
-export function normalizeLatexDelimiters(src: string): string {
+function normalizeLatexDelimiters(src: string): string {
     return src
         .replace(/\\\[/g, "\n$$\n")
         .replace(/\\\]/g, "\n$$\n")

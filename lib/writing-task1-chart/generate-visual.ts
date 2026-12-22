@@ -8,7 +8,7 @@ import {
   parseTask1VisualResponse,
 } from "@/lib/writing-task1-chart-api";
 
-export function task1VisualModel(): string {
+function task1VisualModel(): string {
   return (
     process.env.OPENAI_WRITING_TASK1_VISUAL_MODEL ||
     process.env.OPENAI_MODEL ||

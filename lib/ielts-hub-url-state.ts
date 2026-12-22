@@ -13,21 +13,21 @@ import {
 } from "@/lib/speaking-hub-metadata";
 import { parseReadingQtParam, formatReadingQtParam } from "@/lib/reading-hub-question-groups";
 
-export type HubReadingListeningState = {
+type HubReadingListeningState = {
   viewMode: IeltsHubViewMode;
   partFilter: number;
   questionTypes: string[];
   query: string;
 };
 
-export type HubWritingState = {
+type HubWritingState = {
   taskFilter: 0 | 1 | 2;
   task1Types: WritingTask1TypeId[];
   task2Topics: WritingTask2TopicId[];
   query: string;
 };
 
-export type HubSpeakingState = {
+type HubSpeakingState = {
   partFilter: 0 | 1 | 2 | 3;
   part1Topics: SpeakingPart1TopicId[];
   part2Types: SpeakingPart2TypeId[];

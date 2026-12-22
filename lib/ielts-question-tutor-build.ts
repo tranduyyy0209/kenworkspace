@@ -5,7 +5,7 @@ import type { IeltsQuestionTutorContextPayload } from "@/lib/ielts-question-tuto
 
 const MAX_PASSAGE_CHARS = 10_000;
 
-export function stripHtmlToPlain(html: string, maxChars = MAX_PASSAGE_CHARS): string {
+function stripHtmlToPlain(html: string, maxChars = MAX_PASSAGE_CHARS): string {
   const plain = html
     .replace(/<script[\s\S]*?<\/script>/gi, " ")
     .replace(/<style[\s\S]*?<\/style>/gi, " ")
@@ -22,7 +22,7 @@ export function stripHtmlToPlain(html: string, maxChars = MAX_PASSAGE_CHARS): st
 
 /** Walk test content and return the instruction of the innermost block that
  *  contains question `qNum` (word limits like "ONE WORD ONLY" live here). */
-export function findInstructionForQuestion(root: unknown, qNum: number): string | undefined {
+function findInstructionForQuestion(root: unknown, qNum: number): string | undefined {
   const ref = new RegExp(`"(?:qNum|blank|questionNumber)":${qNum}(?!\\d)|"qNums":\\[[^\\]]*\\b${qNum}\\b`);
   let found: string | undefined;
   const walk = (node: unknown): void => {
@@ -72,7 +72,7 @@ function questionTextOf(obj: Record<string, unknown>): string | undefined {
 /** Generic fallback for question types without a dedicated hint (TFNG, MCQ,
  *  matching, sentence endings…): the question/statement text plus any A/B/C
  *  option list from the question or its enclosing block. */
-export function findQuestionTextForQuestion(
+function findQuestionTextForQuestion(
   root: unknown,
   qNum: number,
 ): { hint?: string; options?: string } {
@@ -115,12 +115,12 @@ export function findQuestionTextForQuestion(
   };
 }
 
-export function listeningPartForQuestion(qNum: number): 1 | 2 | 3 | 4 {
+function listeningPartForQuestion(qNum: number): 1 | 2 | 3 | 4 {
   const part = Math.floor((qNum - 1) / 10) + 1;
   return Math.min(4, Math.max(1, part)) as 1 | 2 | 3 | 4;
 }
 
-export function readingPartForQuestion(qNum: number): 1 | 2 | 3 {
+function readingPartForQuestion(qNum: number): 1 | 2 | 3 {
   if (qNum <= 13) return 1;
   if (qNum <= 26) return 2;
   return 3;

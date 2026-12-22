@@ -6,7 +6,7 @@ import type { BoardState } from "./StateTreeNode";
 import type { EngineLine } from "./EngineLine";
 import type Evaluation from "./Evaluation";
 
-export interface ExtractedNode {
+interface ExtractedNode {
   board: Chess;
   state: BoardState;
   topLine: EngineLine;

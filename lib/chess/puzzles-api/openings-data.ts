@@ -1,11 +1,11 @@
 import { readFile } from "fs/promises";
 import { join } from "path";
 
-export interface OpeningVariation {
+interface OpeningVariation {
   key: string;
   name: string;
 }
-export interface OpeningEntry {
+interface OpeningEntry {
   family: string;
   key: string;
   color: "white" | "black";
@@ -22,7 +22,7 @@ let _byKeyCache: Map<string, OpeningEntry> | null = null;
  *  resolve a `?key=Sicilian_Defense_Najdorf_Variation` deep-link without
  *  walking every family on every request. */
 let _variationCache: Map<string, { parent: OpeningEntry; variation: OpeningVariation }> | null = null;
-let _allKeysCache: string[] | null = null;
+const _allKeysCache: string[] | null = null;
 
 async function loadOpeningsFile(): Promise<OpeningsFile> {
   if (!_openingsPromise) {
@@ -36,7 +36,7 @@ export async function getOpeningsCatalogue(): Promise<OpeningsFile> {
   return loadOpeningsFile();
 }
 
-export async function getOpeningByKey(key: string): Promise<OpeningEntry | null> {
+async function getOpeningByKey(key: string): Promise<OpeningEntry | null> {
   if (!_byKeyCache) {
     const file = await loadOpeningsFile();
     _byKeyCache = new Map(file.openings.map((o) => [o.key, o]));
@@ -66,20 +66,6 @@ export async function getOpeningOrVariationByKey(
   const hit = _variationCache.get(key);
   if (!hit) return null;
   return { family: hit.parent, variation: hit.variation };
-}
-
-/** Flat list of every opening + variation key so we can synthesize stable
- *  per-puzzle opening tags for mock mode without re-parsing the JSON. */
-export async function getAllOpeningKeys(): Promise<string[]> {
-  if (_allKeysCache) return _allKeysCache;
-  const file = await loadOpeningsFile();
-  const keys: string[] = [];
-  for (const o of file.openings) {
-    keys.push(o.key);
-    for (const v of o.variations) keys.push(v.key);
-  }
-  _allKeysCache = keys;
-  return keys;
 }
 
 export async function suggestOpeningKeys(needle: string, limit = 5): Promise<string[]> {

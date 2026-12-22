@@ -9,7 +9,7 @@ export function getCalendarEventStorageTimeZone(): string {
 }
 
 /** Parses DB/API time strings like `19:00` or `19:00:00`. */
-export function parseCalendarTimeHm(
+function parseCalendarTimeHm(
   s: string | null | undefined,
 ): { hh: number; mm: number } | null {
   if (!s?.trim()) return null;

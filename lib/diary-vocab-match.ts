@@ -32,7 +32,7 @@ function buildVocabRegex(phrase: string): RegExp | null {
   return new RegExp(parts.join("[\\w\\s,'-]{0,25}?"), "i");
 }
 
-export function isVocabPhraseUsed(text: string, phrase: string): boolean {
+function isVocabPhraseUsed(text: string, phrase: string): boolean {
   const regex = buildVocabRegex(phrase);
   if (!regex) return false;
   return regex.test(text);

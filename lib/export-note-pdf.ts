@@ -1,6 +1,6 @@
 import { sanitizeTiptapUserHtml } from "@/lib/sanitize-html-app";
 
-export type ExportNotePdfOptions = {
+type ExportNotePdfOptions = {
   title: string;
   htmlBody: string;
   /** Tên file không có .pdf */

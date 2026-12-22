@@ -21,7 +21,7 @@ import type { Evaluation } from "@/lib/chess/analysis/wintrchess/types/Evaluatio
 
 /** Min |eval-swing| (centipawns) for a position to be worth training.
  *  Below this is noise / classifier disagreement, not a teachable moment. */
-export const MIN_SWING_CP = 150;
+const MIN_SWING_CP = 150;
 /** Treat a forced mate as ±10 000 cp for swing arithmetic. Any depth of
  *  mate is the same magnitude — finite cp anywhere on the other side
  *  produces a swing well over the 150-cp threshold. */

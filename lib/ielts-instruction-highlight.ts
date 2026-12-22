@@ -49,7 +49,7 @@ const HIGHLIGHT_PATTERNS: RegExp[] = [
     /\b([A-Z]\s+or\s+[A-Z])\b/g,
 ];
 
-export type InstructionHighlightPart = {
+type InstructionHighlightPart = {
     text: string;
     highlight: boolean;
 };
@@ -69,7 +69,7 @@ function mergeParts(parts: InstructionHighlightPart[]): InstructionHighlightPart
 }
 
 /** Split instruction text into plain vs highlighted spans. */
-export function splitInstructionHighlights(text: string): InstructionHighlightPart[] {
+function splitInstructionHighlights(text: string): InstructionHighlightPart[] {
     if (!text) return [];
 
     let parts: InstructionHighlightPart[] = [{ text, highlight: false }];

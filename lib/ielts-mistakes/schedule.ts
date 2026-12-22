@@ -12,12 +12,12 @@
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Days until the next redo after answering right at each stage (index = stage before). */
-export const REDO_INTERVAL_DAYS = [1, 7, 30] as const;
+const REDO_INTERVAL_DAYS = [1, 7, 30] as const;
 export const REDO_DONE_STAGE = 3;
 
 /** Days until the card is shown again after "Nhớ" from box b (index = new box). */
-export const CARD_INTERVAL_DAYS = [1, 1, 3, 7, 16, 35] as const;
-export const CARD_MAX_BOX = 5;
+const CARD_INTERVAL_DAYS = [1, 1, 3, 7, 16, 35] as const;
+const CARD_MAX_BOX = 5;
 
 /** How many redo questions / cards one daily session offers. */
 /**
@@ -63,7 +63,7 @@ export function isDue(dueAt: string | null, now = Date.now()): boolean {
   return Number.isFinite(t) && t <= now;
 }
 
-export type DueIn = { kind: "today" } | { kind: "tomorrow" } | { kind: "days"; days: number };
+type DueIn = { kind: "today" } | { kind: "tomorrow" } | { kind: "days"; days: number };
 
 /** How far away dueAt is, in whole days (the UI turns it into words). */
 export function dueInDays(dueAt: string | null, now = Date.now()): DueIn {

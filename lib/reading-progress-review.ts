@@ -113,7 +113,7 @@ export function mapSubmitSourceToStoredSource(
   return "engnovate_bulk_submit";
 }
 
-export function parsedExplanationsFromStored(
+function parsedExplanationsFromStored(
   stored: Record<number, StoredReadingExplanationEntry>,
 ): Record<number, ParsedExplanation> {
   const out: Record<number, ParsedExplanation> = {};
@@ -146,7 +146,7 @@ function isUserAnswerCorrectForStored(
   return getNormalizedAnswer(correctAnswer) === user;
 }
 
-export function submitResultsFromStoredReview(
+function submitResultsFromStoredReview(
   answers: Record<number, string>,
   stored: Record<number, StoredReadingExplanationEntry>,
 ): Record<number, ReadingQuestionResult> {

@@ -109,7 +109,7 @@ export async function getTacticById(userId: string, id: string): Promise<GameTac
   return row ? rowToPuzzle(row) : null;
 }
 
-export interface TacticQuery {
+interface TacticQuery {
   themes: string[];
   /** Lowest estimated rating shown; null = any. */
   minRating: number | null;

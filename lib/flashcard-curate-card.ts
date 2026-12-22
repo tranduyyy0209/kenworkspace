@@ -17,10 +17,7 @@ import {
   type FlashcardSavePayload,
 } from "@/lib/flashcard-sense-edit";
 import type { FlashcardSenseSnapshot } from "@/lib/flashcard-sense-snapshot";
-import { getSelectedSense } from "@/lib/flashcard-sense-snapshot";
 import {
-  flashcardMeaningHasVietnamese,
-  flashcardMeaningNeedsLemmaPrefix,
   normalizeFlashcardBilingualMeaning,
 } from "@/lib/flashcard-bilingual-meaning";
 import {
@@ -74,7 +71,7 @@ function snapshotJson(v: FlashcardSenseSnapshot | null | undefined): string {
   return JSON.stringify(v ?? null);
 }
 
-export function curatePayloadDiffers(
+function curatePayloadDiffers(
   card: Flashcard,
   payload: FlashcardSavePayload,
 ): boolean {
@@ -87,40 +84,8 @@ export function curatePayloadDiffers(
   );
 }
 
-function plainTextFromHtml(html: string): string {
-  return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-}
-
-export function flashcardNeedsCurate(card: Flashcard): boolean {
-  const sense = getSelectedSense(card.senseSnapshot ?? undefined);
-  const meaning =
-    sense?.meaning?.trim() || plainTextFromHtml(card.definition ?? "");
-  if (!meaning) return true;
-
-  const { lemma } = flashcardHeading(card.word, card.partOfSpeech);
-  const ipa = (card.ipa ?? sense?.ipaUs ?? "").trim();
-  if (!ipa && !/\([^)]+\)/.test(card.word)) return true;
-
-  if (lemma && flashcardMeaningNeedsLemmaPrefix(lemma, meaning)) return true;
-  if (
-    lemma &&
-    flashcardMeaningHasVietnamese(meaning) &&
-    normalizeFlashcardBilingualMeaning(lemma, meaning) !== meaning
-  ) {
-    return true;
-  }
-
-  const working = {
-    ...card,
-    definition: meaning,
-    partOfSpeech: card.partOfSpeech ?? sense?.partOfSpeech,
-    senseSnapshot: card.senseSnapshot,
-  };
-  return vocabAiSpeakHasGaps(flashcardToVocabAiWord(working), meaning);
-}
-
 /** Normalize headword, IPA, and bilingual meaning line without AI. */
-export function applyLocalCurateFormat(draft: EditableSenseDraft): boolean {
+function applyLocalCurateFormat(draft: EditableSenseDraft): boolean {
   let changed = false;
   const parsed = parseFlashcardHeadingLine(draft.word);
   if (parsed.ipa && !draft.ipa.trim()) {

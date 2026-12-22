@@ -5,7 +5,7 @@ export const R2_CHAT_FILES_PREFIX = "chat-files/";
 
 // Reuse the existing R2 public domain already used for listening assets.
 // Prefer env overrides when present (no new env vars required).
-export function getR2PublicBaseUrl(): string {
+function getR2PublicBaseUrl(): string {
     const fromEnv =
         process.env.NEXT_PUBLIC_AUDIO_BASE_URL?.trim()
         || process.env.R2_PUBLIC_BASE_URL?.trim()

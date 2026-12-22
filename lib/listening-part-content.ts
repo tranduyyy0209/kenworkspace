@@ -1,4 +1,4 @@
-export { getChooseTwoBlocksForPart } from "./listening-part-content-utils";
+
 import { engnovateListeningContentKeys } from "./engnovate-listening-generated/keys";
 import { engnovatePartContent } from "./engnovate-listening-generated/part-content";
 import { listeningPartContentCam1019 } from "./listening-part-content-cam10-19";
@@ -1899,11 +1899,6 @@ const contentByTest: Record<string, PartContentMap> = {
   ...ieltsActual6Content,
 };
 
-export function hasListeningPartContent(content: PartContentMap | null | undefined): boolean {
-  if (!content) return false;
-  return Boolean(content.part1 || content.part2 || content.part3 || content.part4);
-}
-
 function mergePartContentForKey(key: string, base: PartContentMap): PartContentMap {
   const override = cam10Test1Override[key];
   let result: PartContentMap = base;
@@ -1997,14 +1992,6 @@ export function getPartContent(setId: string, testId: string): PartContentMap {
   const key = `${setId}|${testId}`;
   const base = contentByTest[key] ?? {};
   return mergePartContentForKey(key, base);
-}
-
-/** @deprecated Use getPartContent — kept for callers that already await. */
-export async function getPartContentAsync(
-  setId: string,
-  testId: string,
-): Promise<PartContentMap> {
-  return getPartContent(setId, testId);
 }
 
 export function hasTestContent(setId: string, testId: string): boolean {

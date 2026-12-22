@@ -36,7 +36,7 @@ export type FlashcardApiRow = {
   sense_snapshot?: unknown;
 };
 
-export type FlashcardJson = {
+type FlashcardJson = {
   id: string;
   setId: string;
   word: string;
@@ -65,7 +65,7 @@ export function mapFlashcardRow(r: FlashcardApiRow): FlashcardJson {
   };
 }
 
-export type FlashcardInsertPayload = {
+type FlashcardInsertPayload = {
   word: string;
   definition: string;
   example: string;

@@ -26,7 +26,7 @@ export type ParsedSheetMistake = {
   cards: ParaphrasePair[];
 };
 
-export type ParsedSheet = {
+type ParsedSheet = {
   mistakes: ParsedSheetMistake[];
   /** Rows that could not be read at all (missing skill / empty), 1-based sheet row numbers. */
   skippedRows: number[];
@@ -72,7 +72,7 @@ function parsePart(raw: string): number | null {
 }
 
 /** Map the old "Loại lỗi" + "Trick" text onto one of the 8 rules (or a card category). */
-export function categoryFromSheet(errorType: string, trick: string): IeltsMistakeCategory {
+function categoryFromSheet(errorType: string, trick: string): IeltsMistakeCategory {
   const t = fold(errorType);
   const tr = trick.toUpperCase();
   if (t.includes("paraphrase")) return "paraphrase";

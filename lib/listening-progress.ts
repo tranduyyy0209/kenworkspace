@@ -1,18 +1,13 @@
 import { authFetch } from "@/lib/auth-context";
 import type { Highlight } from "@/components/ielts";
 import {
-  countCompletedParts,
-  getIeltsExamHubStatus,
-  ieltsExamHubBadgeClass,
-  ieltsExamHubRowClass,
   parseHighlights,
   parseStoredAnswers,
   serializeAnswers,
-  type IeltsExamHubStatus,
   type IeltsExamProgressEntry,
 } from "@/lib/ielts-exam-progress-shared";
 
-export { parseStoredAnswers, parseHighlights };
+export { parseStoredAnswers };
 // Type-only: keep the (huge) part-content data module out of client bundles.
 import type {
   ChooseTwoBlock,
@@ -22,25 +17,17 @@ import { rawScoreToBand } from "@/lib/listening-utils";
 import { computeListeningCorrectCount as computeListeningCorrectCountFromPairs } from "@/lib/listening-choose-two-score";
 
 export const LISTENING_PART_COUNT = 4;
-export const LISTENING_QUESTIONS_PER_PART = 10;
+const LISTENING_QUESTIONS_PER_PART = 10;
 
 export type ListeningProgressEntry = IeltsExamProgressEntry & {
   currentPart: 1 | 2 | 3 | 4;
-};
-
-export type { IeltsExamHubStatus as ListeningHubStatus };
-
-export {
-  getIeltsExamHubStatus as getListeningHubStatus,
-  ieltsExamHubRowClass as listeningHubRowClass,
-  ieltsExamHubBadgeClass as listeningHubBadgeClass,
 };
 
 type PartQuestionItem =
   | { type: "single"; qNum: number }
   | { type: "pair"; qNums: [number, number] };
 
-export function buildPartQuestionItems(
+function buildPartQuestionItems(
   partContent: PartContentMap | null,
   part: 1 | 2 | 3 | 4,
 ): PartQuestionItem[] {
@@ -76,7 +63,7 @@ export function buildPartQuestionItems(
   return items;
 }
 
-export function isListeningPartComplete(
+function isListeningPartComplete(
   answers: Record<number, string>,
   partContent: PartContentMap | null,
   part: 1 | 2 | 3 | 4,
@@ -110,11 +97,7 @@ export function computeListeningPartsBitmask(
   return mask;
 }
 
-export function countListeningCompletedParts(mask: number): number {
-  return countCompletedParts(mask, LISTENING_PART_COUNT);
-}
-
-export function computeListeningCorrectCount(
+function computeListeningCorrectCount(
   answers: Record<number, string>,
   correctAnswers: Record<number, string | string[]>,
 ): number {
@@ -134,7 +117,7 @@ export function computeListeningBandFromAnswers(
   };
 }
 
-export async function getListeningProgressList(): Promise<ListeningProgressEntry[]> {
+async function getListeningProgressList(): Promise<ListeningProgressEntry[]> {
   try {
     const res = await authFetch("/api/listening/progress");
     if (!res.ok) return [];
@@ -157,7 +140,7 @@ export async function getListeningProgressMap(): Promise<
   return map;
 }
 
-export type UpsertListeningProgressInput = {
+type UpsertListeningProgressInput = {
   setId: string;
   testId: string;
   answers: Record<number, string>;
@@ -196,17 +179,7 @@ export async function upsertListeningProgress(
   }
 }
 
-export type PublicListeningListItem = {
-  username: string;
-  setId: string;
-  testId: string;
-  partsCompleted: number;
-  submittedAt: string | null;
-  highlightCount: number;
-  updatedAt: string;
-};
-
-export type PublicListeningDetail = {
+type PublicListeningDetail = {
   username: string;
   setId: string;
   testId: string;
@@ -216,25 +189,6 @@ export type PublicListeningDetail = {
   highlights: Highlight[];
   isOwner: boolean;
 };
-
-export async function getPublicListeningList(): Promise<PublicListeningListItem[]> {
-  try {
-    const res = await fetch("/api/listening/public", { cache: "no-store" });
-    if (!res.ok) return [];
-    const data = await res.json();
-    if (!Array.isArray(data)) return [];
-    return data.filter(
-      (r): r is PublicListeningListItem =>
-        r != null &&
-        typeof r === "object" &&
-        typeof (r as PublicListeningListItem).username === "string" &&
-        typeof (r as PublicListeningListItem).setId === "string" &&
-        typeof (r as PublicListeningListItem).testId === "string",
-    );
-  } catch {
-    return [];
-  }
-}
 
 export async function getPublicListening(
   username: string,
@@ -266,7 +220,7 @@ export async function getPublicListening(
   }
 }
 
-export type UpsertPublicListeningInput = {
+type UpsertPublicListeningInput = {
   username: string;
   setId: string;
   testId: string;

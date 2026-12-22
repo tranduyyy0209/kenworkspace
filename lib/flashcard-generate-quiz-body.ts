@@ -19,7 +19,7 @@ export type GenerateQuizRequestBody = {
   practiceFast?: boolean;
 };
 
-export function stripQuizHtml(s: string): string {
+function stripQuizHtml(s: string): string {
   return s
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ")

@@ -66,7 +66,7 @@ export function normalizeLemmaKey(word: string): string {
   return lemma.toLowerCase().trim();
 }
 
-export function plainTextFromHtml(html: string): string {
+function plainTextFromHtml(html: string): string {
   return html
     .replace(/<script[\s\S]*?<\/script>/gi, "")
     .replace(/<style[\s\S]*?<\/style>/gi, "")
@@ -111,7 +111,7 @@ function meaningOverlapScore(a: string, b: string): number {
 }
 
 /** Pick the sense that best matches the legacy card fields. */
-export function pickSenseIndexForCard(
+function pickSenseIndexForCard(
   entry: DictionaryEntry,
   card: FlashcardBackfillRow,
 ): number {

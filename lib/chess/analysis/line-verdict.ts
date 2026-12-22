@@ -61,8 +61,8 @@ export function replayMoves(
 
 // ─── Explain: deterministic, rule-based verdict (NO AI) ─────────────────────
 
-export const PIECE_VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
-export const PIECE_NAME_KEY: Record<string, ChessTranslationKey> = {
+const PIECE_VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+const PIECE_NAME_KEY: Record<string, ChessTranslationKey> = {
   p: "chessPiecePawn",
   n: "chessPieceKnight",
   b: "chessPieceBishop",
@@ -70,7 +70,7 @@ export const PIECE_NAME_KEY: Record<string, ChessTranslationKey> = {
   q: "chessPieceQueen",
 };
 
-export function pieceCounts(fen: string): Record<string, number> {
+function pieceCounts(fen: string): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const ch of fen.split(" ")[0] ?? "") {
     if (/[pnbrq]/i.test(ch)) counts[ch] = (counts[ch] ?? 0) + 1;
@@ -94,7 +94,7 @@ export function materialValueWhiteMinusBlack(fen: string): number {
  *  bishop — correctly returns null instead of misreporting one side's loss),
  *  then attributes it to whichever piece type the losing side actually shed
  *  the most value in. */
-export function biggestMaterialLoss(
+function biggestMaterialLoss(
   baselineFen: string,
   finalFen: string,
 ): { losingSide: "w" | "b"; pieceKey: ChessTranslationKey; pawns: number } | null {
@@ -257,7 +257,7 @@ export function classifyMoveByEval(
   return Classification.BLUNDER;
 }
 
-export type Threat =
+type Threat =
   | { kind: "mate"; san: string }
   | { kind: "material"; san: string; piece: string; square: string };
 

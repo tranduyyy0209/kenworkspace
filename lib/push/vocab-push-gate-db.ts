@@ -35,7 +35,7 @@ export function isMissingVocabPushGateTable(err: unknown): boolean {
   );
 }
 
-export function isMissingNextSendAtColumn(err: unknown): boolean {
+function isMissingNextSendAtColumn(err: unknown): boolean {
   const joined = [err]
     .flatMap((e) => {
       const x = e as { message?: string; details?: string; hint?: string };
@@ -103,7 +103,7 @@ export async function fetchVocabNextSendAt(
   return map;
 }
 
-export async function upsertVocabNextSendAt(
+async function upsertVocabNextSendAt(
   db: SupabaseClient,
   userId: string,
   at: Date,
@@ -131,20 +131,6 @@ export async function upsertVocabNextSendAt(
     updated_at: now,
   });
   if (insErr && !isMissingNextSendAtColumn(insErr)) throw insErr;
-}
-
-export async function clearVocabNextSendAt(
-  db: SupabaseClient,
-  userId: string,
-): Promise<void> {
-  const { error } = await db
-    .from("vocab_push_cursor")
-    .update({
-      next_send_at: null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("user_id", userId);
-  if (error && !isMissingNextSendAtColumn(error)) throw error;
 }
 
 export async function insertVocabPushGate(
@@ -181,7 +167,7 @@ export async function markVocabGateRetrySent(
   if (error) throw error;
 }
 
-export async function deleteVocabPushGate(
+async function deleteVocabPushGate(
   db: SupabaseClient,
   userId: string,
 ): Promise<void> {
@@ -190,7 +176,7 @@ export async function deleteVocabPushGate(
 }
 
 /** Drop gates that block all future word pushes (unsubscribed user, ignored for days, etc.). */
-export const STALE_VOCAB_GATE_MS = 36 * 60 * 60 * 1000;
+const STALE_VOCAB_GATE_MS = 36 * 60 * 60 * 1000;
 const STUCK_AFTER_RETRY_MS = 6 * 60 * 60 * 1000;
 
 export async function pruneStaleVocabPushGates(

@@ -1,6 +1,6 @@
 import { supabaseServer } from "@/lib/supabase-server";
 
-export type FlashcardSetCounts = {
+type FlashcardSetCounts = {
   cardCount: number;
   activeCount: number;
 };

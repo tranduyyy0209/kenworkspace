@@ -69,8 +69,6 @@ const PuzzleSolve = dynamic(
   { ssr: false, loading: () => <ChessSectionSkeleton labelKey="chessSkeletonPuzzle" /> },
 );
 
-export type { LibraryPuzzle };
-
 type Mode = "home" | "puzzles" | "puzzle-solve" | "opening-trainer" | "endgame-trainer";
 
 export function ChessWorkspace({

@@ -5,7 +5,7 @@
 
 export const PDF_TEXT_MAX_CHARS = 48_000;
 
-export type ExtractPdfTextResult = {
+type ExtractPdfTextResult = {
   text: string;
   truncated: boolean;
   pagesIncluded: number;

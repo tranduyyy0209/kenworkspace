@@ -66,7 +66,7 @@ type Labels = {
   dragFolder?: string;
 };
 
-export type DeletableFolder = {
+type DeletableFolder = {
   id: string;
   name: string;
   parentId: string | null;

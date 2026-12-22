@@ -11,14 +11,14 @@ export function isVocabularyCard(front: string, back: string): boolean {
   return VIETNAMESE.test(front) || VIETNAMESE.test(back);
 }
 
-export type EnrichItem = {
+type EnrichItem = {
   id: string;
   front: string;
   back: string;
   ctx: CardQuestionContext | null;
 };
 
-export type Enrichment = {
+type Enrichment = {
   pattern: ParaphrasePattern;
   tip: string;
   distractors: string[];

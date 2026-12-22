@@ -22,7 +22,7 @@ import type {
 import type { InlinePart, NotesSection } from "./listening-notes-schema";
 
 type Part = 1 | 2 | 3;
-export type ReadingBlockFixes = Partial<Record<Part, ReadingQuestionBlock[]>>;
+type ReadingBlockFixes = Partial<Record<Part, ReadingQuestionBlock[]>>;
 
 // ─── builders (keep the data below short and readable) ───────────────────────
 

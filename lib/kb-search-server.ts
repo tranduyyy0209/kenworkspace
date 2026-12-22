@@ -5,12 +5,12 @@ import OpenAI from "openai";
 import { createOpenAI } from "@/lib/openai-client";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export const KB_EMBED_MODEL = "text-embedding-3-small";
+const KB_EMBED_MODEL = "text-embedding-3-small";
 const CHUNK_TARGET_CHARS = 1200;
 const CHUNK_MAX_CHARS = 1800;
 
 /** Lowercase + strip Vietnamese diacritics so "the bi nuot" matches "thẻ bị nuốt". */
-export function kbUnaccent(s: string): string {
+function kbUnaccent(s: string): string {
   return s
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
@@ -96,7 +96,7 @@ export function kbInternalNotes(html: string, topic: string): string[] {
   return out;
 }
 
-export type KbChunk = { heading: string; content: string };
+type KbChunk = { heading: string; content: string };
 
 /** Sections smaller than this are merged with the following ones (keeps chunks meaningful for Q&A). */
 const CHUNK_MIN_CHARS = 600;
@@ -111,7 +111,7 @@ type Section = { heading: string; leaf: string; top: string; lines: string[] };
  * - consecutive small sections are merged (their sub-heading kept as a line) so a chunk
  *   holds a whole idea instead of a 2-line fragment.
  */
-export function kbHtmlToChunks(html: string): KbChunk[] {
+function kbHtmlToChunks(html: string): KbChunk[] {
   /** Open headings by level, so "Phí" under "Thẻ bị máy ATM giữ" becomes "Thẻ bị máy ATM giữ › Phí". */
   const path: { level: number; text: string }[] = [];
   const sections: Section[] = [{ heading: "", leaf: "", top: "", lines: [] }];
@@ -162,7 +162,7 @@ export function kbHtmlToChunks(html: string): KbChunk[] {
   return chunks;
 }
 
-export function kbEmbedInput(docTitle: string, c: { heading: string; content: string }): string {
+function kbEmbedInput(docTitle: string, c: { heading: string; content: string }): string {
   return `${docTitle}${c.heading ? ` > ${c.heading}` : ""}\n${c.content}`;
 }
 
@@ -176,7 +176,7 @@ export async function kbEmbed(openai: OpenAI, inputs: string[]): Promise<number[
 }
 
 /** Rebuild a document's chunks + embeddings. Throws on failure (caller decides how to surface it). */
-export async function kbIndexDocument(
+async function kbIndexDocument(
   db: SupabaseClient,
   opts: { userId: string; docId: string; title: string; html: string },
 ): Promise<number> {
@@ -240,7 +240,7 @@ const STOP_RE = new RegExp(
  * adjacent-word phrases ("mo <-> khoa", "khoa <-> myvib") so chunks about the exact topic rank first.
  * Only [a-z0-9] tokens, so it can't be malformed.
  */
-export function kbQueryParts(text: string): { terms: string[]; phrases: [string, string][] } {
+function kbQueryParts(text: string): { terms: string[]; phrases: [string, string][] } {
   const segments = text.normalize("NFC").toLowerCase().replace(STOP_RE, " | ").split("|");
   const terms = new Set<string>();
   const phrases = new Map<string, [string, string]>();
@@ -266,7 +266,7 @@ export function kbBuildTsQuery(text: string): string {
     .join(" | ");
 }
 
-export type KbMatchRow = {
+type KbMatchRow = {
   id: number;
   doc_id: string;
   chunk_index: number;

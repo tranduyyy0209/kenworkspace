@@ -23,7 +23,7 @@ export const WRITING_TASK2_TOPICS = [
 export type WritingTask1TypeId = (typeof WRITING_TASK1_TYPES)[number]["id"];
 export type WritingTask2TopicId = (typeof WRITING_TASK2_TOPICS)[number]["id"];
 
-export type WritingHubTestMeta = {
+type WritingHubTestMeta = {
   task1Type: WritingTask1TypeId;
   task2Topic: WritingTask2TopicId;
   task1TypeLabel: string;
@@ -124,7 +124,7 @@ function hasTimeTrend(p: string): boolean {
 }
 
 /** Hub filter: dynamic | comparison | maps | process */
-export function classifyWritingTask1Type(prompt: string): WritingTask1TypeId {
+function classifyWritingTask1Type(prompt: string): WritingTask1TypeId {
   const p = prompt.toLowerCase();
 
   if (isProcessTask(p)) return "process";
@@ -151,7 +151,7 @@ export function classifyTask1RenderableChartType(
   return "bar";
 }
 
-export function classifyWritingTask2Topic(prompt: string): WritingTask2TopicId {
+function classifyWritingTask2Topic(prompt: string): WritingTask2TopicId {
   const p = prompt.toLowerCase();
   for (const rule of TASK2_RULES) {
     if (rule.pattern.test(p)) return rule.id;

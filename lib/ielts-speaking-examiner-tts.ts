@@ -180,7 +180,7 @@ async function speakOpenAiText(
 }
 
 /** Speak English and wait until done (or timeout). No-op when TTS unsupported. */
-export async function speakEnglishAndWait(
+async function speakEnglishAndWait(
   text: string,
   opts: SpeakEnglishOptions & { timeoutMs?: number } = {},
 ): Promise<void> {
@@ -407,23 +407,6 @@ export function examinerQuestionScriptForSegment(
   }
 
   return questionSpeechText(seg);
-}
-
-/** Combined script (replay / legacy). */
-export function examinerScriptForSegment(
-  seg: ExamSegment,
-  segments: ExamSegment[],
-  segmentIndex: number,
-  opts?: ExaminerSegmentOptions,
-): string {
-  const intro = examinerIntroScriptForSegment(seg, segments, segmentIndex, opts);
-  const question = examinerQuestionScriptForSegment(
-    seg,
-    segments,
-    segmentIndex,
-    opts,
-  );
-  return [intro, question].filter(Boolean).join(" ").trim();
 }
 
 /** On-screen examiner bubble — Part 1/3 hide question text (real exam). */

@@ -4,15 +4,7 @@ import {
   upgradeBbcRssThumbnailUrl,
   type FootballRssHeadline,
 } from "@/lib/bbc-football-rss-shared";
-
-export type { FootballRssHeadline } from "@/lib/bbc-football-rss-shared";
-export {
-  BBC_SPORT_FOOTBALL_RSS_URL,
-  filterWomensFootballHeadlines,
-  isWomensFootballHeadline,
-  upgradeBbcRssThumbnailUrl,
-  WOMENS_FOOTBALL_EXCLUDE_KEYWORDS,
-} from "@/lib/bbc-football-rss-shared";
+export { BBC_SPORT_FOOTBALL_RSS_URL } from "@/lib/bbc-football-rss-shared";
 
 function textFromHtmlish(raw: string): string {
   const t = raw.trim();

@@ -1,4 +1,4 @@
-export type ResumeExperienceItem = {
+type ResumeExperienceItem = {
     year: string;
     title: string;
     subTitle?: string;

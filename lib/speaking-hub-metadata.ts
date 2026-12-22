@@ -90,7 +90,7 @@ const P3_RULES: Array<{ id: SpeakingPart3TopicId; pattern: RegExp }> = [
   { id: "society", pattern: /society|culture|community|generation|people/ },
 ];
 
-export function classifyPart1Topic(text: string): SpeakingPart1TopicId {
+function classifyPart1Topic(text: string): SpeakingPart1TopicId {
   const q = text.toLowerCase();
   for (const rule of P1_RULES) {
     if (rule.pattern.test(q)) return rule.id;
@@ -98,7 +98,7 @@ export function classifyPart1Topic(text: string): SpeakingPart1TopicId {
   return "general";
 }
 
-export function classifyPart3Topic(text: string): SpeakingPart3TopicId {
+function classifyPart3Topic(text: string): SpeakingPart3TopicId {
   const q = text.toLowerCase();
   for (const rule of P3_RULES) {
     if (rule.pattern.test(q)) return rule.id;
@@ -106,7 +106,7 @@ export function classifyPart3Topic(text: string): SpeakingPart3TopicId {
   return "society";
 }
 
-export function classifyPart2DisplayType(text: string): SpeakingPart2TypeId {
+function classifyPart2DisplayType(text: string): SpeakingPart2TypeId {
   const q = text.toLowerCase();
   if (/\b(gift|object|device|phone|book|tool|equipment)\b/.test(q)) {
     return "object";
@@ -121,7 +121,7 @@ export function classifyPart2DisplayType(text: string): SpeakingPart2TypeId {
   return "experience";
 }
 
-export function cueCardHeadline(text: string): string {
+function cueCardHeadline(text: string): string {
   const line =
     text
       .split("\n")[0]
@@ -130,7 +130,7 @@ export function cueCardHeadline(text: string): string {
   return line.length > 90 ? `${line.slice(0, 87)}…` : line;
 }
 
-export function cueCardPreview(text: string, maxLines = 3): string {
+function cueCardPreview(text: string, maxLines = 3): string {
   return text
     .split("\n")
     .map((l) => l.trim())
@@ -169,7 +169,7 @@ function practiceTopicsFromMeta(meta: {
   return [...out];
 }
 
-export type SpeakingHubTestMeta = {
+type SpeakingHubTestMeta = {
   part1TopicIds: SpeakingPart1TopicId[];
   part1TopicLabels: string[];
   part2TypeId: SpeakingPart2TypeId;
@@ -236,8 +236,4 @@ export function getSpeakingHubTestMeta(
     partSummaries,
     guideIdeaCount: PART2_GUIDE_STEPS.length,
   };
-}
-
-export function speakingPart2TypeShortLabel(id: SpeakingPart2TypeId): string {
-  return P2_LABEL[id];
 }

@@ -4,8 +4,6 @@ import { countWordsFromHtml } from "@/lib/diary-stats";
 import {
   countCompletedParts,
   type IeltsExamHubStatus,
-  ieltsExamHubBadgeClass,
-  ieltsExamHubRowClass,
 } from "@/lib/ielts-exam-progress-shared";
 
 export type WritingProgressFeedback = {
@@ -28,14 +26,6 @@ export type WritingProgressEntry = {
   highlights: Highlight[];
   isPublic: boolean;
   feedback: WritingProgressFeedback;
-  updatedAt: string;
-};
-
-export type PublicWritingListItem = {
-  username: string;
-  setId: string;
-  testId: string;
-  tasksCompleted: number;
   updatedAt: string;
 };
 
@@ -65,7 +55,7 @@ export type PublicWritingDetail = {
   };
 };
 
-export type UpsertWritingProgressInput = {
+type UpsertWritingProgressInput = {
   setId: string;
   testId: string;
   task1Html: string;
@@ -78,11 +68,6 @@ export type UpsertWritingProgressInput = {
 export const WRITING_TASK_COUNT = 2;
 export const WRITING_TASK1_MIN_WORDS = 150;
 export const WRITING_TASK2_MIN_WORDS = 250;
-
-export {
-  ieltsExamHubBadgeClass as writingHubBadgeClass,
-  ieltsExamHubRowClass as writingHubRowClass,
-};
 
 export function computeWritingTasksBitmask(
   task1Html: string,
@@ -98,7 +83,7 @@ export function countWritingCompletedTasks(mask: number): number {
   return countCompletedParts(mask, WRITING_TASK_COUNT);
 }
 
-export function writingHasAnyDraft(
+function writingHasAnyDraft(
   task1Html: string,
   task2Html: string,
 ): boolean {
@@ -149,25 +134,6 @@ function mapRow(row: Record<string, unknown>): WritingProgressEntry {
         : {},
     updatedAt: String(row.updatedAt ?? ""),
   };
-}
-
-export async function getPublicWritingList(): Promise<PublicWritingListItem[]> {
-  try {
-    const res = await fetch("/api/writing/public", { cache: "no-store" });
-    if (!res.ok) return [];
-    const data = await res.json();
-    if (!Array.isArray(data)) return [];
-    return data.filter(
-      (r): r is PublicWritingListItem =>
-        r != null &&
-        typeof r === "object" &&
-        typeof (r as PublicWritingListItem).username === "string" &&
-        typeof (r as PublicWritingListItem).setId === "string" &&
-        typeof (r as PublicWritingListItem).testId === "string",
-    );
-  } catch {
-    return [];
-  }
 }
 
 export async function getPublicWritingByUsername(
@@ -257,13 +223,13 @@ export async function getWritingProgressMap(): Promise<
   }
 }
 
-export type UpsertWritingProgressResult = {
+type UpsertWritingProgressResult = {
   ok: boolean;
   dailyWritingWords: number | null;
   dailyWritingCompleted: boolean;
 };
 
-export type UpsertPublicWritingInput = {
+type UpsertPublicWritingInput = {
   username: string;
   setId: string;
   testId: string;

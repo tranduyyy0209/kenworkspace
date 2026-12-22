@@ -48,7 +48,7 @@ export type DolTestSection = {
   }>;
 };
 
-export type DolQuestionGroup = {
+type DolQuestionGroup = {
   id?: string;
   questions?: DolQuestion[];
 };

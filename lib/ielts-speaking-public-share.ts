@@ -5,7 +5,7 @@ import type { SpeakingFeedbackResult } from "@/lib/ielts-speaking-feedback";
 import type { SpeakingPart } from "@/lib/ielts-speaking-feedback";
 import type { SpeakingRecordingClip } from "@/lib/ielts-speaking-recordings";
 
-export type SpeakingShareMeta = {
+type SpeakingShareMeta = {
   shareId?: string;
   lastAudioPath?: string;
   lastTranscript?: string;

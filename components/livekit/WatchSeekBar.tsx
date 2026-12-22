@@ -15,7 +15,7 @@ import {
 } from "@/lib/youtube-storyboard";
 import { isHlsPlaybackUrl } from "@/lib/watch-hls-url";
 
-export type WatchSeekBarProps = {
+type WatchSeekBarProps = {
   duration: number;
   displayTime: number;
   disabled: boolean;

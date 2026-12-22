@@ -106,7 +106,7 @@ function enumerateMonthly(
  *  of `untilDate`/`count`/`hardCapDate` is hit first. Count is always
  *  computed from the true start of the series (never from a visible-range
  *  shortcut), so paginating by month can never miscount a COUNT-bounded rule. */
-export function enumerateOccurrenceDates(
+function enumerateOccurrenceDates(
   dtstart: string,
   freq: RecurrenceFreq,
   interval: number,

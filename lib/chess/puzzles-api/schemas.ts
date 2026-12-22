@@ -62,8 +62,6 @@ export const LibraryQuerySchema = z.object({
   theme: z.string().trim().optional().default(""),
 });
 
-export type LibraryQuery = z.infer<typeof LibraryQuerySchema>;
-
 /** /api/chess/puzzles/next query params ────────────────────────────────── */
 
 export const NextQuerySchema = z.object({
@@ -83,8 +81,6 @@ export const NextQuerySchema = z.object({
       return Number.isFinite(n) ? n : undefined;
     }),
 });
-
-export type NextQuery = z.infer<typeof NextQuerySchema>;
 
 /** Unified validation error response shape. */
 export function flatZodError(err: z.ZodError): { error: string; fields: Record<string, string> } {

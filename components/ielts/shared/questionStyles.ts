@@ -1,5 +1,4 @@
-/** Cỡ chữ chuẩn cho nội dung đề Listening/Reading. */
-export const ieltsExamBodyClass = "text-base leading-normal";
+
 
 /** Ken IELTS — ô nhập / select (neutral, không nền hồng). */
 const ieltsFieldNeutralClass =
@@ -87,10 +86,8 @@ export const notesSubsectionTitleClass =
 export const notesIntroLineClass =
     "mb-1 text-left text-base font-medium text-zinc-700 dark:text-zinc-300";
 export const notesSubtitleClass = "text-center text-base italic text-zinc-700 dark:text-zinc-300 mt-0.5";
-export const ieltsTitleClass = "font-semibold text-zinc-800 dark:text-zinc-200";
-export const ieltsQuestionTextClass = "font-normal text-zinc-600 dark:text-zinc-300";
-export const ieltsOptionClass = "font-normal text-zinc-600 dark:text-zinc-300";
-export const ieltsRadioClass = "mt-1 h-4 w-4 shrink-0 rounded-full border-zinc-300 text-zinc-900 focus:ring-zinc-400 disabled:cursor-not-allowed dark:border-zinc-600 dark:bg-zinc-800";
+const ieltsQuestionTextClass = "font-normal text-zinc-600 dark:text-zinc-300";
+const ieltsOptionClass = "font-normal text-zinc-600 dark:text-zinc-300";
 export const ieltsSectionCardClass = "rounded-xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-700 dark:bg-zinc-900/80 dark:shadow-none";
 /** Panel chứa danh sách A/B/C hoặc box matching. */
 export const ieltsOptionsPanelClass =
@@ -99,10 +96,8 @@ export const ieltsOptionsPanelClass =
 export const ieltsPlainInstructionsClass = "ielts-reading-qblock-instructions-plain";
 export const ieltsQuestionStemClass =
     "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 text-base leading-normal";
-export const listeningTitleClass = ieltsTitleClass;
 export const listeningQuestionTextClass = ieltsQuestionTextClass;
 export const listeningOptionClass = ieltsOptionClass;
-export const listeningRadioClass = ieltsRadioClass;
 export const listeningSectionCardClass = ieltsSectionCardClass;
 
 /** Question nav / board — answered vs unanswered (Reading + Listening). */

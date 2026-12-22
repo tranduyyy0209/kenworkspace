@@ -106,7 +106,7 @@ async function postListeningSubmitInPage(
   return parsed.data;
 }
 
-export type ImportListeningAnswersViaBrowserResult = {
+type ImportListeningAnswersViaBrowserResult = {
   meta: ListeningEngnovateTestMeta;
   submit: EngnovateReadingSubmitResponse;
 };

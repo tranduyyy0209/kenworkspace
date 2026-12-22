@@ -19,7 +19,7 @@ export type Highlight = {
     /** Exact selected excerpt (TipTap plain-text space) for essay notes. */
     snippet?: string;
 };
-export type HighlightsContextValue = {
+type HighlightsContextValue = {
     highlights: Highlight[];
     addHighlight: (segmentId: string, start: number, end: number, type?: 'comment', comment?: string, snippet?: string) => string | null;
     removeHighlight: (id: string) => void;
@@ -33,10 +33,6 @@ export function useHighlights() {
     if (!ctx)
         return { highlights: [], addHighlight: () => null, removeHighlight: () => { }, updateHighlightComment: () => { } };
     return ctx;
-}
-
-export function useHighlightsContext() {
-    return useContext(HighlightsContext);
 }
 
 type ItalicRange = { start: number; end: number };

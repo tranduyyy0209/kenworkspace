@@ -8,7 +8,7 @@ import {
 } from "livekit-client";
 
 /** `high` = native resolution + higher bitrate (heavy). Default `balanced` for smoother share. */
-export type MeetsScreenShareQuality = "balanced" | "high";
+type MeetsScreenShareQuality = "balanced" | "high";
 
 export function meetsScreenShareQuality(): MeetsScreenShareQuality {
   const raw =
@@ -25,7 +25,7 @@ export const MEETS_CAMERA_CAPTURE = {
   resolution: VideoPresets.h720.resolution,
 } as const;
 
-export const MEETS_CAMERA_MAX_BITRATE = 3_000_000;
+const MEETS_CAMERA_MAX_BITRATE = 3_000_000;
 
 // --- Screen share capture ----------------------------------------------------
 
@@ -111,9 +111,3 @@ export const MEETS_LIVEKIT_ROOM_OPTIONS = {
     degradationPreference: "maintain-framerate",
   },
 } satisfies RoomOptions;
-
-export const MEETS_LIVEKIT_CONNECT_OPTIONS = {
-  maxRetries: 1,
-  peerConnectionTimeout: 15_000,
-  websocketTimeout: 12_000,
-} satisfies RoomConnectOptions;

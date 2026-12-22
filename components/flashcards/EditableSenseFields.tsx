@@ -39,7 +39,7 @@ const readMutedClass = `${readBlockClass} text-zinc-400 italic dark:text-zinc-50
 const exampleListClass =
   "mt-0.5 space-y-1 rounded-lg border border-zinc-200/80 bg-zinc-50/60 p-2.5 text-xs leading-relaxed text-zinc-800 dark:border-zinc-700/80 dark:bg-zinc-800/50 dark:text-zinc-200";
 
-export type EditableFieldId =
+type EditableFieldId =
   | "wordFamily"
   | "vietnamese"
   | "meaning"
@@ -150,7 +150,7 @@ function ChipEditor({
   );
 }
 
-export type EditableSenseFieldsProps = {
+type EditableSenseFieldsProps = {
   sense: DictionarySense;
   wordFamily?: string[];
   readingExampleHtml?: string;

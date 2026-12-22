@@ -5,7 +5,7 @@
  */
 import { pgOne, pgRows } from "@/lib/chess/puzzles-api/db";
 
-export interface StoredTranslation {
+interface StoredTranslation {
   title: string;
   html: string;
   model: string | null;

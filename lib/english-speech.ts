@@ -1,7 +1,7 @@
 /** English TTS for headwords and sentences: Kokoro voice, browser speech as fallback. */
 
 import { resolveBrowserSpeechVoice } from "@/lib/tts-voice-preference";
-import { speakKokoro, stopKokoroSpeech } from "@/lib/kokoro-speak";
+import { speakKokoro } from "@/lib/kokoro-speak";
 import {
   flashcardHeading,
   flashcardWordWithoutGloss,
@@ -45,12 +45,6 @@ export function speakEnglish(
   void speakKokoro(spoken).then((ok) => {
     if (!ok) speakWithBrowser(spoken, opts);
   });
-}
-
-/** Stop whatever speakEnglish is saying. */
-export function stopEnglishSpeech(): void {
-  stopKokoroSpeech();
-  if (speechSynthesisSupported()) window.speechSynthesis.cancel();
 }
 
 function speakWithBrowser(spoken: string, opts: SpeakEnglishOptions): void {

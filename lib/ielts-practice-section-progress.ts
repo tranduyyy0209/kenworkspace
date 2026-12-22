@@ -18,7 +18,7 @@ function readRawKeys(kind: IeltsExamKind): string[] {
   }
 }
 
-export function readLocalPracticeSectionKeys(kind: IeltsExamKind): Set<string> {
+function readLocalPracticeSectionKeys(kind: IeltsExamKind): Set<string> {
   return new Set(readRawKeys(kind));
 }
 
@@ -35,53 +35,4 @@ export function markLocalPracticeSectionComplete(
   } catch {
     /* quota or private mode */
   }
-}
-
-export function buildCompletedByTestFromSectionKeys(
-  keys: Iterable<string>,
-): Map<string, Set<string>> {
-  const map = new Map<string, Set<string>>();
-  for (const sectionKey of keys) {
-    const [setId, testId] = sectionKey.split("|");
-    if (!setId || !testId) continue;
-    const testKey = `${setId}:${testId}`;
-    let set = map.get(testKey);
-    if (!set) {
-      set = new Set<string>();
-      map.set(testKey, set);
-    }
-    set.add(sectionKey);
-  }
-  return map;
-}
-
-export function mergeCompletedByTestMaps(
-  remote: Map<string, Set<string>>,
-  local: Map<string, Set<string>>,
-): Map<string, Set<string>> {
-  const merged = new Map<string, Set<string>>();
-  for (const [testKey, keys] of remote) {
-    merged.set(testKey, new Set(keys));
-  }
-  for (const [testKey, keys] of local) {
-    const existing = merged.get(testKey);
-    if (existing) {
-      for (const key of keys) existing.add(key);
-    } else {
-      merged.set(testKey, new Set(keys));
-    }
-  }
-  return merged;
-}
-
-export function rowsToCompletedByTest(
-  rows: Array<{ setId: string; testId: string; completedSectionKeys?: string[] }>,
-): Map<string, Set<string>> {
-  const keys: string[] = [];
-  for (const row of rows) {
-    if (Array.isArray(row.completedSectionKeys)) {
-      keys.push(...row.completedSectionKeys);
-    }
-  }
-  return buildCompletedByTestFromSectionKeys(keys);
 }
