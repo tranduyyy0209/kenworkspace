@@ -4,7 +4,8 @@ import type {
 } from "./reading-content";
 import { collectQuestionNumbersFromNotes } from "./reading-question-utils";
 
-function qNumsInBlock(block: ReadingQuestionBlock): number[] {
+/** Question numbers a block asks (empty for a block with no questions). */
+export function qNumsInBlock(block: ReadingQuestionBlock): number[] {
     switch (block.type) {
         case "trueFalseNg":
             return block.questions.map((q) => q.qNum);

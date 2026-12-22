@@ -1,8 +1,6 @@
-import type {
-    ReadingContentMap,
-    ReadingQuestionBlock,
-    ReadingSentenceCompletionBlock,
-} from "@/lib/reading-content";
+import type { ReadingContentMap, ReadingQuestionBlock } from "@/lib/reading-content";
+import { READING_BLOCK_FIXES } from "@/lib/reading-content-fixes";
+import { qNumsInBlock } from "@/lib/reading-merge-engnovate";
 import type { NotesNode, NotesSection } from "@/lib/listening-notes-schema";
 import { parseBracketAndEllipsisParts } from "@/lib/reading-notes-parse";
 
@@ -76,449 +74,6 @@ function stripInvalidQNums(block: ReadingQuestionBlock): ReadingQuestionBlock {
     }
 }
 
-const TFNG_PATCHES: Record<string, Array<{ qNum: number; text: string }>> = {
-    "cambridge-17|test-3": [
-        {
-            qNum: 6,
-            text: "Significant numbers of thylacines were killed by humans from the 1830s onwards.",
-        },
-        {
-            qNum: 7,
-            text: "Several thylacines were born in zoos during the late 1800s.",
-        },
-        {
-            qNum: 8,
-            text: "John Gould's prediction about the thylacine surprised some biologists.",
-        },
-        {
-            qNum: 9,
-            text: "In the early 1900s, many scientists became worried about the possible extinction of the thylacine.",
-        },
-        {
-            qNum: 10,
-            text: "T.T. Flynn's proposal to rehome captive thylacines on an island proved to be impractical.",
-        },
-        {
-            qNum: 11,
-            text: "There were still reasonable numbers of thylacines in existence when a piece of legislation protecting the species during their breeding season was passed.",
-        },
-        {
-            qNum: 12,
-            text: "From 1930 to 1936, the only known living thylacines were all in captivity.",
-        },
-        {
-            qNum: 13,
-            text: "Attempts to find living thylacines are now rarely made.",
-        },
-    ],
-};
-
-const YNG_PATCHES: Record<string, Array<{ qNum: number; text: string }>> = {
-    "cambridge-17|test-3": [
-        {
-            qNum: 32,
-            text: "The description in the first chapter of how New York probably looked from the air in the early 1600s lacks interest.",
-        },
-        {
-            qNum: 33,
-            text: "Chapters two and three prepare the reader well for material yet to come.",
-        },
-        {
-            qNum: 34,
-            text: "The biggest problem for many nineteenth-century New York immigrant neighbourhoods was a lack of amenities.",
-        },
-        {
-            qNum: 35,
-            text: "In the nineteenth century, New York's immigrant neighbourhoods tended to concentrate around the harbour.",
-        },
-    ],
-};
-
-const DIAGRAM_PATCHES: Record<
-    string,
-    {
-        instruction: string;
-        instructionSub: string;
-        items: ReadingSentenceCompletionBlock["items"];
-    }
-> = {
-    "cambridge-11|test-1|2": {
-        instruction: "Label the diagram below.",
-        instructionSub:
-            "Choose ONE WORD from the passage for each answer.\nWrite your answers in boxes 20-26 on your answer sheet.",
-        items: [
-            {
-                qNum: 20,
-                textBefore: "A pair of ",
-                textAfter: " are lifted in order to shut out water from canal basin.",
-            },
-            {
-                qNum: 21,
-                textBefore: "A ",
-                textAfter: " is taken out, enabling Wheel to rotate.",
-            },
-            { qNum: 22, textBefore: "Hydraulic motors drive ", textAfter: "." },
-            {
-                qNum: 23,
-                textBefore: "A range of different-sized ",
-                textAfter: " ensures boat keeps upright.",
-            },
-            {
-                qNum: 24,
-                textBefore: "Boat reaches top Wheel, then moves directly onto ",
-                textAfter: ".",
-            },
-            {
-                qNum: 25,
-                textBefore: "Boat travels through tunnel beneath Roman ",
-                textAfter: ".",
-            },
-            { qNum: 26, textBefore: "", textAfter: " raise boat 11m to level of Union Canal." },
-        ],
-    },
-};
-
-const FULL_PART_BLOCKS: Partial<
-    Record<string, Partial<Record<1 | 2 | 3, ReadingQuestionBlock[]>>>
-> = {
-    "cambridge-17|test-3": {
-        2: [
-            {
-                type: "paragraphMatch",
-                instruction:
-                    "Reading Passage 2 has eight paragraphs, A–H.\n\nWhich paragraph contains the following information?\n\nWrite the correct letter, A–H, in boxes 14–20 on your answer sheet.",
-                letters: ["A", "B", "C", "D", "E", "F", "G", "H"],
-                items: [
-                    {
-                        qNum: 14,
-                        text: "examples of a range of potential environmental advantages of oil palm tree cultivation",
-                    },
-                    {
-                        qNum: 15,
-                        text: "description of an organisation which controls the environmental impact of palm oil production",
-                    },
-                    {
-                        qNum: 16,
-                        text: "examples of the widespread global use of palm oil",
-                    },
-                    {
-                        qNum: 17,
-                        text: "reference to a particular species which could benefit the ecosystem of oil palm plantations",
-                    },
-                    {
-                        qNum: 18,
-                        text: "figures illustrating the rapid expansion of the palm oil industry",
-                    },
-                    {
-                        qNum: 19,
-                        text: "an economic justification for not opposing the palm oil industry",
-                    },
-                    {
-                        qNum: 20,
-                        text: "examples of creatures badly affected by the establishment of oil palm plantations",
-                    },
-                ],
-            },
-            {
-                type: "chooseTwo",
-                instruction: "Choose TWO letters, A–E.",
-                question:
-                    "Which TWO statements are made about the Roundtable on Sustainable Palm Oil (RSPO)?",
-                options: [
-                    {
-                        letter: "A",
-                        text: "Its membership has grown steadily over the course of the last decade.",
-                    },
-                    {
-                        letter: "B",
-                        text: "It demands that certified producers be open and honest about their practices.",
-                    },
-                    {
-                        letter: "C",
-                        text: "It took several years to establish its set of criteria for sustainable palm oil certification.",
-                    },
-                    {
-                        letter: "D",
-                        text: "Its regulations regarding sustainability are stricter than those governing other industries.",
-                    },
-                    {
-                        letter: "E",
-                        text: "It was formed at the request of environmentalists concerned about the loss of virgin forests.",
-                    },
-                ],
-                qNums: [21, 22],
-            },
-            {
-                type: "sentenceCompletion",
-                instruction: "Complete the sentences below.",
-                instructionSub:
-                    "Choose NO MORE THAN TWO WORDS from the passage for each answer.\nWrite your answers in boxes 23–26 on your answer sheet.",
-                items: [
-                    {
-                        qNum: 23,
-                        textBefore:
-                            "One advantage of palm oil for manufacturers is that it stays ",
-                        textAfter: " even when not refrigerated.",
-                    },
-                    {
-                        qNum: 24,
-                        textBefore: "The ",
-                        textAfter:
-                            " is the best known of the animals suffering habitat loss as a result of the spread of oil palm plantations.",
-                    },
-                    {
-                        qNum: 25,
-                        textBefore:
-                            "As one of its criteria for the certification of sustainable palm oil, the RSPO insists that growers check ",
-                        textAfter: " on a routine basis.",
-                    },
-                    {
-                        qNum: 26,
-                        textBefore:
-                            "Ellwood and his researchers are looking into whether the bird's nest fern could restore ",
-                        textAfter: " in areas where oil palm trees are grown.",
-                    },
-                ],
-            },
-        ],
-        3: [
-            {
-                type: "multipleChoice",
-                instruction:
-                    "Choose the correct letter, A, B, C or D.\n\nWrite the correct letter in boxes 27–31 on your answer sheet.",
-                questions: [
-                    {
-                        qNum: 27,
-                        text: "What point does Shester make about Barr's book in the first paragraph?",
-                        options: [
-                            {
-                                letter: "A",
-                                text: "It gives a highly original explanation for urban development.",
-                            },
-                            {
-                                letter: "B",
-                                text: "Elements of Barr's research papers are incorporated throughout the book.",
-                            },
-                            {
-                                letter: "C",
-                                text: "Other books that are available on the subject have taken a different approach.",
-                            },
-                            {
-                                letter: "D",
-                                text: "It covers a range of factors that affected the development of New York.",
-                            },
-                        ],
-                    },
-                    {
-                        qNum: 28,
-                        text: "How does Shester respond to the information in the book about tenements?",
-                        options: [
-                            {
-                                letter: "A",
-                                text: "She describes the reasons for Barr's interest.",
-                            },
-                            {
-                                letter: "B",
-                                text: "She indicates a potential problem with Barr's analysis.",
-                            },
-                            {
-                                letter: "C",
-                                text: "She compares Barr's conclusion with that of other writers.",
-                            },
-                            {
-                                letter: "D",
-                                text: "She provides details about the sources Barr used for his research.",
-                            },
-                        ],
-                    },
-                    {
-                        qNum: 29,
-                        text: "What does Shester say about chapter six of the book?",
-                        options: [
-                            { letter: "A", text: "It contains conflicting data." },
-                            {
-                                letter: "B",
-                                text: "It focuses too much on possible trends.",
-                            },
-                            {
-                                letter: "C",
-                                text: "It is too specialised for most readers.",
-                            },
-                            {
-                                letter: "D",
-                                text: "It draws on research that is out of date.",
-                            },
-                        ],
-                    },
-                    {
-                        qNum: 30,
-                        text: "What does Shester suggest about the chapters focusing on the 1920s building boom?",
-                        options: [
-                            {
-                                letter: "A",
-                                text: "The information should have been organised differently.",
-                            },
-                            {
-                                letter: "B",
-                                text: "More facts are needed about the way construction was financed.",
-                            },
-                            {
-                                letter: "C",
-                                text: "The explanation that is given for the building boom is unlikely.",
-                            },
-                            {
-                                letter: "D",
-                                text: "Some parts will have limited appeal to certain people.",
-                            },
-                        ],
-                    },
-                    {
-                        qNum: 31,
-                        text: "What impresses Shester the most about the chapter on land values?",
-                        options: [
-                            {
-                                letter: "A",
-                                text: "the broad time period that is covered",
-                            },
-                            {
-                                letter: "B",
-                                text: "the interesting questions that Barr asks",
-                            },
-                            {
-                                letter: "C",
-                                text: "the nature of the research into the topic",
-                            },
-                            {
-                                letter: "D",
-                                text: "the recommendations Barr makes for the future",
-                            },
-                        ],
-                    },
-                ],
-            },
-            {
-                type: "trueFalseNg",
-                variant: "yesNoNg",
-                instruction:
-                    "Do the following statements agree with the claims of the writer in Reading Passage 3?\n\nWrite YES if the statement agrees with the claims of the writer, NO if the statement contradicts the claims of the writer, NOT GIVEN if it is impossible to say what the writer thinks about this.",
-                questions: YNG_PATCHES["cambridge-17|test-3"],
-            },
-            {
-                type: "summaryFromList",
-                instruction:
-                    "Complete the summary using the list of words or phrases, A–J, below.",
-                title: "The bedrock myth",
-                options: [
-                    { letter: "A", text: "development plans" },
-                    { letter: "B", text: "deep excavations" },
-                    { letter: "C", text: "great distance" },
-                    { letter: "D", text: "excessive expense" },
-                    { letter: "E", text: "impossible tasks" },
-                    { letter: "F", text: "associated risks" },
-                    { letter: "G", text: "water level" },
-                    { letter: "H", text: "specific areas" },
-                    { letter: "I", text: "total expenditure" },
-                    { letter: "J", text: "construction guidelines" },
-                ],
-                items: [
-                    {
-                        qNum: 36,
-                        prefix:
-                            "In chapter seven, Barr indicates how the lack of bedrock close to the surface does not explain why skyscrapers are absent from ",
-                        suffix: ".",
-                    },
-                    {
-                        qNum: 37,
-                        prefix:
-                            "He points out that although the cost of foundations increases when bedrock is deep below the surface, this cannot be regarded as ",
-                        suffix: ",",
-                    },
-                    {
-                        qNum: 38,
-                        prefix: "especially when compared to ",
-                        suffix: ".",
-                    },
-                    {
-                        qNum: 39,
-                        prefix:
-                            "A particularly enjoyable part of the chapter was Barr's account of how foundations are built. He describes not only how ",
-                        suffix: " are made possible by the use of caissons,",
-                    },
-                    {
-                        qNum: 40,
-                        prefix: "but he also discusses their ",
-                        suffix: ".",
-                    },
-                ],
-            },
-        ],
-    },
-};
-
-function applyTfngPatch(
-    blocks: ReadingQuestionBlock[],
-    patch: Array<{ qNum: number; text: string }>,
-): ReadingQuestionBlock[] {
-    const patchedNums = new Set(patch.map((q) => q.qNum));
-    const hasExisting = blocks.some(
-        (b) =>
-            b.type === "trueFalseNg" &&
-            b.questions.some((q) => patchedNums.has(q.qNum)),
-    );
-    if (hasExisting) {
-        return blocks.map((block) => {
-            if (block.type !== "trueFalseNg") return block;
-            const questions = block.questions.map((q) => {
-                const replacement = patch.find((p) => p.qNum === q.qNum);
-                if (
-                    replacement &&
-                    q.text.trim().toUpperCase() === "NOT GIVEN"
-                ) {
-                    return { ...q, text: replacement.text };
-                }
-                return q;
-            });
-            return { ...block, questions };
-        });
-    }
-
-    const tfngBlock: ReadingQuestionBlock = {
-        type: "trueFalseNg",
-        instruction:
-            "Do the following statements agree with the information given in Reading Passage 1?\n\nIn boxes 6–13 on your answer sheet, write\n\nTRUE if the statement agrees with the information\nFALSE if the statement contradicts the information\nNOT GIVEN if there is no information on this",
-        questions: patch,
-    };
-
-    const notesIdx = blocks.findIndex((b) => b.type === "notes");
-    if (notesIdx >= 0) {
-        const out = [...blocks];
-        out.splice(notesIdx + 1, 0, tfngBlock);
-        return out;
-    }
-    return [...blocks, tfngBlock];
-}
-
-function applyDiagramPatch(
-    blocks: ReadingQuestionBlock[],
-    patch: (typeof DIAGRAM_PATCHES)[string],
-): ReadingQuestionBlock[] {
-    return blocks.map((block) => {
-        if (
-            block.type !== "sentenceCompletion" ||
-            !/label the diagram/i.test(block.instruction) ||
-            (block.items && block.items.length > 0)
-        ) {
-            return block;
-        }
-        return {
-            ...block,
-            instruction: patch.instruction,
-            instructionSub: patch.instructionSub,
-            items: patch.items,
-        };
-    });
-}
-
 function removeMashedTfngNotes(blocks: ReadingQuestionBlock[]): ReadingQuestionBlock[] {
     return blocks.filter(
         (b) =>
@@ -529,11 +84,117 @@ function removeMashedTfngNotes(blocks: ReadingQuestionBlock[]): ReadingQuestionB
     );
 }
 
-function mergeNotesBlocks(blocks: ReadingQuestionBlock[]): ReadingQuestionBlock[] {
-    const notes = blocks.filter((b) => b.type === "notes");
-    const rest = blocks.filter((b) => b.type !== "notes");
-    if (notes.length <= 1) return blocks;
-    return [...notes.slice(0, 1), ...rest];
+/**
+ * Drop a notes block only when it repeats questions another block already asks
+ * (the sources sometimes carry the same notes twice). A second notes block with
+ * its own questions (e.g. notes 1-5 then a table 6-8) is kept.
+ */
+function dropDuplicateNotesBlocks(blocks: ReadingQuestionBlock[]): ReadingQuestionBlock[] {
+    const seen = new Set<number>();
+    return blocks.filter((b) => {
+        const nums = qNumsInBlock(b);
+        if (b.type === "notes" && nums.length > 0 && nums.every((n) => seen.has(n))) return false;
+        for (const n of nums) seen.add(n);
+        return true;
+    });
+}
+
+/**
+ * Put each corrected question group (lib/reading-content-fixes.ts) in place of
+ * every block that asks any of its questions; with none, it is inserted later
+ * by question order.
+ */
+function applyBlockFixes(
+    blocks: ReadingQuestionBlock[],
+    fixes: ReadingQuestionBlock[],
+): ReadingQuestionBlock[] {
+    let out = [...blocks];
+    for (const fix of fixes) {
+        const fixNums = new Set(qNumsInBlock(fix));
+        const at = out.findIndex((b) => qNumsInBlock(b).some((n) => fixNums.has(n)));
+        out = out.filter((b) => !qNumsInBlock(b).some((n) => fixNums.has(n)));
+        out.splice(at >= 0 ? Math.min(at, out.length) : out.length, 0, fix);
+    }
+    return out;
+}
+
+/**
+ * "Complete the summary … from the passage" parsed as summaryFromList with no
+ * list: it rendered as a dropdown with nothing to choose. Typed answers instead.
+ */
+function summaryFromListWithoutOptions(block: ReadingQuestionBlock): ReadingQuestionBlock {
+    if (block.type !== "summaryFromList" || block.options.length > 0) return block;
+    const [instruction, ...rest] = block.instruction.split(/\n+/);
+    return {
+        type: "summary",
+        instruction: instruction ?? block.instruction,
+        instructionSub: rest.join("\n"),
+        title: block.title ?? "",
+        items: block.items,
+    };
+}
+
+/**
+ * Lists of options whose rows were collapsed: the source printed them in
+ * columns, so one entry holds a whole row, e.g. "D" → "public E paints F artist"
+ * (and then "G" → …). Each entry is split at the letters that follow it, up to
+ * the next entry's letter. A letter splits only when it stands alone between
+ * spaces, so initials like "F." stay inside a name.
+ */
+function splitCollapsedList<T extends { letter: string }>(
+    list: T[],
+    textKey: "name" | "text",
+): T[] {
+    const isLetter = (l: string) => /^[A-Z]$/.test(l);
+    if (list.length === 0 || !list.every((e) => isLetter(e.letter))) return list;
+    const out: T[] = [];
+    let changed = false;
+    list.forEach((entry, idx) => {
+        const stop = list[idx + 1]?.letter.charCodeAt(0) ?? 91; // past "Z"
+        let letter = entry.letter;
+        let rest = String((entry as Record<string, unknown>)[textKey] ?? "");
+        for (;;) {
+            const next = String.fromCharCode(letter.charCodeAt(0) + 1);
+            if (next.charCodeAt(0) >= stop) break;
+            const at = rest.indexOf(` ${next} `);
+            if (at < 0) break;
+            out.push({ ...entry, letter, [textKey]: rest.slice(0, at).trim() } as T);
+            rest = rest.slice(at + 3);
+            letter = next;
+            changed = true;
+        }
+        out.push({ ...entry, letter, [textKey]: rest.trim() } as T);
+    });
+    return changed ? out : list;
+}
+
+/**
+ * YES / NO / NOT GIVEN when the instruction lists YES; when it lists neither YES
+ * nor TRUE, when it asks about the writer's claims or views.
+ */
+function yesNoVariant(block: ReadingQuestionBlock): ReadingQuestionBlock {
+    if (block.type !== "trueFalseNg" || block.variant === "yesNoNg") return block;
+    const text = block.instruction;
+    const yes =
+        /\bYES\b/.test(text) ||
+        (!/\bTRUE\b/.test(text) && /(?:claims|views|opinions?) of the writer/i.test(text));
+    return yes ? { ...block, variant: "yesNoNg" } : block;
+}
+
+function repairOptionLists(block: ReadingQuestionBlock): ReadingQuestionBlock {
+    if (block.type === "matchPerson") return { ...block, people: splitCollapsedList(block.people, "name") };
+    if (block.type === "summaryFromList") return { ...block, options: splitCollapsedList(block.options, "text") };
+    return block;
+}
+
+/** Blocks in question order; a block that asks nothing (an orphan instruction) is dropped. */
+function orderAndDropEmpty(blocks: ReadingQuestionBlock[]): ReadingQuestionBlock[] {
+    return blocks
+        .map((b) => ({ b, nums: qNumsInBlock(b) }))
+        .filter(({ nums }) => nums.length > 0)
+        .map((x, i) => ({ ...x, first: Math.min(...x.nums), i }))
+        .sort((a, b) => a.first - b.first || a.i - b.i)
+        .map(({ b }) => b);
 }
 
 export function repairReadingContent(
@@ -541,46 +202,16 @@ export function repairReadingContent(
     setId: string,
     testId: string,
 ): ReadingContentMap {
-    const key = `${setId}|${testId}`;
+    const fixes = READING_BLOCK_FIXES[`${setId}|${testId}`];
     const parts = { ...content.parts };
-    const fullPartPatch = FULL_PART_BLOCKS[key];
 
     for (const part of [1, 2, 3] as const) {
-        if (fullPartPatch?.[part]) {
-            let blocks = fullPartPatch[part]!;
-            if (part === 1) {
-                const notesBlock = parts[part].blocks.find((b) => b.type === "notes");
-                blocks = notesBlock ? [notesBlock, ...blocks] : blocks;
-            }
-            parts[part] = { blocks };
-            continue;
-        }
-
-        let blocks = parts[part].blocks
-            .map(stripInvalidQNums)
-            .filter((b) => {
-                if (b.type === "matchPerson" || b.type === "paragraphMatch") {
-                    return b.items.length > 0;
-                }
-                if (b.type === "trueFalseNg") {
-                    return b.questions.length > 0;
-                }
-                return true;
-            });
-
+        let blocks = parts[part].blocks.map(stripInvalidQNums);
         blocks = removeMashedTfngNotes(blocks);
-        blocks = mergeNotesBlocks(blocks);
-
-        if (part === 1 && TFNG_PATCHES[key]) {
-            blocks = applyTfngPatch(blocks, TFNG_PATCHES[key]);
-        }
-
-        const diagramKey = `${key}|${part}`;
-        if (DIAGRAM_PATCHES[diagramKey]) {
-            blocks = applyDiagramPatch(blocks, DIAGRAM_PATCHES[diagramKey]);
-        }
-
-        parts[part] = { blocks };
+        blocks = dropDuplicateNotesBlocks(blocks);
+        if (fixes?.[part]) blocks = applyBlockFixes(blocks, fixes[part]!);
+        blocks = blocks.map(repairOptionLists).map(summaryFromListWithoutOptions).map(yesNoVariant);
+        parts[part] = { blocks: orderAndDropEmpty(blocks) };
     }
 
     return { ...content, parts };

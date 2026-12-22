@@ -72,10 +72,19 @@ export type ReadingParagraphMatchBlock = {
         text: string;
     }>;
 };
+export type ReadingDiagramImage = {
+    /** Served from public/, e.g. /ielts/reading-diagrams/… */
+    src: string;
+    alt: string;
+    width: number;
+    height: number;
+};
 export type ReadingSentenceCompletionBlock = {
     type: "sentenceCompletion";
     instruction: string;
     instructionSub: string;
+    /** "Label the diagram": the diagram(s) shown above the numbered labels. */
+    images?: ReadingDiagramImage[];
     items: Array<{
         qNum: number;
         textBefore: string;

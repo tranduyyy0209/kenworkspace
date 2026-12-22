@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, type ReactNode } from "react";
+import Image from "next/image";
 import { HighlightableSegment, inputClass, selectClass, ieltsSectionCardClass, ieltsWrongOptionTextClass, ieltsCorrectOptionTextClass } from "@/components/ielts";
 import { groupSummaryBlankParagraphs } from "@/lib/reading-passage-format";
 import { QBadge } from "@/app/listening/[setId]/[testId]/components/shared/QBadge";
@@ -367,6 +368,17 @@ function ReadingBlockRendererInner({
             <div className="space-y-3">
                 <ReadingBlockIntro block={block} blockIndex={blockIndex} />
                 <ReadingSectionCard>
+                {block.images?.map((img) => (
+                    <Image
+                        key={img.src}
+                        src={img.src}
+                        alt={img.alt}
+                        width={img.width}
+                        height={img.height}
+                        sizes="(max-width: 768px) 100vw, 640px"
+                        className="mx-auto mb-4 h-auto w-full max-w-xl rounded-md border border-zinc-200 bg-white"
+                    />
+                ))}
                 <ul className="ielts-reading-tfng-questions space-y-3 text-base">
                     {block.items.map(({ qNum, textBefore, textAfter }) => {
                         const correct = isCorrect(qNum);
