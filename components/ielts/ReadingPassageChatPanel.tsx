@@ -103,7 +103,7 @@ export function ReadingPassageChatPanel({
         {messages.length === 0 ? (
           <div className="py-6 text-center text-xs text-zinc-400 dark:text-zinc-500">
             <p>Ask AI about this passage</p>
-            <p className="mt-1 text-zinc-300 dark:text-zinc-600">e.g. "Why is Q3 FALSE?", "What does suppress mean here?"</p>
+            <p className="mt-1 text-zinc-300 dark:text-zinc-600">e.g. &ldquo;Why is Q3 FALSE?&rdquo;, &ldquo;What does suppress mean here?&rdquo;</p>
           </div>
         ) : null}
         {messages.map((m) => (

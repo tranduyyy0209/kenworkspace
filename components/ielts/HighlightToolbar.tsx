@@ -47,7 +47,7 @@ export function HighlightToolbar({
   onUnhighlight,
   onFlashcard,
   onLookup,
-  onReview,
+  onReview: _onReview,
   onNote,
   showHighlightButtons = true,
   preserveEditorSelectionOnToolbarMouseDown = false,

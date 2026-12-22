@@ -44,7 +44,7 @@ type DailyTaskGroupId = "reading" | "ielts" | "vocab" | "chess" | `custom:${stri
 const customGroupId = (name: string): DailyTaskGroupId =>
   `custom:${name.trim().toLowerCase()}`;
 
-function templateDisplayLabel(tmpl: { id: string; label: string }, isVi: boolean): string {
+function templateDisplayLabel(tmpl: { id: string; label: string }, _isVi: boolean): string {
   return tmpl.label;
 }
 
@@ -319,7 +319,7 @@ export function DailyTasksSidebar({
   onToggle: () => void;
   locale?: string;
 }) {
-  const { user } = useAuth();
+  const { user: _user } = useAuth();
   const {
     templates, tasks, streakStatus, loading, counters,
     markTask, unmarkTask, dismissRecoveryPrompt,

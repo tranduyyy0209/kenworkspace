@@ -16,16 +16,6 @@ function VocabPushGateLauncherInner() {
   const urlCardId = searchParams.get("cardId");
   const urlWordKey = searchParams.get("wordKey");
 
-  const stripVocabGateFromUrl = useCallback(() => {
-    if (!searchParams.get("vocabGate")) return;
-    const next = new URLSearchParams(searchParams.toString());
-    next.delete("vocabGate");
-    next.delete("cardId");
-    next.delete("wordKey");
-    const qs = next.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname);
-  }, [router, searchParams, pathname]);
-
   const openPopup = useCallback(() => {
     setOpen(true);
     setReloadKey((k) => k + 1);

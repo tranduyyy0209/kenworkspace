@@ -6,7 +6,7 @@ import { listeningPartContentPatches } from "./listening-part-content-patches";
 import { repairPart1NotesContent } from "./listening-part1-repair";
 import { repairPart4MissingLowBlanks } from "./listening-part4-repair";
 import { mergeCam1019Overlay } from "./listening-cam1019-merge";
-import { mergeDolPatch } from "./listening-dol-merge";
+import { dropRenumberedCopies, mergeDolPatch } from "./listening-dol-merge";
 import { listeningDolPatches } from "./listening-dol-patches";
 export type ChooseTwoBlock = {
   instruction: string;
@@ -1952,6 +1952,17 @@ function mergePartContentForKey(key: string, base: PartContentMap): PartContentM
   }
   if (key === "cambridge-10|test-4") {
     result = { ...result, part4: cam10Test4Part4 };
+  }
+  // After every layer is in: a block repeated under the wrong numbers (some
+  // sources number 27-30 as 21-24) showed those questions twice.
+  for (const [pk, lo, hi] of [["part2", 11, 20], ["part3", 21, 30]] as const) {
+    const part = result[pk];
+    if (part && typeof part === "object") {
+      result = {
+        ...result,
+        [pk]: dropRenumberedCopies(part as Record<string, unknown>, lo, hi) as PartContentMap[typeof pk],
+      };
+    }
   }
   if (
     result.part1 &&

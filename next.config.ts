@@ -55,8 +55,6 @@ const nextConfig: NextConfig = {
             // ffmpeg (37 MB) only packages videos, which cannot finish in a
             // 30 s Netlify function: keep it out of the deployed bundle.
             ...(process.env.NETLIFY ? ["**/node_modules/@ffmpeg-installer/**"] : []),
-            // jsdom is no longer imported by any route (linkedom instead).
-            "**/node_modules/jsdom/**",
             // Local runtime caches (e.g. Google TTS clips): never part of a deploy.
             "**/.data/**",
         ],
@@ -67,7 +65,6 @@ const nextConfig: NextConfig = {
         "@napi-rs/canvas",
         "mammoth",
         "xlsx",
-        "jsdom",
         "linkedom",
         "@mozilla/readability",
         "fluent-ffmpeg",

@@ -20,7 +20,7 @@ import {
 import { parseYouTubeVideoId } from "@/lib/youtube-watch";
 import { YouTubePlayer } from "@/components/youtube-player";
 import { YoutubeLearnSidebar } from "@/components/youtube/youtube-learn-sidebar";
-import { useYTPlayer, type YTQueueItem } from "@/lib/yt-player-context";
+import { useYTPlayerControls, type YTQueueItem } from "@/lib/yt-player-context";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
@@ -279,7 +279,7 @@ function writeLastVideo(v: (YTVideo | YTSavedVideo) | null): void {
 // ─── Main Page ─────────────────────────────────────────────────────────────────
 
 export default function VideosPage() {
-  const ytCtx = useYTPlayer();
+  const ytCtx = useYTPlayerControls();
   const { setMuteAudio } = ytCtx;
   const [channels, setChannels] = useState<YTChannel[]>([]);
   const [playlists, setPlaylists] = useState<YTPlaylist[]>([]);

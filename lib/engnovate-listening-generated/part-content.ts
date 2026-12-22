@@ -490,7 +490,7 @@ export const engnovatePartContent = {
                     title: "Early Learning Childcare Centre",
                     content: [
                         {
-                            text: `Early Learning Childcare Centre\nEnrolment Form\n\nExample\nParent or guardian: Carol ………. Smith ……….\n\nPersonal Details\nChild’s name: Kate\nAge:`,
+                            text: `Enrolment Form\n\nExample\nParent or guardian: Carol ………. Smith ……….\n\nPersonal Details\nChild’s name: Kate\nAge:`,
                         },
                         { blank: 1 },
                         { text: `\nAddress:` },
@@ -1359,7 +1359,7 @@ export const engnovatePartContent = {
                     title: "Enquiry about joining Youth Council",
                     content: [
                         {
-                            text: `Enquiry about joining Youth Council\n\nExample\nName: Roger ……….. Brown …………\n\nAge: 18\nCurrently staying in a`,
+                            text: `Example\nName: Roger ……….. Brown …………\n\nAge: 18\nCurrently staying in a`,
                         },
                         { blank: 1 },
                         { text: `during the week\nPostal address: 17,` },
@@ -2075,7 +2075,7 @@ export const engnovatePartContent = {
                     title: "FAMILY EXCURSIONS",
                     content: [
                         {
-                            text: `FAMILY EXCURSIONS\n  Cruise on a lake\n\nExample\n\nTravel on an old ….. steamship …..\n\nCan take photos of the`,
+                            text: `  Cruise on a lake\n\nExample\n\nTravel on an old ….. steamship …..\n\nCan take photos of the`,
                         },
                         { blank: 1 },
                         {
@@ -2291,7 +2291,7 @@ export const engnovatePartContent = {
                     title: "Events during Kenton Festival",
                     content: [
                         {
-                            text: `Events during Kenton Festival\n\nExample\nStart date:  ………. 16th ………. May\n\nOpening ceremony (first day)\n\nIn town centre, starting at`,
+                            text: `Example\nStart date:  ………. 16th ………. May\n\nOpening ceremony (first day)\n\nIn town centre, starting at`,
                         },
                         { blank: 1 },
                         { text: `\n\nThe mayor will make a speech\nA` },
@@ -2512,7 +2512,7 @@ export const engnovatePartContent = {
                     title: "PUBLIC LIBRARY",
                     content: [
                         {
-                            text: `PUBLIC LIBRARY\n\nExample\nThe library re-opened last …… month …….\n\nThe library now has\n\na seating area with magazines\nan expanded section for books on`,
+                            text: `Example\nThe library re-opened last …… month …….\n\nThe library now has\n\na seating area with magazines\nan expanded section for books on`,
                         },
                         { blank: 1 },
                         { text: `\na new section on local` },
@@ -2716,7 +2716,7 @@ export const engnovatePartContent = {
                     title: "Cycle tour leader: Applicant enquiry",
                     content: [
                         {
-                            text: `Complete the note below.\nWrite  ONE WORD AND/OR A NUMBER  for each answer.\n\nCycle tour leader: Applicant enquiry\n\nExample\nName: Margaret ………. Smith ………..\n\nAbout the applicant:\n\nwants a`,
+                            text: `Example\nName: Margaret ………. Smith ………..\n\nAbout the applicant:\n\nwants a`,
                         },
                         { blank: 1 },
                         { text: `job\nwill soon start work as a` },
@@ -3168,7 +3168,7 @@ export const engnovatePartContent = {
                     title: "South City Cycling Club",
                     content: [
                         {
-                            text: `South City Cycling Club\n\nExample\nName of club secretary: Jim ….. Hunter …..\n\nMembership\n\nFull membership costs \$260; this covers cycling and`,
+                            text: `Example\nName of club secretary: Jim ….. Hunter …..\n\nMembership\n\nFull membership costs \$260; this covers cycling and`,
                         },
                         { blank: 1 },
                         {
@@ -3476,7 +3476,7 @@ export const engnovatePartContent = {
                     title: "Moving to Banford City",
                     content: [
                         {
-                            text: `Moving to Banford City\n\nExample\nLinda recommends living in suburb of: ….. Dalton …..\n\nAccommodation\n\nAverage rent: £`,
+                            text: `Example\nLinda recommends living in suburb of: ….. Dalton …..\n\nAccommodation\n\nAverage rent: £`,
                         },
                         { blank: 1 },
                         { text: `a month\n\nTransport\n\nLinda travels to work by` },
@@ -3709,7 +3709,7 @@ export const engnovatePartContent = {
                     title: "Alex’s Training",
                     content: [
                         {
-                            text: `Alex’s Training\n\nExample\nAlex complete his training in ….. 2014 ……\n\nAbout the applicant:\n\nAt first, Alex did his training in the`,
+                            text: `Example\nAlex complete his training in ….. 2014 ……\n\nAbout the applicant:\n\nAt first, Alex did his training in the`,
                         },
                         { blank: 1 },
                         {

@@ -78,7 +78,6 @@ import {
   renderLineVerdict,
   replayMoves,
   type LinePlayback,
-  type LineVerdict,
 } from "@/lib/chess/analysis/line-verdict";
 import { Classification } from "@/lib/chess/analysis/wintrchess/constants/Classification";
 import { useChessI18n } from "@/hooks/use-chess-i18n";
@@ -574,17 +573,6 @@ function PlayerLabel({
     </div>
   );
 }
-
-
-/** chess.com-style "Game Review", fully engine-driven — no LLM, no network
- *  call, no token cost. "Best" replays the engine's top line for the current
- *  position; "Explain" replays the actual line vs. the best alternative so
- *  the user SEES the consequence on the board instead of reading prose. */
-const MISTAKE_CLASSIFICATIONS = new Set<Classification>([
-  Classification.INACCURACY,
-  Classification.MISTAKE,
-  Classification.BLUNDER,
-]);
 
 interface BestLinePreview extends LinePlayback {
   nodeId: string;
@@ -1267,12 +1255,6 @@ function EvalGraph({
     onSelect(Math.max(0, Math.min(data.length - 1, i)));
   };
 
-  // Eval at the currently selected ply (used for the floating axis label).
-  const currentEval =
-    selectedIndex >= 0 && selectedIndex < data.length
-      ? data[selectedIndex].val
-      : null;
-
   // X-axis ticks: every 10 plies (≈5 fullmoves). Skip the first/last to
   // avoid clobbering the side labels.
   const xTicks: { i: number; ply: number }[] = [];
@@ -1701,7 +1683,7 @@ function AnalysisShell({
   error,
   extractedCount,
   extractedGameId,
-  onLoadPgn,
+  onLoadPgn: _onLoadPgn,
   onPickGame,
   onAnalyze,
   onCancel,

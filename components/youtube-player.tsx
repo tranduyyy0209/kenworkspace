@@ -64,7 +64,7 @@ type Props = {
 
 export function YouTubePlayer({
   videoId,
-  title,
+  title: _title,
   channelId,
   channelTitle,
   isSubscribedToChannel,
@@ -154,6 +154,14 @@ export function YouTubePlayer({
     const resumeTime = handoffTime > 2 ? handoffTime : readVideoResume(videoId);
 
     let captionsSettled = false;
+    /**
+     * Times captions were switched back off after YouTube turned them on itself.
+     * Capped: on some phones (e.g. "always show captions" in iOS settings)
+     * YouTube turns them on again after every switch-off, and answering each
+     * one loops forever and leaves the video stuck and laggy.
+     */
+    let autoHides = 0;
+    let lastAutoHide = 0;
     const hideCaptionsUnlessWanted = (p: YtPlayerApi) => {
       if (ccEnabledRef.current) return;
       applyYoutubeCaptionsPreference(p, false);
@@ -220,7 +228,12 @@ export function YouTubePlayer({
             try { track = e.target.getOption?.("captions", "track"); } catch { /* ignore */ }
             const showing = Boolean((track as { languageCode?: string } | null)?.languageCode);
             if (!ccEnabledRef.current && showing) {
-              hideCaptionsUnlessWanted(e.target);
+              const now = Date.now();
+              if (autoHides < 3 && now - lastAutoHide > 1500) {
+                autoHides += 1;
+                lastAutoHide = now;
+                hideCaptionsUnlessWanted(e.target);
+              }
             } else if (ccEnabledRef.current && !showing && ccPickPendingRef.current) {
               // Module just finished loading after the button: now the track list is known.
               ccPickPendingRef.current = false;

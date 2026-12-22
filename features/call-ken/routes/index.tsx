@@ -319,11 +319,11 @@ export function CallKenPage({
   embeddedTitle = null,
   embeddedVariant = "default",
   embeddedIdleHint = null,
-  vocabHero = null,
+  vocabHero: _vocabHero = null,
   vocabWordKey = null,
   vocabSessionKickoffText = null,
   vocabWordHandoffText = null,
-  vocabConversationTitle = null,
+  vocabConversationTitle: _vocabConversationTitle = null,
   onVocabActivityChange = null,
   onVocabWordMarkedDone = null,
   initialModeId = "casual",
@@ -375,7 +375,7 @@ export function CallKenPage({
   const [loading, setLoading] = useState(false);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const [session, setSession] = useState<RealtimeSession | null>(null);
-  const [history, setHistory] = useState<RealtimeItem[]>([]);
+  const [_history, setHistory] = useState<RealtimeItem[]>([]);
   const [lastHeard, setLastHeard] = useState<string | null>(null);
   const lastHeardTimerRef = useRef<number | null>(null);
   const [savedSessions, setSavedSessions] = useState<SavedSession[]>([]);
@@ -402,10 +402,6 @@ export function CallKenPage({
   );
   const messageInputRef = useRef<MessageActionTextareaHandle>(null);
   const sessionRef = useRef<RealtimeSession | null>(null);
-  const tutorMasterId =
-    initialEngooMasterId?.trim() ||
-    engooPayloadOverride?.masterId?.trim() ||
-    "";
   const speakingOffTimerRef = useRef<number | null>(null);
   const clearSpeakingOffTimer = () => {
     if (speakingOffTimerRef.current !== null) {

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Chess } from "chess.js";
 import {
@@ -215,7 +215,8 @@ function DrillSelect({ lines, onStart }: { lines: RepertoireLine[]; onStart: (li
                     key={line.id}
                     onClick={() => setSelected((prev) => {
                       const next = new Set(prev);
-                      on ? next.delete(line.id) : next.add(line.id);
+                      if (on) next.delete(line.id);
+                      else next.add(line.id);
                       return next;
                     })}
                     className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${
@@ -463,7 +464,9 @@ function DrillSession({
     return out;
   }, [line, step]);
   const replay = useMoveReplay(playedSans);
-  viewingRef.current = replay.viewing;
+  useLayoutEffect(() => {
+    viewingRef.current = replay.viewing;
+  });
   useChessHotkeys({
     ArrowLeft: replay.prev,
     ArrowRight: () => (replay.viewing ? replay.next() : status === "wrong" ? handleSkipMove() : false),

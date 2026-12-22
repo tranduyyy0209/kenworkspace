@@ -22,16 +22,26 @@ async function load(kind: string, setId: string, testId: string): Promise<unknow
       return (m.engnovateReadingEvidence as Record<string, unknown>)[`${setId}|${testId}`] ?? null;
     }
     case "listening-transcript": {
+      if (setId === "cambridge-20" && testId === "test-3") {
+        // Engnovate's copy of this test is empty; the real one is kept apart.
+        const t3 = await import("@/lib/listening-transcript-cambridge-20-test-3");
+        return t3.cambridge20Test3TranscriptHtml;
+      }
       const m = await import("@/lib/engnovate-listening-generated/transcripts");
       return (m.engnovateTranscripts as Record<string, string>)[`${setId}:${testId}`] ?? null;
     }
     case "listening-timeline": {
-      const m = await import("@/lib/listening-transcript-timelines-generated/timelines");
-      const all = m.listeningTranscriptTimelines as Record<string, unknown>;
+      const [m, st] = await Promise.all([
+        import("@/lib/listening-transcript-timelines-generated/timelines"),
+        import("@/lib/listening-playback-generated/sentences"),
+      ]);
+      const all = m.listeningTranscriptTimelines as Record<string, Record<string, unknown>>;
       const parts: Record<string, unknown> = {};
       for (const part of [1, 2, 3, 4]) {
         const key = `${setId}:${testId}|${part}`;
-        if (all[key] !== undefined) parts[String(part)] = all[key];
+        const sentences = st.listeningSentenceTimes[key];
+        // Per-sentence times from Whisper words, for Dictation and Shadowing.
+        if (all[key] !== undefined) parts[String(part)] = sentences ? { ...all[key], sentences } : all[key];
       }
       return parts;
     }

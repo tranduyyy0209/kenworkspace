@@ -37,19 +37,6 @@ import { dispatchClearNavQuickSearch } from "@/lib/nav-quick-search-events";
 import dynamic from "next/dynamic";
 import { useI18n } from "@/components/i18n-provider";
 
-const RichTextEditor = dynamic(
-  () => import("@/components/RichTextEditor").then((mod) => mod.RichTextEditor),
-  {
-    ssr: false,
-    loading: () => (
-      <div
-        className="min-h-[min(45dvh,280px)] animate-pulse rounded-lg bg-zinc-100 md:min-h-[260px] dark:bg-zinc-800/60"
-        aria-hidden
-      />
-    ),
-  },
-);
-
 
 const NotesSidebarPanel = dynamic(
   () => import("./NotesSidebarPanel").then((m) => m.NotesSidebarPanel),

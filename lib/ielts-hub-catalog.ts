@@ -16,7 +16,7 @@ import {
 } from "@/lib/writing-task-topic-title";
 import { speakingCamSets } from "@/lib/speaking-cam-data";
 import { hasSpeakingCamContent } from "@/lib/speaking-cam-content";
-import type { IeltsHubCard, IeltsHubSkill, IeltsHubViewMode } from "@/lib/ielts-hub-types";
+import type { IeltsHubCard, IeltsHubSkill } from "@/lib/ielts-hub-types";
 export {
   filterIeltsHubCards,
   filterSpeakingHubCards,
@@ -32,8 +32,6 @@ export {
 } from "@/lib/ielts-hub-filters";
 import {
   formatCambridgeTestTag,
-  listeningTypeDisplayLabel,
-  readingBlockDisplayLabel,
   uniqueOrderedLabels,
 } from "@/lib/ielts-hub-question-labels";
 import { ieltsHubCoverUrl } from "@/lib/ielts-hub-cover-images";
@@ -52,21 +50,9 @@ import {
 } from "@/lib/reading-practice-catalog";
 import {
   getWritingHubTestMeta,
-  WRITING_TASK1_TYPES,
-  WRITING_TASK2_TOPICS,
-  type WritingTask1TypeId,
-  type WritingTask2TopicId,
 } from "@/lib/writing-hub-metadata";
 import {
   getSpeakingHubTestMeta,
-  SPEAKING_PART1_TOPICS,
-  SPEAKING_PART2_TYPES,
-  SPEAKING_PART3_TOPICS,
-  SPEAKING_PRACTICE_TOPICS,
-  type SpeakingPart1TopicId,
-  type SpeakingPart2TypeId,
-  type SpeakingPart3TopicId,
-  type SpeakingPracticeTopicId,
 } from "@/lib/speaking-hub-metadata";
 
 const MIN_CAM = 10;

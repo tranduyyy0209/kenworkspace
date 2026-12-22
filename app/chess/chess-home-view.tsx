@@ -22,39 +22,6 @@ import {
   type ChessHomeActivity,
 } from "./chess-workspace-shared";
 
-// ─── Home ─────────────────────────────────────────────────────────────────────
-
-/** Tailwind-safe accent maps (dynamic `bg-${color}-100` classes are purged and never applied). */
-const HOME_ICON_SHELL: Record<
-  "amber" | "orange" | "emerald" | "rose" | "teal" | "sky",
-  { shell: string; icon: string }
-> = {
-  amber: {
-    shell: "bg-amber-100 dark:bg-amber-950/45",
-    icon: "text-amber-700 dark:text-amber-400",
-  },
-  orange: {
-    shell: "bg-orange-100 dark:bg-orange-950/45",
-    icon: "text-orange-700 dark:text-orange-400",
-  },
-  emerald: {
-    shell: "bg-emerald-100 dark:bg-emerald-950/45",
-    icon: "text-emerald-700 dark:text-emerald-400",
-  },
-  rose: {
-    shell: "bg-rose-100 dark:bg-rose-950/45",
-    icon: "text-rose-700 dark:text-rose-400",
-  },
-  teal: {
-    shell: "bg-teal-100 dark:bg-teal-950/45",
-    icon: "text-teal-700 dark:text-teal-400",
-  },
-  sky: {
-    shell: "bg-zinc-100 dark:bg-zinc-950/45",
-    icon: "text-zinc-700 dark:text-zinc-400",
-  },
-};
-
 function HomeSectionLabel({ children }: { children: React.ReactNode }) {
   return (
     <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-400 dark:text-zinc-500">

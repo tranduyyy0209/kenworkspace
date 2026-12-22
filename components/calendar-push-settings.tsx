@@ -484,7 +484,6 @@ export function CalendarPushSettings() {
   const permDenied =
     notifPermission === "denied" || notifPermission === "unsupported";
   const unread = unreadPushInboxCount(inbox);
-  const bcp47 = locale === "vi" ? "vi-VN" : "en-US";
 
   return (
     <div

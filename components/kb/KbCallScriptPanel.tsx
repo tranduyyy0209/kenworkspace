@@ -327,7 +327,7 @@ export function KbCallScriptPanel({ onClose, className = "" }: { onClose: () => 
             </button>
           ) : null}
           <label className="flex flex-col gap-1 rounded-xl border border-zinc-200 bg-white p-3 text-xs font-medium text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900">
-            Kho câu hỏi xác thực — dòng "# Tên nhóm" mở một nhóm (theo nhu cầu KH); mỗi câu 1 dòng, bắt đầu bằng "CN:" (cá nhân) hoặc "TC:" (tài chính)
+            Kho câu hỏi xác thực — dòng &ldquo;# Tên nhóm&rdquo; mở một nhóm (theo nhu cầu KH); mỗi câu 1 dòng, bắt đầu bằng &ldquo;CN:&rdquo; (cá nhân) hoặc &ldquo;TC:&rdquo; (tài chính)
             <textarea
               className={`${INPUT} mt-1 min-h-[140px] resize-y font-normal leading-relaxed`}
               placeholder={"# Vay\nCN: Số CCCD\nTC: Dư nợ vay hiện tại"}

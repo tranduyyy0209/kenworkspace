@@ -14,7 +14,7 @@ import { useChessHotkeys } from "@/hooks/use-chess-hotkeys";
 import { useMoveReplay } from "@/hooks/use-move-replay";
 import { Chess } from "chess.js";
 import type { ChessTranslationKey } from "@/lib/chess/chess-i18n";
-import { ArrowLeft, CheckCircle2, ChevronRight, Lightbulb, RefreshCw, Star, Target, Trophy } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronRight, Lightbulb, RefreshCw, Star, Trophy } from "lucide-react";
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -679,49 +679,6 @@ function LessonBoard({
         : positionCategory === "loss"
           ? "text-red-700 dark:text-red-400"
           : "text-zinc-800 dark:text-zinc-100";
-
-  const objectiveBlock = (
-    <div className="rounded-xl border border-zinc-200/90 bg-white px-3 py-2.5 dark:border-zinc-700 dark:bg-zinc-900/90">
-      <div className="flex gap-2">
-        <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-emerald-500/10 dark:bg-emerald-400/10">
-          <Target className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-[9px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-            Training objective
-          </p>
-          <p className="mt-0.5 text-sm font-semibold leading-snug text-zinc-900 dark:text-zinc-100">
-            {goal}
-          </p>
-          <p className="mt-1 text-xs leading-snug text-zinc-500 dark:text-zinc-400 lg:text-[11px] lg:leading-relaxed">
-            {concept}
-          </p>
-        </div>
-      </div>
-    </div>
-  );
-
-  const statsBlock = (
-    <div className="grid grid-cols-3 gap-1 rounded-xl border border-zinc-200/90 bg-zinc-50/90 p-2 dark:border-zinc-700 dark:bg-zinc-800/50">
-      <div className="rounded-lg bg-white/80 px-1.5 py-2 text-center dark:bg-zinc-900/50">
-        <p className="text-[9px] font-bold uppercase tracking-wide text-zinc-400 dark:text-zinc-500">DTM</p>
-        <p className="mt-1 text-lg font-bold tabular-nums text-zinc-900 dark:text-zinc-50">{dtmDisplay}</p>
-        <p className="text-[9px] text-zinc-400 dark:text-zinc-500">to mate</p>
-      </div>
-      <div className="rounded-lg bg-white/80 px-1.5 py-2 text-center dark:bg-zinc-900/50">
-        <p className="text-[9px] font-bold uppercase tracking-wide text-zinc-400 dark:text-zinc-500">{ct("chessEndgameEval")}</p>
-        <p
-          className={`mt-1 line-clamp-2 text-xs font-semibold leading-tight ${loading ? "text-zinc-400" : positionValueClass}`}
-        >
-          {positionValue}
-        </p>
-      </div>
-      <div className="rounded-lg bg-white/80 px-1.5 py-2 text-center dark:bg-zinc-900/50">
-        <p className="text-[9px] font-bold uppercase tracking-wide text-zinc-400 dark:text-zinc-500">{ct("chessSolveMoves")}</p>
-        <p className="mt-1 text-lg font-bold tabular-nums text-zinc-900 dark:text-zinc-50">{moveCount}</p>
-      </div>
-    </div>
-  );
 
   const moveListBlock = (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">

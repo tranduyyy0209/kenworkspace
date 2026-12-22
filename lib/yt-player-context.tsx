@@ -66,7 +66,12 @@ type YTPlayerCtx = {
   setMainPlayerActive: (v: boolean) => void;
 };
 
-const Ctx = createContext<YTPlayerCtx | null>(null);
+/** Everything but the playback position: changes only on play/queue/close. */
+const Ctx = createContext<Omit<YTPlayerCtx, "playbackState"> | null>(null);
+/** Playback position, updated 4 times a second while a video plays. Kept apart so
+ *  pages that only start videos (e.g. /videos with its long lists) do not
+ *  re-render with it; that made video pages lag on phones. */
+const PlaybackCtx = createContext<PlaybackState>(defaultPlayback);
 
 export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
   const [current, setCurrent] = useState<YTQueueItem | null>(null);
@@ -142,7 +147,12 @@ export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
 
   const updatePlaybackState = useCallback((patch: Partial<PlaybackState>) => {
     if (patch.currentTime !== undefined) latestCurrentTimeRef.current = patch.currentTime;
-    setPlaybackState((prev) => ({ ...prev, ...patch }));
+    setPlaybackState((prev) => {
+      // Nothing new (e.g. the same duration every tick): keep the state, no re-render.
+      const keys = Object.keys(patch) as (keyof PlaybackState)[];
+      if (keys.every((k) => prev[k] === patch[k])) return prev;
+      return { ...prev, ...patch };
+    });
   }, []);
 
   const play = useCallback((video: YTQueueItem, q?: YTQueueItem[], idx?: number) => {
@@ -215,24 +225,40 @@ export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo(() => ({
     current, queue, queueIdx, play, playAt, next, prev, close,
     muteAudio, setMuteAudio,
-    playbackState, updatePlaybackState, latestCurrentTimeRef,
+    updatePlaybackState, latestCurrentTimeRef,
     activePlayerRef,
     mainPlayerActive, setMainPlayerActive,
-  }), [current, queue, queueIdx, play, playAt, next, prev, close, muteAudio, playbackState, updatePlaybackState, mainPlayerActive]);
+  }), [current, queue, queueIdx, play, playAt, next, prev, close, muteAudio, updatePlaybackState, mainPlayerActive]);
 
   return (
     <Ctx.Provider value={value}>
-      {children}
+      <PlaybackCtx.Provider value={playbackState}>{children}</PlaybackCtx.Provider>
     </Ctx.Provider>
   );
 }
 
-export function useYTPlayer() {
+/** The player context with the playback position (re-renders 4×/s while playing). */
+export function useYTPlayer(): YTPlayerCtx {
   const ctx = useContext(Ctx);
+  const playbackState = useContext(PlaybackCtx);
   if (!ctx) throw new Error("useYTPlayer must be used within YTPlayerProvider");
+  return useMemo(() => ({ ...ctx, playbackState }), [ctx, playbackState]);
+}
+
+/** Queue and controls only, without the playback position: no re-render while a video plays. */
+export function useYTPlayerControls(): Omit<YTPlayerCtx, "playbackState"> {
+  const ctx = useContext(Ctx);
+  if (!ctx) throw new Error("useYTPlayerControls must be used within YTPlayerProvider");
   return ctx;
 }
 
-export function useYTPlayerOptional() {
+/** {@link useYTPlayerControls} outside a provider too (null there). */
+export function useYTPlayerControlsOptional(): Omit<YTPlayerCtx, "playbackState"> | null {
   return useContext(Ctx);
+}
+
+export function useYTPlayerOptional(): YTPlayerCtx | null {
+  const ctx = useContext(Ctx);
+  const playbackState = useContext(PlaybackCtx);
+  return useMemo(() => (ctx ? { ...ctx, playbackState } : null), [ctx, playbackState]);
 }

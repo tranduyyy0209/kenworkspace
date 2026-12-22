@@ -578,24 +578,46 @@ async function runVocabReminderSweepImpl(
     });
   }
 
-  const ieltsWords = await loadAllIeltsTopicVocab(db);
-  const subscribedUserIds = [...subsByUser.keys()];
-  const flashByUser = await loadUserFlashcardVocabByUserId(db, subscribedUserIds);
-  const vocabOffsets = await fetchVocabPushOffsets(db, subscribedUserIds);
+  const bucket = thirtyMinuteBucket();
+
+  // The cron runs every 15 min and this sends once per 30 min: first see who
+  // still needs this bucket's words (not sent yet, today's goal not met), and
+  // only load the word lists (the slow part) for them.
+  const allUserIds = [...subsByUser.keys()];
+  const { data: sentRows } = await db
+    .from("calendar_reminder_sent")
+    .select("user_id")
+    .in("user_id", allUserIds)
+    .eq("kind", `vocab_${bucket}`);
+  const alreadySent = new Set((sentRows ?? []).map((r) => r.user_id as string));
+  const pendingIds = allUserIds.filter((id) => !alreadySent.has(id));
+  const progress = await Promise.all(pendingIds.map((id) => fetchVocabDailyProgress(db, id)));
+  const subscribedUserIds = pendingIds.filter((_, i) => !progress[i]!.met);
+  if (subscribedUserIds.length === 0) {
+    return {
+      sent: 0,
+      errors: 0,
+      skipped: alreadySent.size ? `deduped this 30m bucket (${alreadySent.size} users)` : "daily goal met",
+    };
+  }
+
+  const [ieltsWords, flashByUser, vocabOffsets] = await Promise.all([
+    loadAllIeltsTopicVocab(db),
+    loadUserFlashcardVocabByUserId(db, subscribedUserIds),
+    fetchVocabPushOffsets(db, subscribedUserIds),
+  ]);
   const anyUserCards = [...flashByUser.values()].some((a) => a.length > 0);
   if (ieltsWords.length === 0 && !anyUserCards) {
     return { sent: 0, errors: 0, skipped: "no vocab items" };
   }
-
-  const bucket = thirtyMinuteBucket();
 
   let sent = 0;
   let errors = 0;
   let dedupedUsers = 0;
   let emptyQueueUsers = 0;
 
-  for (const [userId, userSubs] of subsByUser) {
-    if ((await fetchVocabDailyProgress(db, userId)).met) continue;
+  for (const userId of subscribedUserIds) {
+    const userSubs = subsByUser.get(userId) ?? [];
     const userWords = flashByUser.get(userId) ?? [];
     const queue = buildSequentialVocabQueue(userWords, ieltsWords);
     const payloads = pickVocabPayloadStrings(

@@ -329,7 +329,7 @@ export const TranscriptWithHighlights = forwardRef<
     answers = {},
     correctAnswers,
     isCorrect = () => null,
-    getCorrectAnswerText = () => null,
+    getCorrectAnswerText: _getCorrectAnswerText = () => null,
     getBadgeLabel,
     getBadgeCorrect,
     playbackTimeSec,

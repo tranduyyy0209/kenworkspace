@@ -140,7 +140,7 @@ export const CallControls = memo(function CallControls({
         void localParticipant.setScreenShareEnabled(next, MEETS_SCREEN_SHARE_CAPTURE);
     }, [localParticipant, isScreenShareEnabled, t]);
 
-    const { isRecording, recordingElapsedSec, recordBusy, onRecordToggle } = recording;
+    const { isRecording, recordingElapsedSec: _recordingElapsedSec, recordBusy, onRecordToggle } = recording;
 
     const isMini = variant === "mini";
     const onDarkDock = !isMini;

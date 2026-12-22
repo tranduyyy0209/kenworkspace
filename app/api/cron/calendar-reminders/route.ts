@@ -48,25 +48,33 @@ export async function GET(req: Request) {
     }
     const siteUrl = getSiteUrl();
     // Isolated sweeps: one throwing (DB blip, bad row) must not take down the others.
+    // How long each sweep took (ms), in the reply: to see what makes a run slow.
+    const ms: Record<string, number> = {};
+    const timed = <T,>(name: string, p: Promise<T>): Promise<T> => {
+      const t0 = Date.now();
+      return p.finally(() => {
+        ms[name] = Date.now() - t0;
+      });
+    };
     const [calendar, vocab, vocabGate, dailyTasks, weeklyReport] = await Promise.all([
-      runCalendarReminderSweep(db, siteUrl).catch((e) => {
+      timed("calendar", runCalendarReminderSweep(db, siteUrl)).catch((e) => {
         console.error("calendar-reminders: calendar sweep", e);
         return { checked: 0, sent: 0, errors: 0 };
       }),
-      runVocabReminderSweep(db, siteUrl).catch((e) => {
+      timed("vocab", runVocabReminderSweep(db, siteUrl)).catch((e) => {
         console.error("calendar-reminders: vocab sweep", e);
         return { sent: 0, errors: 0, skipped: `error: ${e instanceof Error ? e.message : String(e)}` };
       }),
-      runVocabGateReminderSweepForAllUsers(db, siteUrl).catch((e) => {
+      timed("vocabGate", runVocabGateReminderSweepForAllUsers(db, siteUrl)).catch((e) => {
         console.error("calendar-reminders: vocab-gate sweep", e);
         return { sent: 0, errors: 0, skipped: `error: ${e instanceof Error ? e.message : String(e)}` };
       }),
-      runDailyTasksReminderSweep(db, siteUrl).catch((e) => {
+      timed("dailyTasks", runDailyTasksReminderSweep(db, siteUrl)).catch((e) => {
         console.error("calendar-reminders: daily-tasks sweep", e);
         return { sent: 0, errors: 0, skipped: `error: ${e instanceof Error ? e.message : String(e)}` };
       }),
       // Sunday 19:00 only (no-op the rest of the week).
-      runWeeklyReportSweep(db, siteUrl),
+      timed("weeklyReport", runWeeklyReportSweep(db, siteUrl)),
     ]);
     return NextResponse.json({
       ok: true,
@@ -80,6 +88,7 @@ export async function GET(req: Request) {
       vocabGate,
       dailyTasks,
       weeklyReport,
+      ms,
     });
   } catch (e) {
     console.error("calendar-reminders cron", e);

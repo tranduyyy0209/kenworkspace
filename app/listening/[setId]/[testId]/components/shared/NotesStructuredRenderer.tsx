@@ -342,9 +342,6 @@ export function NotesStructuredRenderer({ section, sectionIndex, answers, update
         scrollToAnswer,
     };
     const romanMajor = isRomanMajorSectionTitle(section.sectionTitle);
-    const hyphenPlus =
-        section.bulletStyle === "hyphen-plus" ||
-        section.bulletStyle === "hyphen-circle";
     const titleCentered = isFirstSection || romanMajor;
     const titleLines = section.sectionTitle
         ? section.sectionTitle.split(/\n/)

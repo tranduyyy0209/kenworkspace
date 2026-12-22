@@ -47,16 +47,33 @@ type SingleChoiceBlock = {
     title?: string;
 };
 
+const normText = (t: unknown) => String(t ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
 function mergeSingleChoice(
     current: SingleChoiceBlock | undefined,
     incoming: SingleChoiceBlock | undefined,
+    /** Question numbers other blocks of the part already use. */
+    taken: Set<number>,
 ): SingleChoiceBlock | undefined {
     if (!incoming) return current;
-    if (!current) return incoming;
+    // Some DOL patches number a block from the part's first question (21) when
+    // it really is 27-30: such questions repeat ones already there, or take
+    // numbers another block has. Leave those out (they rendered twice).
+    const fresh = (q: SingleChoiceBlock["questions"][number], have: Iterable<SingleChoiceBlock["questions"][number]>) => {
+        if (taken.has(q.qNum)) return false;
+        const t = normText(q.text);
+        for (const h of have) if (t && normText(h.text) === t) return false;
+        return true;
+    };
+    if (!current) {
+        const kept: SingleChoiceBlock["questions"] = [];
+        for (const q of incoming.questions) if (fresh(q, kept)) kept.push(q);
+        return kept.length ? { ...incoming, questions: kept } : undefined;
+    }
     const byQ = new Map<number, SingleChoiceBlock["questions"][number]>();
     for (const q of current.questions) byQ.set(q.qNum, q);
     for (const q of incoming.questions) {
-        if (!byQ.has(q.qNum)) byQ.set(q.qNum, q);
+        if (!byQ.has(q.qNum) && fresh(q, byQ.values())) byQ.set(q.qNum, q);
     }
     return {
         ...current,
@@ -76,22 +93,67 @@ function mergePart2Or3(
         if (!dolVal || typeof dolVal !== "object") continue;
         const curVal = merged[key];
 
+        // Numbers the part's other blocks already use.
+        const taken = new Set<number>();
+        for (const [k, v] of Object.entries(merged)) {
+            if (k !== key) for (const n of collectBlanks(v, lo, hi)) taken.add(n);
+        }
+
         if (key === "singleChoice") {
             const next = mergeSingleChoice(
                 curVal as SingleChoiceBlock | undefined,
                 dolVal as SingleChoiceBlock,
+                taken,
             );
             if (next) merged[key] = next;
             continue;
         }
 
-        const dolCount = collectBlanks(dolVal, lo, hi).length;
+        const dolNums = collectBlanks(dolVal, lo, hi);
+        // A block whose questions another block already has would show them twice.
+        if (dolNums.some((n) => taken.has(n))) continue;
         const curCount = curVal ? collectBlanks(curVal, lo, hi).length : 0;
-        if (!curVal || dolCount > curCount) {
+        if (!curVal || dolNums.length > curCount) {
             merged[key] = dolVal;
         }
     }
-    return merged;
+    return dropRenumberedCopies(merged, lo, hi);
+}
+
+function itemTexts(block: unknown): string[] {
+    const b = block as { items?: { text?: unknown }[]; questions?: { text?: unknown }[] } | null;
+    return (b?.items ?? b?.questions ?? []).map((i) => normText(i.text)).filter(Boolean);
+}
+
+/**
+ * A block that repeats another block's questions (same wording) under numbers a
+ * third block uses is a mis-numbered copy (e.g. 27-30 again as 21-24): drop it.
+ */
+export function dropRenumberedCopies(
+    merged: Record<string, unknown>,
+    lo: number,
+    hi: number,
+): Record<string, unknown> {
+    const out = { ...merged };
+    for (const key of Object.keys(out)) {
+        const texts = itemTexts(out[key]);
+        if (texts.length < 2) continue;
+        const nums = collectBlanks(out[key], lo, hi);
+        const twin = Object.keys(out).find((k) => {
+            if (k === key) return false;
+            const other = new Set(itemTexts(out[k]));
+            return texts.filter((t) => other.has(t)).length >= Math.ceil(texts.length * 0.75);
+        });
+        if (!twin) continue;
+        const twinNums = new Set(collectBlanks(out[twin], lo, hi));
+        // Only the copy whose numbers are not its twin's, and clash with another block.
+        if (nums.every((n) => twinNums.has(n))) continue;
+        const clash = Object.keys(out).some(
+            (k) => k !== key && k !== twin && collectBlanks(out[k], lo, hi).some((n) => nums.includes(n)),
+        );
+        if (clash) delete out[key];
+    }
+    return out;
 }
 
 /** Apply DOL patches without overwriting better engnovate/cam1019 content. */

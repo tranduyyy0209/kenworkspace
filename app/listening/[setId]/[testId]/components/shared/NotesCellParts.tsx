@@ -57,9 +57,6 @@ function splitTextPartByNewlines(part: Part1CellPart, bulletChar: "•" | "●",
     });
     return result;
 }
-function getTextContent(part: Part1CellPart): string {
-    return "text" in part ? part.text : "";
-}
 function hasBlank(parts: Part1CellPart[]): boolean {
     return parts.some((p) => !("text" in p));
 }

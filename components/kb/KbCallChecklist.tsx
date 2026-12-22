@@ -295,7 +295,10 @@ export function KbCallChecklist({ script, resetSignal = 0 }: { script: KbCallScr
   const toggle = (keys: string[], on: boolean, stepId: string) => {
     update((c) => {
       const set = new Set(c.checked);
-      for (const k of keys) (on ? set.add(k) : set.delete(k));
+      for (const k of keys) {
+        if (on) set.add(k);
+        else set.delete(k);
+      }
       return { ...c, checked: [...set] };
     });
     // Finishing a step moves on to the next unfinished one.
@@ -335,7 +338,7 @@ export function KbCallChecklist({ script, resetSignal = 0 }: { script: KbCallScr
     if (lastReset.current === resetSignal) return;
     lastReset.current = resetSignal;
     reset();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [resetSignal]);
 
   return (

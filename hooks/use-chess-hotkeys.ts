@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useLayoutEffect } from "react";
 
 /**
  * Keyboard shortcuts for a chess screen. Keys are KeyboardEvent.key values
@@ -13,7 +13,9 @@ export function useChessHotkeys(
   enabled = true,
 ): void {
   const ref = useRef(keys);
-  ref.current = keys;
+  useLayoutEffect(() => {
+    ref.current = keys;
+  });
 
   useEffect(() => {
     if (!enabled) return;

@@ -31,7 +31,6 @@ import { getSelectionAnchor } from "@/lib/selection-anchor";
 import {
     minWordsForWritingFeedback,
     writingFeedbackWordCount,
-    essayPlainTextFromHtml,
     WRITING_ESSAY_SEGMENT_IDS,
 } from "@/lib/ielts-writing-feedback";
 import type { IeltsExamSelectionPendingAction } from "@/hooks/use-ielts-exam-selection";
@@ -326,10 +325,13 @@ export default function WritingTestPage() {
         return () => window.clearTimeout(timer);
     }, [task1Html, task2Html, setId, testId, user, ownUsername, canEditAnswers, writingFeedback]);
 
-    const shareUrl =
-        typeof window !== "undefined"
-            ? `${window.location.origin}${writingViewPath(ownUsername, setId, testId)}`
-            : "";
+    // Origin only after mount: reading window during render made the server
+    // HTML differ from the browser's (hydration error).
+    const [origin, setOrigin] = useState("");
+    useEffect(() => {
+        setOrigin(window.location.origin);
+    }, []);
+    const shareUrl = origin ? `${origin}${writingViewPath(ownUsername, setId, testId)}` : "";
 
     const copyShareLink = useCallback(() => {
         if (!shareUrl) return;
@@ -402,41 +404,6 @@ export default function WritingTestPage() {
         window.getSelection()?.removeAllRanges();
         clearToolbar();
     }, [toolbar, addHighlight, clearToolbar]);
-    const openEssayToolbar = useCallback((
-        task: 1 | 2,
-        text: string,
-        x: number,
-        y: number,
-        meta?: {
-            approxPlainStart: number;
-            approxPlainEnd: number;
-            docFrom: number;
-            docTo: number;
-        },
-    ) => {
-        clearToolbar();
-        const html = task === 1 ? task1Html : task2Html;
-        const segmentId =
-            task === 1 ? WRITING_ESSAY_SEGMENT_IDS.task1 : WRITING_ESSAY_SEGMENT_IDS.task2;
-        const start = meta?.approxPlainStart ?? 0;
-        const end = meta?.approxPlainEnd ?? start + text.length;
-        const highlightId = highlights.find(
-            (h) => h.segmentId === segmentId && start >= h.start && end <= h.end,
-        )?.id;
-        setEssayToolbar({
-            anchor: { x, top: y - 8, bottom: y },
-            selectedText: text,
-            sentenceContext: essayPlainTextFromHtml(html),
-            hasHighlightId: Boolean(highlightId),
-            task,
-            segmentId,
-            start,
-            end,
-            docFrom: meta?.docFrom,
-            docTo: meta?.docTo,
-            highlightId,
-        });
-    }, [task1Html, task2Html, highlights]);
     const handleEssayCommentClick = useCallback((comment: string) => {
         if (!essayToolbar) return;
         const { task, segmentId, start, end, selectedText, docFrom, docTo } = essayToolbar;

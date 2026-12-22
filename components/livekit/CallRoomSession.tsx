@@ -146,7 +146,8 @@ function CallRoomInner({
     const { clearSession } = useMeetCall();
     const room = useRoomContext();
     const { isScreenShareEnabled } = useLocalParticipant();
-    const participants = useParticipants();
+    // Kept: subscribing re-renders the room when people join or leave.
+    const _participants = useParticipants();
     const stageRef = useRef<HTMLDivElement>(null);
     const [isStageFullscreen, setIsStageFullscreen] = useState(false);
     const [chatOpen, setChatOpen] = useState(false);
@@ -262,10 +263,6 @@ function CallRoomInner({
         () => `${CHAT_DESKTOP_BASE} ${chatOpen ? CHAT_DESKTOP_OPEN : CHAT_DESKTOP_CLOSED}`,
         [chatOpen],
     );
-
-    const count = participants.length;
-    const peopleLabel =
-        count === 1 ? t("meetsPeopleOne") : t("meetsPeopleMany").replace("{n}", String(count));
 
     return (
         <div className="relative flex min-h-0 w-full flex-1 flex-col bg-[#f9fafb] text-zinc-900">

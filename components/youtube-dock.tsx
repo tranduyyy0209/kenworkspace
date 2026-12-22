@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import {
   useYTPlayer,
-  useYTPlayerOptional,
+  useYTPlayerControlsOptional,
   YT_DOCK_UI_HIDDEN_KEY,
   type YTQueueItem,
 } from "@/lib/yt-player-context";
@@ -205,7 +205,7 @@ function PlaylistBrowser({
 // ─── Main dock ─────────────────────────────────────────────────────────────────
 
 export function YouTubeDock() {
-  const yt = useYTPlayerOptional();
+  const yt = useYTPlayerControlsOptional();
   if (!yt) return null;
   return <YouTubeDockInner />;
 }

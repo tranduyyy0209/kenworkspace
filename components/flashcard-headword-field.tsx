@@ -26,7 +26,7 @@ export function FlashcardHeadwordField({
   word,
   ipa,
   partOfSpeech,
-  posCode,
+  posCode: _posCode,
   onWordChange,
   onIpaChange,
   onPosCodeChange,

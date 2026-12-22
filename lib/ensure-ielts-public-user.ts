@@ -30,6 +30,18 @@ export async function resolvePublicAuthor(
     .insert({ username, email: null, password_hash: null })
     .select("id, username")
     .single();
-  if (insertErr) throw insertErr;
+  if (insertErr) {
+    // Two requests for a new guest at once: the other one created it first.
+    if (insertErr.code === "23505") {
+      const { data: again, error: againErr } = await db
+        .from("auth_users")
+        .select("id, username")
+        .eq("username", username)
+        .maybeSingle();
+      if (againErr) throw againErr;
+      if (again) return again;
+    }
+    throw insertErr;
+  }
   return created;
 }

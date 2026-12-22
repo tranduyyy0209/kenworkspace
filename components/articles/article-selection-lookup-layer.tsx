@@ -247,7 +247,7 @@ export function ArticleSelectionLookupLayer({
     setTranslateResult(null);
     setTranslateLoading(false);
     setTranslateError(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset only when the selection moves
+     
   }, [lookupPositionKey]);
 
   const openFlashcardFromSelection = useCallback(() => {

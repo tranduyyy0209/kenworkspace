@@ -30,6 +30,11 @@ export type ListeningTranscriptPartTimeline = {
     paragraphs: ListeningTranscriptParagraphTiming[];
     /** Word-level answer marks — from Whisper or proportional fallback. */
     answers?: ListeningTranscriptAnswerTiming[];
+    /**
+     * Each transcript sentence's [start, end] from the Mac's Whisper word timings,
+     * in splitTranscriptSentences order (added by /api/ielts-test-data).
+     */
+    sentences?: ([number, number] | null)[];
 };
 
 /** Key: `cambridge-18:test-3|2` (setId:testId|part). */

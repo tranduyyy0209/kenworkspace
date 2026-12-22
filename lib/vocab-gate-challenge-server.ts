@@ -7,9 +7,8 @@ import {
 import { resolveFlashcardIpa } from "@/lib/flashcard-display";
 import { parseFlashcardSenseSnapshot } from "@/lib/flashcard-sense-snapshot";
 import type { VocabPushGateRow } from "@/lib/push/vocab-push-gate-db";
-import {
-  deleteVocabPushGate,
-} from "@/lib/push/vocab-push-gate-db";
+
+
 import {
   flashcardRowToVocabItem,
   loadAllIeltsTopicVocab,

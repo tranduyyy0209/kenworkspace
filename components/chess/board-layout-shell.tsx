@@ -75,11 +75,13 @@ export function BoardLayoutShell({
 }: Props) {
   const leftW = { desktop: boardLeft?.width.desktop ?? 0, stacked: boardLeft?.width.stacked ?? 0 };
   const leftWRef = useRef(leftW);
-  leftWRef.current = leftW;
   const hasRight = right != null;
   const rightW = hasRight ? BOARD_SHELL_RIGHT_W : 0;
   const rightWRef = useRef(rightW);
-  rightWRef.current = rightW;
+  useLayoutEffect(() => {
+    leftWRef.current = leftW;
+    rightWRef.current = rightW;
+  });
   const stageRef = useRef<HTMLDivElement>(null);
   const mobileBoardRef = useRef<HTMLDivElement>(null);
   const [boardEdge, setBoardEdge] = useState(0);

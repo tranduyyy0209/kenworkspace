@@ -336,7 +336,7 @@ export default function ParaphraseNotesPage() {
           <button
             type="button"
             onClick={() =>
-              setModal((m) => ({
+              setModal((_m) => ({
                 ...emptyModal(view),
                 open: true,
                 view,

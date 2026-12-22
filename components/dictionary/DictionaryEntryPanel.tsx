@@ -27,7 +27,6 @@ export function DictionaryEntryPanel({
   dense?: boolean;
   headerActions?: ReactNode;
 }) {
-  const tight = dense || compact;
   const primary = entry.senses[0];
   const selected =
     typeof selectedSenseIndex === "number"

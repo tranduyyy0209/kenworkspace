@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, Square } from "lucide-react";
+import { engnovateListeningAudioCandidates } from "@/lib/listening-audio-engnovate";
 import { compareDictation, dictationScore, type WordResult } from "@/lib/dictation-compare";
 import type { ListeningTranscriptPartTimeline } from "@/lib/listening-transcript-timeline-types";
 
@@ -13,96 +14,32 @@ export function audioUrl(setId: string, testId: string, part: number): string {
     return `${AUDIO_BASE}/cambridge-${book}/test-${testNum}/part-${part}.mp3`;
 }
 
-function stripHtml(html: string): string {
-    return html
-        .replace(/<[^>]+>/g, "")
-        .replace(/&mdash;/g, "—")
-        .replace(/&nbsp;/g, " ")
-        .replace(/&amp;/g, "&")
-        .replace(/&lt;/g, "<")
-        .replace(/&gt;/g, ">")
-        .replace(/&pound;/g, "£")
-        .replace(/&[a-z]+;/gi, " ")
-        .replace(/\s+/g, " ")
-        .trim();
-}
-
-/** Strip "SPEAKER NAME: " label and embedded IELTS question-number markers (e.g. fish1 → fish). */
-function cleanSentenceText(text: string): string {
-    return text
-        .replace(/^[A-Z][A-Z0-9\s/'-]+:\s*/, "")
-        .replace(/([a-zA-Z])(\d{1,2})(?=[^a-zA-Z0-9]|$)/g, "$1")
-        .replace(/\s+/g, " ")
-        .trim();
-}
-
-export type Sentence = {
-    text: string;
-    /** Audio segment start — all sub-sentences of the same paragraph share this. */
-    startSec: number;
-    /** Audio segment end — all sub-sentences of the same paragraph share this. */
-    endSec: number;
-};
-
 /**
- * Split each paragraph into individual sentences at . ! ? boundaries.
- * All sub-sentences of the same paragraph share the paragraph audio window —
- * timing is paragraph-accurate (Whisper), not sub-sentence-accurate.
- * Paragraphs with broken duration (≤0.5s) or examiner-instruction spans (>25s) are excluded.
+ * The bucket first, then Engnovate's copies: the bucket lacks 21 parts
+ * (part 4 of Cam 16–20 and more), which used to play nothing.
  */
-export function parseTranscriptSentences(
-    html: string,
-    part: number,
-    paragraphTimings: Array<{ index: number; startSec: number; endSec: number }>,
-): Sentence[] {
-    if (!html) return [];
-
-    const partRe = new RegExp(
-        `id="ielts-listening-transcript-${part}"[^>]*>([\\s\\S]*?)<\\/div>`,
-    );
-    const partMatch = html.match(partRe);
-    if (!partMatch?.[1]) return [];
-
-    const pRe = /<p>([\s\S]*?)<\/p>/g;
-    const result: Sentence[] = [];
-    let pIdx = 0;
-    let m: RegExpExecArray | null;
-
-    while ((m = pRe.exec(partMatch[1])) !== null) {
-        const rawText = stripHtml(m[1] ?? "");
-
-        // Skip separator lines (—————)
-        if (!rawText || /^[-—\s]+$/.test(rawText)) {
-            pIdx++;
-            continue;
-        }
-
-        const timing = paragraphTimings.find((p) => p.index === pIdx);
-        if (timing) {
-            const dur = timing.endSec - timing.startSec;
-            // Exclude broken alignments and long blocks that include examiner instructions
-            if (dur > 0.5 && dur <= 25) {
-                const cleaned = cleanSentenceText(rawText);
-                // Split strictly at sentence-ending punctuation followed by whitespace
-                const subs = cleaned
-                    .split(/(?<=[.!?])\s+/)
-                    .map((s) => s.trim())
-                    .filter((s) => s.length > 3);
-
-                for (const sub of subs.length ? subs : [cleaned]) {
-                    result.push({
-                        text: sub,
-                        startSec: timing.startSec,
-                        endSec: timing.endSec,
-                    });
-                }
-            }
-        }
-        pIdx++;
-    }
-
-    return result;
+export function audioUrls(setId: string, testId: string, part: number): string[] {
+    const book = Number(setId.replace("cambridge-", ""));
+    const testNum = Number(testId.replace("test-", ""));
+    return [audioUrl(setId, testId, part), ...engnovateListeningAudioCandidates(book, testNum, part)];
 }
+
+/** The audio src, moving on to the next URL when one fails to load. */
+export function useAudioSrc(urls: string[]): [string, () => void] {
+    const key = urls.join(" ");
+    const [state, setState] = useState({ key, i: 0 });
+    const i = state.key === key ? state.i : 0;
+    const onError = useCallback(() => {
+        setState((s) => {
+            const cur = s.key === key ? s.i : 0;
+            return { key, i: Math.min(cur + 1, urls.length - 1) };
+        });
+    }, [key, urls.length]);
+    return [urls[i] ?? "", onError];
+}
+
+export { parseTranscriptSentences, type Sentence } from "@/lib/listening-sentences";
+import { parseTranscriptSentences, type Sentence } from "@/lib/listening-sentences";
 
 type SentencePhase = "ready" | "playing" | "paused" | "checked";
 type CheckResult = { results: WordResult[]; score: number };
@@ -156,7 +93,7 @@ export function DictationPlayer({ setId, testId, part }: Props) {
 
     const sentences = useMemo(() => {
         if (!loaded || !timeline?.paragraphs) return [];
-        return parseTranscriptSentences(loaded.html, part, timeline.paragraphs);
+        return parseTranscriptSentences(loaded.html, part, timeline.paragraphs, timeline.sentences);
     }, [loaded, part, timeline]);
 
     const [idx, setIdx] = useState(0);
@@ -177,7 +114,8 @@ export function DictationPlayer({ setId, testId, part }: Props) {
     const hasAutoPlayed = useRef(false);
 
     const current = sentences[idx];
-    const src = audioUrl(setId, testId, part);
+    const urls = useMemo(() => audioUrls(setId, testId, part), [setId, testId, part]);
+    const [src, onAudioError] = useAudioSrc(urls);
 
     const clearStop = () => {
         if (stopTimerRef.current) clearTimeout(stopTimerRef.current);
@@ -393,7 +331,7 @@ export function DictationPlayer({ setId, testId, part }: Props) {
     return (
         <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
             {/* Hidden audio */}
-            <audio ref={audioRef} src={src} preload="metadata" />
+            <audio ref={audioRef} src={src} preload="metadata" onError={onAudioError} />
 
             {/* Left: Dictation */}
             <div className="flex flex-col gap-3">

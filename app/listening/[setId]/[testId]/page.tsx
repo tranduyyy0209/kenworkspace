@@ -32,7 +32,6 @@ import {
 } from "@/lib/listening-progress";
 import {
   collectChooseTwoPairsFromPartContent,
-  computeListeningCorrectCount,
   formatListeningResultCorrectAnswer,
   isListeningQuestionCorrect,
 } from "@/lib/listening-choose-two-score";

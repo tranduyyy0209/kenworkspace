@@ -1047,7 +1047,7 @@ function OptionGrid({
   result,
   optionClassName = "",
   singleColumn = false,
-  t,
+  t: _t,
 }: {
   options: AiQuizOption[];
   correctId: string;

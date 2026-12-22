@@ -176,9 +176,6 @@ const NAV_LINK_ROW_ACTIVE =
   "border-l-[3px] border-zinc-900 bg-zinc-100 pl-[30px] font-semibold text-[#111827] dark:border-zinc-300 dark:bg-zinc-800 dark:text-white";
 const NAV_LINK_ROW_IDLE =
   "border-l-2 border-transparent pl-8 font-medium text-zinc-600 hover:border-zinc-200 hover:bg-zinc-50/90 hover:text-zinc-900 dark:text-zinc-400 dark:hover:border-zinc-500/25 dark:hover:bg-zinc-800 dark:hover:text-zinc-100";
-/** Expanded group that contains the current page — lighter than the leaf row. */
-const NAV_LINK_GROUP_HAS_ACTIVE =
-  "border-l-2 border-zinc-300/90 bg-transparent pl-8 font-medium text-zinc-700 dark:border-zinc-600 dark:text-zinc-300";
 const NAV_LINK_SUB_ACTIVE =
   "border-l-[3px] border-sky-600 bg-sky-50 pl-[38px] font-semibold text-sky-950 shadow-sm ring-1 ring-inset ring-sky-500/10 dark:border-sky-400 dark:bg-sky-950/50 dark:text-sky-50 dark:ring-sky-400/15";
 const NAV_LINK_SUB_IDLE =

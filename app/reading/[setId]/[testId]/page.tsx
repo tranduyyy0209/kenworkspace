@@ -91,13 +91,7 @@ import { IeltsExamPageShell } from "@/components/ielts/IeltsExamPageShell";
 import { IeltsExamSectionFrame } from "@/components/ielts/IeltsExamSectionFrame";
 import { ReadingPassageChatPanel } from "@/components/ielts/ReadingPassageChatPanel";
 import { ReadingParaphraseNotesPanel } from "@/components/ielts/ReadingParaphraseNotesPanel";
-import { useParaphraseHighlight } from "@/hooks/use-paraphrase-highlight";
 const TOTAL_PARTS = 3;
-const READING_PART_KEYS: Record<number, TranslationKey> = {
-    1: "readingPart1",
-    2: "readingPart2",
-    3: "readingPart3",
-};
 const AUTOSAVE_MS = 1400;
 
 function readingPartForQuestion(qNum: number): 1 | 2 | 3 {

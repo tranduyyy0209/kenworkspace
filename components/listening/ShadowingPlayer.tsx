@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, Eye, EyeOff, Loader2, Mic, Play, Square, Vol
 import { authFetch } from "@/lib/auth-context";
 import { compareDictation, dictationScore, type WordResult } from "@/lib/dictation-compare";
 import type { ListeningTranscriptPartTimeline } from "@/lib/listening-transcript-timeline-types";
-import { audioUrl, parseTranscriptSentences } from "@/components/listening/DictationPlayer";
+import { audioUrls, parseTranscriptSentences, useAudioSrc } from "@/components/listening/DictationPlayer";
 
 /** One stretch of the recording with its own timing (the transcript's paragraph). */
 type Unit = { text: string; startSec: number; endSec: number };
@@ -58,6 +58,8 @@ export function ShadowingPlayer({ setId, testId, part }: { setId: string; testId
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [error, setError] = useState("");
   const audioRef = useRef<HTMLAudioElement>(null);
+  const urls = useMemo(() => audioUrls(setId, testId, part), [setId, testId, part]);
+  const [audioSrc, onAudioError] = useAudioSrc(urls);
   const stopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
@@ -80,15 +82,26 @@ export function ShadowingPlayer({ setId, testId, part }: { setId: string; testId
     };
   }, [setId, testId]);
 
-  // Sentences of one paragraph share its timing: shadow the whole paragraph.
+  // One sentence per stretch when sentences are timed alone; a very short one
+  // ("Yes.") joins the next. Untimed sentences share their paragraph's window,
+  // so those are shadowed as the whole paragraph.
   const units = useMemo<Unit[]>(() => {
     const timeline = data?.timelines[String(part)];
     if (!data || !timeline?.paragraphs) return [];
     const out: Unit[] = [];
-    for (const s of parseTranscriptSentences(data.html, part, timeline.paragraphs)) {
+    for (const s of parseTranscriptSentences(data.html, part, timeline.paragraphs, timeline.sentences)) {
       const last = out[out.length - 1];
-      if (last && last.startSec === s.startSec && last.endSec === s.endSec) last.text = `${last.text} ${s.text}`;
-      else out.push({ text: s.text, startSec: s.startSec, endSec: s.endSec });
+      const samePara = last && last.startSec === s.startSec && last.endSec === s.endSec;
+      const tooShort =
+        last &&
+        last.endSec - last.startSec < 3 &&
+        s.startSec - last.endSec < 1 &&
+        s.endSec - last.startSec <= 12;
+      if (last && samePara) last.text = `${last.text} ${s.text}`;
+      else if (last && tooShort) {
+        last.text = `${last.text} ${s.text}`;
+        last.endSec = s.endSec;
+      } else out.push({ text: s.text, startSec: s.startSec, endSec: s.endSec });
     }
     return out;
   }, [data, part]);
@@ -235,7 +248,7 @@ export function ShadowingPlayer({ setId, testId, part }: { setId: string; testId
 
   return (
     <div className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-      <audio ref={audioRef} src={audioUrl(setId, testId, part)} preload="auto" />
+      <audio ref={audioRef} src={audioSrc} preload="auto" onError={onAudioError} />
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-zinc-500 dark:text-zinc-400">
         <div className="flex items-center gap-1">
           <button type="button" className={btn} disabled={idx === 0} onClick={() => setIdx((i) => i - 1)} aria-label="Previous">

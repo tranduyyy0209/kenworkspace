@@ -57,7 +57,7 @@ export function IeltsExamLookupStack({
   onPendingActionHandled,
   onPreserveSelection,
 }: Props) {
-  const { t } = useI18n();
+  const { t: _t } = useI18n();
   const stackRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [commentMode, setCommentMode] = useState(false);

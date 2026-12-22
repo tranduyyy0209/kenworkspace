@@ -10,7 +10,6 @@ import {
 } from "@/lib/ielts-hub-cover";
 import { ieltsHubCoverUrl } from "@/lib/ielts-hub-cover-images";
 import {
-  ieltsHubProgressBadgeClass,
   type IeltsHubCardProgress,
 } from "@/lib/ielts-hub-card-progress";
 import { formatHubProgressLabels } from "@/components/ielts/hub/ielts-hub-progress-labels";

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useMeetCallOptional } from "@/lib/meet-call-context";
 import { useWatchPartyOptional } from "@/lib/watch-party-context";
-import { useYTPlayerOptional } from "@/lib/yt-player-context";
+import { useYTPlayerControlsOptional } from "@/lib/yt-player-context";
 import { MEET_PROVIDER_PIN_KEY, WATCH_PROVIDER_PIN_KEY } from "@/lib/route-provider-pins";
 import { YT_PLAYER_STORAGE_KEY } from "@/lib/yt-player-context";
 
@@ -43,7 +43,7 @@ export function useShellPersistentLayers(): {
   const pathname = usePathname() ?? "";
   const meetCtx = useMeetCallOptional();
   const watchCtx = useWatchPartyOptional();
-  const ytCtx = useYTPlayerOptional();
+  const ytCtx = useYTPlayerControlsOptional();
   const [pins, setPins] = useState({ meet: false, watch: false, yt: false });
   const [ready, setReady] = useState(false);
 

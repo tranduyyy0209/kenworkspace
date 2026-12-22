@@ -150,15 +150,18 @@ export async function runVocabGateReminderSweep(
   }
 
   const subscribedUserIds = [...subsByUser.keys()];
-  const pruned = await pruneStaleVocabPushGates(db, {
-    subscribedUserIds: new Set(subscribedUserIds),
-  });
-
-  let gates: Map<string, VocabPushGateRow>;
-  try {
-    gates = await fetchVocabPushGates(db, subscribedUserIds);
-  } catch (e) {
-    if (isMissingVocabPushGateTable(e)) {
+  // The small lookups at once (they used to run one after another).
+  const [pruned, gatesResult, vocabOffsets, nextSendAt] = await Promise.all([
+    pruneStaleVocabPushGates(db, { subscribedUserIds: new Set(subscribedUserIds) }),
+    fetchVocabPushGates(db, subscribedUserIds).then(
+      (g) => ({ ok: true as const, g }),
+      (e: unknown) => ({ ok: false as const, e }),
+    ),
+    fetchVocabPushOffsets(db, subscribedUserIds),
+    fetchVocabNextSendAt(db, subscribedUserIds),
+  ]);
+  if (!gatesResult.ok) {
+    if (isMissingVocabPushGateTable(gatesResult.e)) {
       return {
         sent: 0,
         errors: 0,
@@ -166,17 +169,36 @@ export async function runVocabGateReminderSweep(
         pruned,
       };
     }
-    throw e;
+    throw gatesResult.e;
   }
+  const gates: Map<string, VocabPushGateRow> = gatesResult.g;
 
-  const ieltsWords = await loadAllIeltsTopicVocab(db);
-  const flashByUser = await loadUserFlashcardVocabByUserId(db, subscribedUserIds);
-  const vocabOffsets = await fetchVocabPushOffsets(db, subscribedUserIds);
-  const nextSendAt = await fetchVocabNextSendAt(db, subscribedUserIds);
-
-  const anyUserCards = [...flashByUser.values()].some((a) => a.length > 0);
-  if (ieltsWords.length === 0 && !anyUserCards) {
-    return { sent: 0, errors: 0, skipped: "no vocab items", pruned };
+  // The word lists (the slow part) only when someone is due a new word: a
+  // user with a word still pending, or whose next word is not due yet, needs none.
+  const nowMs = Date.now();
+  // Today's goal met → no word pushes until tomorrow (checked once per user, up front).
+  const goalMet = new Set<string>();
+  await Promise.all(
+    subscribedUserIds.map(async (id) => {
+      if ((await fetchVocabDailyProgress(db, id)).met) goalMet.add(id);
+    }),
+  );
+  const needsNewWord = subscribedUserIds.filter((id) => {
+    if (goalMet.has(id) || gates.has(id)) return false;
+    const due = nextSendAt.get(id);
+    return !due || due.getTime() <= nowMs;
+  });
+  let ieltsWords: Awaited<ReturnType<typeof loadAllIeltsTopicVocab>> = [];
+  let flashByUser: Awaited<ReturnType<typeof loadUserFlashcardVocabByUserId>> = new Map();
+  if (needsNewWord.length) {
+    [ieltsWords, flashByUser] = await Promise.all([
+      loadAllIeltsTopicVocab(db),
+      loadUserFlashcardVocabByUserId(db, needsNewWord),
+    ]);
+    const anyUserCards = [...flashByUser.values()].some((a) => a.length > 0);
+    if (ieltsWords.length === 0 && !anyUserCards && gates.size === 0) {
+      return { sent: 0, errors: 0, skipped: "no vocab items", pruned };
+    }
   }
 
   const bucket = fifteenMinuteBucket();
@@ -188,10 +210,8 @@ export async function runVocabGateReminderSweep(
 
   for (const [userId, userSubs] of subsByUser) {
     // Finished today's Check words goal → no more word pushes until tomorrow.
-    if ((await fetchVocabDailyProgress(db, userId)).met) continue;
+    if (goalMet.has(userId)) continue;
     const gate = gates.get(userId);
-    const userWords = flashByUser.get(userId) ?? [];
-    const queue = buildSequentialVocabQueue(userWords, ieltsWords);
 
     if (gate) {
       const item = gateRowToVocabItem(gate);
@@ -222,6 +242,7 @@ export async function runVocabGateReminderSweep(
     const due = nextSendAt.get(userId);
     if (due && due.getTime() > now) continue;
 
+    const queue = buildSequentialVocabQueue(flashByUser.get(userId) ?? [], ieltsWords);
     const cursor = vocabOffsets.get(userId) ?? 0;
     const item = pickWordAtCursor(queue, cursor);
     if (!item) continue;

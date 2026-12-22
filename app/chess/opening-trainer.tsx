@@ -5,10 +5,8 @@ import { Chess } from "chess.js";
 import {
   ArrowLeft, ChevronRight, Play, RefreshCw, Star,
 } from "lucide-react";
-import type { PieceDropHandlerArgs } from "react-chessboard";
 import {
   ChessBoardWrapper,
-  type ChessBoardSizePreset,
 } from "@/components/chess/ChessBoardWrapper";
 import { BoardLayoutShell } from "@/components/chess/board-layout-shell";
 import { ChessListPage } from "@/components/chess/chess-list-page";
@@ -424,46 +422,6 @@ export const QUICK_STARTS: QuickStart[] = [
 /** Look up an opening by URL id. */
 export function findOpeningById(id: string): QuickStart | undefined {
   return QUICK_STARTS.find((q) => q.id === id);
-}
-
-// ─── Helper ───────────────────────────────────────────────────────────────────
-
-function totalGames(d: ExplorerData | ExplorerMove): number {
-  return (d.white ?? 0) + (d.draws ?? 0) + (d.black ?? 0);
-}
-
-
-function OpeningTrainerBoard({
-  fen,
-  boardOrientation,
-  onPieceDrop,
-  squareStyles,
-  sizePreset = "opening",
-  extraOptions,
-}: {
-  fen: string;
-  boardOrientation: "white" | "black";
-  onPieceDrop: (args: PieceDropHandlerArgs) => boolean;
-  squareStyles?: Record<string, React.CSSProperties>;
-  sizePreset?: ChessBoardSizePreset;
-  extraOptions?: Record<string, unknown>;
-}) {
-  return (
-    <div className="mx-auto flex w-full max-w-full shrink-0 justify-center">
-      <ChessBoardWrapper
-        sizePreset={sizePreset}
-        className="overflow-hidden rounded-2xl shadow-md ring-1 ring-black/[0.06] dark:ring-white/10"
-        fixedEdgeNotation={false}
-        options={{
-          position: fen,
-          boardOrientation,
-          onPieceDrop,
-          squareStyles,
-          ...extraOptions,
-        }}
-      />
-    </div>
-  );
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────

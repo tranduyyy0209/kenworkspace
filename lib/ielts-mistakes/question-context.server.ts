@@ -8,6 +8,7 @@ import {
 } from "@/lib/ielts-question-tutor-build";
 import { engnovateReadingEvidence } from "@/lib/engnovate-reading-generated/evidence";
 import { engnovateListeningEvidence } from "@/lib/engnovate-listening-generated/evidence";
+import { listeningEvidenceClips } from "@/lib/listening-playback-generated/evidence-clips";
 import { listeningAnswerTimelines } from "@/lib/listening-playback-generated/answers";
 import { listeningParagraphTimelines } from "@/lib/listening-playback-generated/paragraphs";
 import { listeningAudioDurations } from "@/lib/listening-playback-generated/durations";
@@ -194,6 +195,17 @@ function listeningClip(
     return tight
       ? { startSec: Math.max(0, dol[0] - 2), endSec: dol[1] + 1.5, approx: false }
       : { startSec: Math.max(0, dol[0] - 20), endSec: dol[1] + 3, approx: false };
+  }
+
+  // The answer's sentence, timed from Whisper word timings (Mac, all parts).
+  const ev = listeningEvidenceClips[`${setId}:${testId}`]?.[q];
+  if (ev && ev[1] > ev[0]) {
+    return {
+      startSec: Math.max(0, ev[0] - (tight ? 0.4 : 20)),
+      endSec: ev[1] + (tight ? 0.8 : 3),
+      approx: false,
+      answerSentence: ev[2],
+    };
   }
 
   const stored = listeningAnswerTimelines[key];
