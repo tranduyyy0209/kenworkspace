@@ -37,6 +37,7 @@ import type { DiaryMoodId } from "@/lib/diary-mood";
 import { setDiaryMood } from "@/lib/diary-mood";
 import { insertDiaryQuickModeBelowPrompt } from "@/lib/diary-body-block";
 import {
+    DIARY_WORD_GOAL,
     computeDiaryStreak,
     compareToYesterday,
     computeWeeklyDiaryStats,
@@ -55,6 +56,8 @@ import {
 } from "@/lib/diary-templates";
 
 const DIARY_FLASHCARD_SELECTION_MAX_LEN = 500;
+/** No typing for this long = finished: the AI picks the mistakes for the Mistake log. */
+const DIARY_MISTAKE_SCAN_IDLE_MS = 2 * 60_000;
 
 const RichTextEditor = dynamic(
     () => import("@/components/RichTextEditor").then((m) => m.RichTextEditor),
@@ -792,6 +795,20 @@ export function DiaryNotesView() {
             }
         };
     }, [editorWordCount, selected?.diaryDate, todayYmd, selectedId, isEditorReady]);
+
+    // Today's entry, long enough and left alone for a while: its mistakes go to
+    // Mistake log (/ielts/mistakes) in the background. The server reads each entry
+    // once; if the page is closed first, the Mistake log catches up when opened.
+    const reachedDiaryGoal = editorWordCount >= DIARY_WORD_GOAL;
+    useEffect(() => {
+        if (!reachedDiaryGoal || selected?.diaryDate !== todayYmd) {
+            return;
+        }
+        const timer = window.setTimeout(() => {
+            void authFetch("/api/ielts-mistakes/diary/scan", { method: "POST" }).catch(() => undefined);
+        }, DIARY_MISTAKE_SCAN_IDLE_MS);
+        return () => window.clearTimeout(timer);
+    }, [reachedDiaryGoal, title, body, selected?.diaryDate, todayYmd]);
 
     const generateCustomPrompt = useCallback(
         async (topic: string) => {

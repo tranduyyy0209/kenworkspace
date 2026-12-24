@@ -73,7 +73,7 @@ async function incrementDailyCounter(counterKey: string, taskKey: string): Promi
   await postCounter(counterKey, taskKey, { mode: "increment" });
 }
 
-/** Mistake log: how many of today's three tiles are done (max, so it never drops). */
+/** Mistake log: how many of today's tiles are done (max, so it never drops). */
 export function syncMistakeLogCounter(tilesDone: number): void {
   void postCounter(IELTS_MISTAKE_LOG_COUNTER_KEY, IELTS_MISTAKE_LOG_DAILY_TASK_ID, {
     mode: "setMax",

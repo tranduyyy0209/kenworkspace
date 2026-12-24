@@ -70,7 +70,7 @@ async function ensureIeltsMistakeLogTemplate(
 ): Promise<TemplateRow[]> {
   const existing = rows.find((r) => r.id === IELTS_MISTAKE_LOG_DAILY_TASK_ID);
   if (existing) {
-    // 2026-12-22: one tick → 0/3, one per Today tile.
+    // One per Today tile; the number changes when a tile is added.
     if (existing.target_count === IELTS_MISTAKE_LOG_DAILY_TARGET) return rows;
     await db
       .from("daily_task_templates")

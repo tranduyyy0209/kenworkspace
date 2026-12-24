@@ -1,13 +1,22 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BookOpenCheck, Check, Layers, Loader2, NotebookPen, PenLine, Plus, RotateCcw, SpellCheck } from "lucide-react";
+import { BookHeart, BookOpenCheck, Check, Layers, Loader2, NotebookPen, PenLine, Plus, RotateCcw, SpellCheck } from "lucide-react";
 import { toast } from "react-toastify";
 import { authFetch, useAuthModal } from "@/lib/auth-context";
 import { SPELLING_DAILY_LIMIT } from "@/lib/ielts-mistakes/spelling";
+import {
+  DIARY_MISTAKE_DAILY_LIMIT,
+  compareDueDiaryMistakes,
+  isDiaryMistakeDue,
+  type DiaryMistake,
+} from "@/lib/diary-mistakes/shared";
 import { REDO_DAILY_LIMIT, CARD_DAILY_LIMIT, REDO_DONE_STAGE } from "@/lib/ielts-mistakes/schedule";
 import type { IeltsMistake } from "@/lib/ielts-mistakes/types";
 import { isParaphraseCard, useIeltsMistakes } from "@/components/ielts/mistakes/use-ielts-mistakes";
+import { useDiaryMistakes } from "@/components/ielts/mistakes/use-diary-mistakes";
+import { DiaryMistakeList } from "@/components/ielts/mistakes/DiaryMistakeList";
+import { DiaryMistakeSession } from "@/components/ielts/mistakes/DiaryMistakeSession";
 import { MistakeRules } from "@/components/ielts/mistakes/MistakeRules";
 import { MistakeList, type MistakeFilter } from "@/components/ielts/mistakes/MistakeList";
 import { CardList } from "@/components/ielts/mistakes/CardList";
@@ -28,6 +37,7 @@ type Session =
   | { kind: "redo"; items: IeltsMistake[] }
   | { kind: "cards" }
   | { kind: "spelling" }
+  | { kind: "diary"; items: DiaryMistake[]; count: number }
   | { kind: "add" }
   | { kind: "edit"; mistake: IeltsMistake }
   | null;
@@ -115,6 +125,7 @@ function TodayTile({
 
 export function IeltsMistakesView() {
   const api = useIeltsMistakes();
+  const diary = useDiaryMistakes(api.state === "ready");
   const { t, errorText } = useMistakesT();
 
   // Cards not yet tidied by the AI (new or imported): tidy them once, before reviewing.
@@ -177,6 +188,10 @@ export function IeltsMistakesView() {
   // Today's share of each tile: what is due now plus what was already done
   // today, up to the daily limit. Done = that share answered; nothing more today.
   // Check words (write a sentence with the day's words) counts on the daily-task counter.
+  const dueDiary = useMemo(
+    () => diary.items.filter((m) => isDiaryMistakeDue(m, api.now)).sort(compareDueDiaryMistakes),
+    [diary.items, api.now],
+  );
   const daily = useDailyTasks();
   const dailyLoaded = !daily.loading;
   const checkWordsCount = daily.counters[VOCAB_AI_COUNTER_KEY] ?? 0;
@@ -190,6 +205,12 @@ export function IeltsMistakesView() {
     const redo = share(api.mistakes.filter((m) => isToday(m.redoLastAt)).length, api.dueRedo.length, REDO_DAILY_LIMIT);
     const cards = share(api.cards.filter((c) => isToday(c.lastReviewedAt)).length, api.dueCards.length, CARD_DAILY_LIMIT);
     const words = spelling ? share(spelling.doneToday, spelling.due, SPELLING_DAILY_LIMIT) : null;
+    // Null until the diary has been read; if that fails the tile stays open, the others still count.
+    const diarySentences =
+      diary.state === "ready"
+        ? share(diary.items.filter((m) => isToday(m.lastAt)).length, dueDiary.length, DIARY_MISTAKE_DAILY_LIMIT)
+        : null;
+    const diaryDone = diarySentences != null && diarySentences.left === 0;
     const redoDone = redo.left === 0;
     const cardsDone = cards.left === 0;
     // Spelling = today's words; on a day with none due, one Part 1 drill round instead.
@@ -207,13 +228,16 @@ export function IeltsMistakesView() {
       cardsDone,
       spellingDone,
       drillDay,
-      count: Number(checkWordsDone) + Number(redoDone) + Number(cardsDone) + Number(spellingDone),
+      diarySentences,
+      diaryDone,
+      count:
+        Number(checkWordsDone) + Number(redoDone) + Number(cardsDone) + Number(spellingDone) + Number(diaryDone),
     };
-  }, [api.now, api.mistakes, api.cards, api.dueRedo, api.dueCards, spelling, drillDone, checkWordsCount]);
+  }, [api.now, api.mistakes, api.cards, api.dueRedo, api.dueCards, spelling, drillDone, checkWordsCount, diary.state, diary.items, dueDiary]);
   const todayCleared = api.state === "ready" && today.count === IELTS_MISTAKE_LOG_DAILY_TARGET;
 
-  // Daily task "Mistake log" counts the tiles done: 0/4 → 4/4.
-  const tilesReady = api.state === "ready" && spelling != null && dailyLoaded;
+  // Daily task "Mistake log" counts the tiles done: 0/5 → 5/5.
+  const tilesReady = api.state === "ready" && spelling != null && dailyLoaded && diary.state !== "loading";
   useEffect(() => {
     if (tilesReady && today.count > 0) syncMistakeLogDailyTask(today.count);
   }, [tilesReady, today.count]);
@@ -275,7 +299,7 @@ export function IeltsMistakesView() {
     );
   }
 
-  const empty = api.mistakes.length === 0 && api.cards.length === 0;
+  const empty = api.mistakes.length === 0 && api.cards.length === 0 && diary.items.length === 0;
 
   return (
     <div className="space-y-4">
@@ -329,7 +353,7 @@ export function IeltsMistakesView() {
       ) : (
         <>
           {/* Today */}
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             <TodayTile
               icon={<PenLine className="h-4 w-4" aria-hidden />}
               tone="bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300"
@@ -375,7 +399,23 @@ export function IeltsMistakesView() {
               action={today.drillDay ? t("spellingModeDrill") : t("practise")}
               onStart={() => setSession({ kind: "spelling" })}
             />
+            <TodayTile
+              icon={<BookHeart className="h-4 w-4" aria-hidden />}
+              tone="bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200"
+              title={t("tileDiaryTitle")}
+              done={today.diarySentences?.done ?? null}
+              target={today.diarySentences?.target ?? null}
+              unit={t("tileDiaryUnit")}
+              complete={today.diaryDone}
+              action={t("practise")}
+              busy={diary.state === "loading" ? t("tileDiaryScanning") : false}
+              onStart={() =>
+                setSession({ kind: "diary", items: dueDiary, count: today.diarySentences?.left ?? 0 })
+              }
+            />
           </div>
+
+          <DiaryMistakeList items={diary.items} now={api.now} onDismiss={diary.dismiss} />
 
           <MistakeRules
             mistakes={api.mistakes}
@@ -438,6 +478,15 @@ export function IeltsMistakesView() {
             markPart1DrillDoneToday();
             setDrillDone(true);
           }}
+          onClose={closeSession}
+        />
+      ) : null}
+      {session?.kind === "diary" ? (
+        <DiaryMistakeSession
+          items={session.items}
+          count={session.count}
+          onRecord={diary.record}
+          onDismiss={diary.dismiss}
           onClose={closeSession}
         />
       ) : null}
