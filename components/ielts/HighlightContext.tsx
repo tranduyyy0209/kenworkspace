@@ -5,6 +5,7 @@ import {
   useContext,
   useMemo,
   type ReactNode,
+  type Ref,
 } from "react";
 import { useI18n } from "@/components/i18n-provider";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -72,13 +73,15 @@ function highlightCovering(
   return hilites.find((h) => h.start <= a && b <= h.end);
 }
 
-export function HighlightableSegment({ id, children, as = "span", className = "", italicRanges, }: {
+export function HighlightableSegment({ id, children, as = "span", className = "", italicRanges, evidence = null, }: {
     id: string;
     children: ReactNode;
     as?: "span" | "strong";
     className?: string;
     /** Ranges in `children` (plain text) to render as <em>; from parseEngooUnderscoreItalic. */
     italicRanges?: ItalicRange[];
+    /** The sentence that proves the answer: marked green, under the user's own highlights. */
+    evidence?: { start: number; end: number; ref?: Ref<HTMLElement> } | null;
 }) {
     const { t } = useI18n();
     const ctx = useContext(HighlightsContext);
@@ -93,13 +96,13 @@ export function HighlightableSegment({ id, children, as = "span", className = ""
     const italics = italicRanges ?? [];
     const useRich =
         plainText != null &&
-        (italics.length > 0 || segmentHighlights.length > 0);
+        (italics.length > 0 || segmentHighlights.length > 0 || evidence != null);
     if (plainText == null || !useRich) {
         return (<Tag data-segment-id={id} className={baseClass}>
         {children}
       </Tag>);
     }
-    const bps = mergeSegmentBreakpoints(plainText.length, italics, segmentHighlights);
+    const bps = mergeSegmentBreakpoints(plainText.length, evidence ? [...italics, evidence] : italics, segmentHighlights);
     const parts: ReactNode[] = [];
     for (let i = 0; i < bps.length - 1; i++) {
         const a = bps[i];
@@ -113,6 +116,12 @@ export function HighlightableSegment({ id, children, as = "span", className = ""
         if (intervalInsideItalic(a, b, italics))
             inner = <em className="italic">{sub}</em>;
         const h = highlightCovering(a, b, segmentHighlights);
+        if (evidence && evidence.start <= a && b <= evidence.end) {
+            // Under a highlight only the line stays, so both can be seen.
+            inner = (<mark ref={a === evidence.start ? evidence.ref : undefined} className={h
+                ? "bg-transparent text-inherit underline decoration-emerald-500 decoration-2 underline-offset-4"
+                : "bg-emerald-200/80 text-emerald-950 dark:bg-emerald-500/30 dark:text-emerald-50"}>{inner}</mark>);
+        }
         if (h) {
             const snippet = plainText.slice(h.start, h.end);
             if (h.type === 'comment') {

@@ -18,6 +18,7 @@ import { getDolListeningReviewForTest } from "@/lib/dol-listening-review";
 import { getListeningTranscriptHtmlAsync } from "@/lib/listening-transcripts";
 import { answerKeyFor } from "@/lib/ielts-mistakes/answer-key.server";
 import { formatMistakeTest, type IeltsMistakeSkill } from "@/lib/ielts-mistakes/types";
+import { passageFocus } from "@/lib/ielts-mistakes/passage-focus";
 import type { RedoQuestion } from "@/lib/ielts-mistakes/question-types";
 
 const NAMED_ENTITIES: Record<string, string> = {
@@ -123,6 +124,138 @@ function blankLineFor(root: unknown, q: number): string | null {
   };
   walk(root, "");
   return found;
+}
+
+function blankNumber(el: unknown): number | null {
+  if (!el || typeof el !== "object") return null;
+  const p = el as BlankPart;
+  if (p.type === "blank" && typeof p.qNum === "number") return p.qNum;
+  return typeof p.blank === "number" ? p.blank : null;
+}
+
+/** One section's content as text, each blank written as "{{n}}". */
+function sectionText(content: unknown[]): string {
+  return content
+    .map((el) => {
+      const n = blankNumber(el);
+      if (n != null) return ` {{${n}}} `;
+      const t = (el as BlankPart)?.text;
+      return typeof t === "string" ? t : "";
+    })
+    .join("");
+}
+
+/** Lines that only repeat the block's instructions ("Complete the notes below. Write ONE WORD…"). */
+const INSTRUCTION_RE =
+  /^\s*(?:Complete the [a-z -]+ below\.?\s*)?(?:Write (?:ONE|TWO|THREE|NO MORE THAN)[^.]*?(?:for each answer|answer)\.?\s*)?/i;
+
+type NotesObject = Record<string, unknown>;
+
+const asObject = (v: unknown): NotesObject | null =>
+  v && typeof v === "object" && !Array.isArray(v) ? (v as NotesObject) : null;
+
+function holdsBlank(node: unknown, q: number): boolean {
+  if (!node || typeof node !== "object") return false;
+  return isBlankFor(node, q) || Object.values(node).some((v) => holdsBlank(v, q));
+}
+
+/** The text lines of one run of text and blanks. */
+function linesOf(content: unknown): string[] {
+  if (!Array.isArray(content)) return [];
+  return sectionText(content)
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(?:p|li|div|tr)>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .split(/\n+/)
+    .map((l) => l.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+}
+
+/** A title worth showing ("Notes" and "Table" are only placeholders). */
+function titleOf(v: unknown): string {
+  const title = typeof v === "string" ? v.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim() : "";
+  return /^(?:notes?|table)$/i.test(title) ? "" : title;
+}
+
+/** A section keeps its text in `content` (one run) or in `nodes` (a paragraph / bullet / row each). */
+function sectionLines(sec: NotesObject): string[] {
+  const lines = linesOf(sec.content);
+  for (const raw of Array.isArray(sec.nodes) ? sec.nodes : []) {
+    const node = asObject(raw);
+    const nodeLines = linesOf(node?.parts);
+    if (node?.type === "bullet" && nodeLines.length && !/^[•◦–-]/.test(nodeLines[0])) {
+      nodeLines[0] = `${Number(node.level) > 0 ? "◦" : "•"} ${nodeLines[0]}`;
+    }
+    lines.push(...nodeLines);
+  }
+  const title = titleOf(sec.title) || titleOf(sec.sectionTitle);
+  return title ? [`## ${title}`, ...lines] : lines;
+}
+
+/** Cell keys of the test tables, in column order. */
+const TABLE_KEYS = [
+  ["stepwells", "date", "features", "otherNotes"],
+  ["name", "location", "reason", "other"],
+  ["name", "costs", "notes"],
+];
+
+/** A table row by row: its first cell as the heading, then "Column: text". */
+function tableLines(table: NotesObject): string[] {
+  const columns = Array.isArray(table.columns) ? table.columns.map(titleOf) : [];
+  const lines: string[] = [];
+  for (const raw of Array.isArray(table.rows) ? table.rows : []) {
+    const row = asObject(raw);
+    if (!row) continue;
+    const keys = TABLE_KEYS.find((ks) => Object.keys(row).every((k) => ks.includes(k))) ?? Object.keys(row);
+    keys.forEach((key, i) => {
+      const cell = linesOf(row[key]);
+      if (cell.length === 0) return;
+      if (i === 0) cell[0] = `## ${cell[0]}`;
+      else if (columns[i]) cell[0] = `${columns[i]}: ${cell[0]}`;
+      lines.push(...cell);
+    });
+  }
+  return lines;
+}
+
+/**
+ * Notes / table / flow-chart completion: the whole block that holds blank q, line
+ * by line as the test shows it, with every blank as "{{n}}". The block's title is a
+ * "# " line, each section's a "## " line. Null when q is not a blank in a block.
+ */
+function notesBlockFor(root: unknown, q: number): string | null {
+  let lines: string[] | null = null;
+  const walk = (node: unknown): void => {
+    if (lines || !node || typeof node !== "object") return;
+    const obj = asObject(node);
+    if (obj && Array.isArray(obj.sections) && holdsBlank(obj.sections, q)) {
+      lines = obj.sections.flatMap((sec) => (asObject(sec) ? sectionLines(asObject(sec)!) : []));
+    } else if (obj && Array.isArray(obj.rows) && holdsBlank(obj.rows, q)) {
+      lines = tableLines(obj);
+    } else if (obj && Array.isArray(obj.content) && obj.content.some((el) => isBlankFor(el, q))) {
+      lines = sectionLines(obj);
+      return;
+    } else if (Array.isArray(node) && node.some((el) => isBlankFor(el, q))) {
+      lines = linesOf(node);
+      return;
+    } else {
+      Object.values(node).forEach(walk);
+      return;
+    }
+    const title = titleOf(obj?.title);
+    if (title && lines[0] !== `## ${title}`) lines.unshift(`# ${title}`);
+  };
+  walk(root);
+  const found = lines as string[] | null;
+  if (!found) return null;
+  // Drop the instruction sentence some sources glued onto the first line.
+  const firstText = found.findIndex((l) => !/^##? /.test(l));
+  if (firstText >= 0) {
+    const rest = found[firstText].replace(INSTRUCTION_RE, "").trim();
+    if (rest) found[firstText] = rest;
+    else found.splice(firstText, 1);
+  }
+  return found.some((l) => l.includes(`{{${q}}}`)) ? decodeEntities(found.join("\n")) : null;
 }
 
 /** "Question\nA. x\nB. y" with the same options listed separately → "Question". */
@@ -300,6 +433,9 @@ export async function buildRedoQuestion(
     const ev = (engnovateReadingEvidence as Record<string, Record<number, { evidenceText?: string }>>)[
       `${setId}|${testId}`
     ]?.[q];
+    const instruction = decodeEntities(ctx.instruction ?? "");
+    const evidence = decodeEntities(ev?.evidenceText?.trim() ?? "");
+    const passageText = decodeEntities(passage?.content?.trim() ?? "");
     return {
       skill,
       setId,
@@ -307,13 +443,17 @@ export async function buildRedoQuestion(
       questionNumber: q,
       part,
       testLabel,
-      instruction: decodeEntities(ctx.instruction ?? ""),
+      instruction,
       questionText: questionTextFor(content?.parts?.[part as 1 | 2 | 3]?.blocks, q, ctx.questionHint, options),
+      notes: notesBlockFor(content?.parts?.[part as 1 | 2 | 3]?.blocks, q) ?? "",
       options,
       expected,
-      evidence: decodeEntities(ev?.evidenceText?.trim() ?? ""),
+      evidence,
       passageTitle: decodeEntities(passage?.title ?? ""),
-      passage: decodeEntities(passage?.content?.trim() ?? ""),
+      passage: passageText,
+      focus: opts.light
+        ? null
+        : passageFocus({ passage: passageText, evidence, instruction, options, expected, questionNumber: q }),
       audio: null,
       openHref: `/reading/${setId}/${testId}?part=${part}`,
     };
@@ -361,6 +501,7 @@ export async function buildRedoQuestion(
         ctx.questionHint,
         options,
       ),
+      notes: notesBlockFor(partContent[`part${part}` as keyof typeof partContent], q) ?? "",
       options,
       expected,
       evidence: evidenceText || clip?.answerSentence || "",

@@ -8,6 +8,7 @@ import { repairPart4MissingLowBlanks } from "./listening-part4-repair";
 import { mergeCam1019Overlay } from "./listening-cam1019-merge";
 import { dropRenumberedCopies, mergeDolPatch } from "./listening-dol-merge";
 import { listeningDolPatches } from "./listening-dol-patches";
+import { notesLeadFix } from "./listening-notes-lead-fixes";
 export type ChooseTwoBlock = {
   instruction: string;
   question: string;
@@ -1984,6 +1985,11 @@ function mergePartContentForKey(key: string, base: PartContentMap): PartContentM
         result.part4 as import("./listening-part-content").Part4NotesContentData,
       ),
     };
+  }
+  // Notes blocks that only the flattened overlay had in full: rebuilt with lines.
+  for (const pk of ["part1", "part4"] as const) {
+    const fixed = notesLeadFix(key, pk);
+    if (fixed) result = { ...result, [pk]: fixed as PartContentMap[typeof pk] };
   }
   return result;
 }

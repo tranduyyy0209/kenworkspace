@@ -8,6 +8,7 @@ import { REDO_DAILY_LIMIT, nextRedoState } from "@/lib/ielts-mistakes/schedule";
 import type { RedoQuestion } from "@/lib/ielts-mistakes/question-types";
 import { formatMistakeWhere, type IeltsMistake } from "@/lib/ielts-mistakes/types";
 import { RedoQuestionCard, type RedoResult } from "@/components/ielts/mistakes/RedoQuestionCard";
+import { RedoStudyTools } from "@/components/ielts/mistakes/RedoStudyTools";
 import {
   CategoryChip,
   ModalShell,
@@ -162,13 +163,17 @@ export function RedoSession({ items, onRecord, onClose }: Props) {
         <p className="py-10 text-center text-sm text-zinc-500">{errorText(loaded.code, "err_question_load_failed")}</p>
       ) : (
         <div className="space-y-6">
-          {questions.map((q) => (
-            <RedoQuestionCard
-              key={`${current.id}-${q.questionNumber}`}
-              question={q}
-              onAnswered={(r) => setResults((prev) => ({ ...prev, [q.questionNumber]: r }))}
-            />
-          ))}
+          <RedoStudyTools key={current.id}>
+            <div className="space-y-6">
+              {questions.map((q) => (
+                <RedoQuestionCard
+                  key={q.questionNumber}
+                  question={q}
+                  onAnswered={(r) => setResults((prev) => ({ ...prev, [q.questionNumber]: r }))}
+                />
+              ))}
+            </div>
+          </RedoStudyTools>
 
           {allAnswered ? (
             <div className="space-y-3 rounded-xl border border-rose-100 bg-rose-50/60 p-3 dark:border-rose-500/20 dark:bg-rose-500/5">

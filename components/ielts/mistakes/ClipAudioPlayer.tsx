@@ -121,6 +121,12 @@ export function ClipAudioPlayer({
   const partEnd = duration ?? (endSec != null ? endSec + 30 : startSec + 120);
   const barMin = view === "clip" ? Math.max(0, startSec - CLIP_MARGIN_SEC) : 0;
   const barMax = view === "clip" && endSec != null ? Math.min(partEnd, endSec + CLIP_MARGIN_SEC) : partEnd;
+  // Playing on past the clip's window (after a seek or "play on"): show the whole
+  // part, so the bar and the clock never run past their end. (Setting state while
+  // rendering is React's pattern for state derived from other state.)
+  if (view === "clip" && (time > barMax + 0.25 || time < barMin - 0.25)) {
+    setView("part");
+  }
   const pct = (sec: number) =>
     `${Math.min(100, Math.max(0, ((sec - barMin) / Math.max(1, barMax - barMin)) * 100))}%`;
   /** −/+ a few seconds; leaving the clip's window widens the bar to the whole part. */

@@ -34,11 +34,20 @@ const NUM: Record<string, string> = {
 function tokens(s: string): string[] {
   return s
     .toLowerCase()
+    // "It&rsquo;s" is "its", like "It’s": an apostrophe entity must not split the word.
+    .replace(/&(?:rsquo|lsquo|#8217|#39|apos);/g, "")
     .replace(/&[a-z]+;/g, " ")
     .replace(/['’]/g, "")
     .replace(/[^a-z0-9]+/g, " ")
     .split(" ")
     .filter(Boolean)
+    // The transcript's sentences come with "It s" (entity → space) and question
+    // markers cut off ("DW30" → "DW"): treat every source the same way.
+    .reduce<string[]>((out, t) => {
+      if (/^(?:s|t|d|m|re|ll|ve)$/.test(t) && out.length) out[out.length - 1] += t;
+      else out.push(t.replace(/([a-z])\d{1,2}$/, "$1"));
+      return out;
+    }, [])
     .map((t) => NUM[t] ?? t);
 }
 
@@ -131,16 +140,34 @@ function alignPart(html: string, part: number, words: Word[]): PartAlign | null 
   return { sentences, times, tokenTime, flat };
 }
 
-/** Where the evidence's words sit in the part's transcript tokens: [from, to) or null. */
-function findEvidence(flat: string[], ev: string[]): [number, number] | null {
+/**
+ * Where the evidence's words sit in the part's transcript tokens: [from, to) or null.
+ * `after`: the previous question's evidence start; answers come in question order,
+ * so a match before it is only taken when there is none after it.
+ */
+function findEvidence(flat: string[], ev: string[], after = 0): [number, number] | null {
   const head = ev.slice(0, 14);
-  if (head.length < 3) return null;
+  if (head.length === 0) return null;
+  if (head.length < 3) {
+    // A short answer line ("Hardie.", "One fifteen."): the exact words, the first
+    // time they come after the previous answer.
+    const at = (from: number) => {
+      for (let i = from; i + head.length <= flat.length; i++) {
+        if (head.every((t, k) => flat[i + k] === t)) return i;
+      }
+      return -1;
+    };
+    let i = at(after);
+    if (i < 0) i = at(0);
+    return i < 0 ? null : [i, i + ev.length];
+  }
   let bestAt = -1;
   let bestHits = 0;
   for (let i = 0; i < flat.length; i++) {
     let hits = 0;
     for (let k = 0; k < head.length && i + k < flat.length; k++) if (flat[i + k] === head[k]) hits++;
-    if (hits > bestHits) {
+    // Ties go to the first match after the previous answer.
+    if (hits > bestHits || (hits === bestHits && bestAt < after && i >= after)) {
       bestHits = hits;
       bestAt = i;
     }
@@ -148,6 +175,9 @@ function findEvidence(flat: string[], ev: string[]): [number, number] | null {
   if (bestAt < 0 || bestHits < Math.min(4, Math.ceil(head.length * 0.6))) return null;
   return [bestAt, Math.min(flat.length, bestAt + ev.length)];
 }
+
+/** Longest clip kept: long evidence (choose-two, a story) is cut to its first part. */
+const MAX_CLIP_SEC = 45;
 
 function partOf(q: number, row: { partNumber?: number }): number {
   return row.partNumber ?? Math.min(4, Math.ceil(q / 10));
@@ -188,15 +218,20 @@ for (const [key, words] of [...byKey].sort()) {
 
 for (const [testKey, rows] of Object.entries(engnovateListeningEvidence)) {
   const setTest = testKey.replace("|", ":");
-  for (const [qStr, row] of Object.entries(rows)) {
+  /** Per part: where the previous question's evidence started. */
+  const lastStart = new Map<number, number>();
+  const ordered = Object.entries(rows).sort((a, b) => Number(a[0]) - Number(b[0]));
+  for (const [qStr, row] of ordered) {
     const q = Number(qStr);
     if (!row.evidence) continue;
-    const a = aligned.get(`${setTest}|${partOf(q, row)}`);
+    const part = partOf(q, row);
+    const a = aligned.get(`${setTest}|${part}`);
     if (!a) continue;
     questions++;
     const ev = tokens(row.evidence);
-    const span = findEvidence(a.flat, ev);
+    const span = findEvidence(a.flat, ev, lastStart.get(part) ?? 0);
     if (!span) continue;
+    lastStart.set(part, span[0]);
     // The sentences the evidence touches, by token range.
     const hit = a.sentences
       .map((s, i) => ({ ...s, i }))
@@ -205,17 +240,41 @@ for (const [testKey, rows] of Object.entries(engnovateListeningEvidence)) {
     let start: number | null = ts.length ? Math.min(...ts.map((t) => t[0])) : null;
     let end: number | null = ts.length ? Math.max(...ts.map((t) => t[1])) : null;
     if (start == null || end == null || end - start > 30) {
-      // Fall back to the evidence words themselves.
+      // Fall back to the evidence words themselves (one word is enough for a short answer).
       const tt = a.tokenTime.slice(span[0], span[1]).filter((w): w is Word => !!w);
-      if (tt.length < 2) continue;
+      if (tt.length < Math.min(2, span[1] - span[0])) continue;
       start = tt[0]![1];
       end = tt[tt.length - 1]![2];
-      if (end - start > 30 || end <= start) continue;
+      if (end <= start) continue;
     }
+    // Still too long: keep the start (where the evidence begins) and its first part.
+    if (end - start > MAX_CLIP_SEC) end = start + MAX_CLIP_SEC;
     const text = hit.map((s) => s.text).join(" ");
     (clipOut[setTest] ??= {})[q] = text.length <= 400 ? [r2(start), r2(end), text] : [r2(start), r2(end)];
     clips++;
   }
+}
+
+// Whisper words for some parts may live on another machine only: keep what the
+// files already hold for those, so a partial cache never drops timings.
+function existing<T>(file: string): Record<string, T> {
+  const path = resolve(OUT_DIR, file);
+  if (!existsSync(path)) return {};
+  const text = readFileSync(path, "utf8");
+  const at = text.indexOf("= {");
+  try {
+    return at < 0 ? {} : (JSON.parse(text.slice(at + 2).trim().replace(/;$/, "")) as Record<string, T>);
+  } catch {
+    return {};
+  }
+}
+const keptSentences = existing<SentenceTime[]>("sentences.ts");
+for (const [key, times] of Object.entries(keptSentences)) if (!(key in sentenceOut)) sentenceOut[key] = times;
+const keptClips = existing<Record<number, [number, number, string] | [number, number]>>("evidence-clips.ts");
+for (const [setTest, byQ] of Object.entries(keptClips)) {
+  const mine = (clipOut[setTest] ??= {});
+  // A clip timed here wins; any other one already in the file is kept.
+  for (const [q, clip] of Object.entries(byQ)) if (!(Number(q) in mine)) mine[Number(q)] = clip;
 }
 
 writeFileSync(

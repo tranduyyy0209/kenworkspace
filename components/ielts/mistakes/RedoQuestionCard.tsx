@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ExternalLink, X } from "lucide-react";
 import {
   TFNG,
@@ -10,7 +10,9 @@ import {
   optionLetters,
   redoAnswerKind,
 } from "@/lib/ielts-mistakes/grade";
+import type { PassageFocus } from "@/lib/ielts-mistakes/passage-focus";
 import type { RedoQuestion } from "@/lib/ielts-mistakes/question-types";
+import { HighlightableSegment } from "@/components/ielts/HighlightContext";
 import { ClipAudioPlayer } from "@/components/ielts/mistakes/ClipAudioPlayer";
 import { btnPrimary, inputClass } from "@/components/ielts/mistakes/mistake-ui";
 import { useMistakesT } from "@/components/ielts/mistakes/mistakes-i18n";
@@ -19,43 +21,179 @@ export type RedoResult = { answer: string; correct: boolean };
 
 const collapse = (s: string) => s.replace(/\s+/g, " ").trim();
 
-/** Passage / transcript with the evidence sentence highlighted (when it can be found). */
-function TextWithEvidence({ text, evidence }: { text: string; evidence: string | null }) {
+/**
+ * Text the study tools work on (see RedoStudyTools). The spaces keep its first
+ * and last words apart from the text next to it when a selection snaps to words.
+ */
+function StudyText({ id, children }: { id: string; children: string }) {
+  return (
+    <>
+      {" "}
+      <HighlightableSegment id={id}>{children}</HighlightableSegment>{" "}
+    </>
+  );
+}
+
+/** Where the evidence sentence stands in `text`, or null. */
+function findEvidence(text: string, evidence: string | null): { start: number; end: number } | null {
+  if (!evidence) return null;
+  const ev = collapse(evidence).replace(/^[“"'‘]|[”"'’]$/g, "");
+  if (ev.length < 8) return null;
+  // Try the whole quote, then its first 60 characters (quotes are sometimes trimmed).
+  for (const needle of [ev, ev.slice(0, 60)]) {
+    const start = text.indexOf(needle);
+    if (start >= 0) return { start, end: start + needle.length };
+  }
+  return null;
+}
+
+/** Scrolls only the text box (not the dialog), so `el` sits `ratio` of the way down it. */
+function scrollBoxTo(el: HTMLElement | null, ratio: number, behavior: ScrollBehavior) {
+  const box = el?.closest<HTMLElement>("[data-scroll-box]");
+  if (!el || !box) return;
+  const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+  box.scrollTo({ top: Math.max(0, top - box.clientHeight * ratio), behavior });
+}
+
+/**
+ * Passage / transcript with the evidence sentence highlighted (when it can be found).
+ * With `focus`, the text around it shows only when `whole` is on; it is a segment
+ * of its own, so the user's highlights stay in place either way.
+ */
+function TextWithEvidence({
+  id,
+  text: fullText,
+  evidence,
+  focus,
+  whole,
+}: {
+  id: string;
+  text: string;
+  evidence: string | null;
+  focus: PassageFocus | null;
+  whole: boolean;
+}) {
   const markRef = useRef<HTMLElement>(null);
-  const parts = useMemo((): ReactNode[] => {
-    if (!evidence) return [text];
-    const ev = collapse(evidence).replace(/^[“"'‘]|[”"'’]$/g, "");
-    if (ev.length < 8) return [text];
-    // Try the whole quote, then its first 60 characters (quotes are sometimes trimmed).
-    for (const needle of [ev, ev.slice(0, 60)]) {
-      const i = text.indexOf(needle);
-      if (i >= 0) {
-        return [
-          text.slice(0, i),
-          <mark
-            key="ev"
-            ref={markRef}
-            className="rounded bg-emerald-200/80 px-0.5 text-emerald-950 dark:bg-emerald-500/30 dark:text-emerald-50"
-          >
-            {text.slice(i, i + needle.length)}
-          </mark>,
-          text.slice(i + needle.length),
-        ];
-      }
-    }
-    return [text];
-  }, [text, evidence]);
+  const focusRef = useRef<HTMLSpanElement>(null);
+  const text = focus ? fullText.slice(focus.start, focus.end) : fullText;
+  const range = useMemo(() => findEvidence(text, evidence), [text, evidence]);
 
-  // Scroll only the passage box (not the dialog) so the highlight sits in its middle.
   useEffect(() => {
-    const mark = markRef.current;
-    const box = mark?.closest<HTMLElement>("[data-scroll-box]");
-    if (!mark || !box) return;
-    const top = mark.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
-    box.scrollTo({ top: Math.max(0, top - box.clientHeight / 3), behavior: "smooth" });
-  }, [parts]);
+    if (range) scrollBoxTo(markRef.current, 1 / 3, "smooth");
+  }, [range]);
 
-  return <div className="whitespace-pre-line text-sm leading-7 text-zinc-700 dark:text-zinc-200">{parts}</div>;
+  // Opening the whole passage keeps the paragraphs that were on screen in view.
+  useLayoutEffect(() => {
+    if (whole) scrollBoxTo(focusRef.current, 0.1, "auto");
+  }, [whole]);
+
+  return (
+    <div className="whitespace-pre-line text-sm leading-7 text-zinc-700 dark:text-zinc-200">
+      {" "}
+      {focus && whole && focus.start > 0 ? (
+        <HighlightableSegment id={`${id}-before`}>{fullText.slice(0, focus.start)}</HighlightableSegment>
+      ) : null}
+      <span ref={focusRef}>
+        <HighlightableSegment id={id} evidence={range ? { ...range, ref: markRef } : null}>
+          {text}
+        </HighlightableSegment>
+      </span>
+      {focus && whole && focus.end < fullText.length ? (
+        <HighlightableSegment id={`${id}-after`}>{fullText.slice(focus.end)}</HighlightableSegment>
+      ) : null}{" "}
+    </div>
+  );
+}
+
+/**
+ * A notes / table completion block as the test shows it: one line per row,
+ * headings in bold, this question's blank boxed and the others numbered.
+ */
+function NotesBlock({
+  notes,
+  q,
+  result,
+  expected,
+}: {
+  notes: string;
+  q: number;
+  result: RedoResult | null;
+  expected: string;
+}) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const markRef = useRef<HTMLSpanElement>(null);
+
+  // Scroll only the notes box so this question's blank sits near its middle; a
+  // blank already in view stays put, to keep the title on screen.
+  useEffect(() => {
+    const box = boxRef.current;
+    const mark = markRef.current;
+    if (!box || !mark) return;
+    const top = mark.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+    box.scrollTop = top < box.clientHeight * 0.75 ? 0 : top - box.clientHeight / 2.5;
+  }, [notes, q]);
+
+  const renderLine = (line: string, li: number) =>
+    line.split(/(\{\{\d+\}\})/).map((chunk, i) => {
+      const m = /^\{\{(\d+)\}\}$/.exec(chunk);
+      if (!m) {
+        return (
+          <HighlightableSegment key={`${li}-${i}`} id={`redo-${q}-notes-${li}-${i}`}>
+            {chunk}
+          </HighlightableSegment>
+        );
+      }
+      const n = Number(m[1]);
+      if (n !== q) {
+        return (
+          <span
+            key={`${li}-${i}`}
+            className="mx-1 inline-block min-w-[2.5rem] border-b border-dashed border-zinc-300 text-center align-baseline text-[11px] font-semibold text-zinc-400 dark:border-zinc-600 dark:text-zinc-500"
+          >
+            {n}
+          </span>
+        );
+      }
+      const tone = !result
+        ? "border-rose-400 bg-rose-50 text-rose-700 ring-2 ring-rose-200 dark:border-rose-500/60 dark:bg-rose-500/10 dark:text-rose-200 dark:ring-rose-500/20"
+        : result.correct
+          ? "border-emerald-400 bg-emerald-50 text-emerald-800 dark:border-emerald-500/60 dark:bg-emerald-500/10 dark:text-emerald-200"
+          : "border-red-300 bg-red-50 text-red-700 dark:border-red-500/50 dark:bg-red-500/10 dark:text-red-200";
+      return (
+        <span
+          key={`${li}-${i}`}
+          ref={markRef}
+          className={`mx-1 inline-flex min-w-[4.5rem] items-center justify-center gap-1 rounded-md border px-2 py-0.5 align-baseline text-sm font-semibold ${tone}`}
+        >
+          <span className="text-[11px] opacity-70">{n}</span>
+          {result ? (result.correct ? result.answer : expected) : "?"}
+        </span>
+      );
+    });
+
+  return (
+    <div
+      ref={boxRef}
+      className="max-h-[38vh] overflow-y-auto rounded-lg bg-zinc-50 px-3 py-2.5 dark:bg-zinc-800/60"
+    >
+      {/* div, not p: a highlight's tooltip is a div. */}
+      {notes.split("\n").map((line, li) => {
+        const heading = /^##? /.exec(line)?.[0];
+        const tone =
+          heading === "# "
+            ? "text-center text-[15px] font-bold text-zinc-900 dark:text-zinc-50"
+            : heading
+              ? "mt-2 font-semibold leading-8 text-zinc-900 first:mt-0 dark:text-zinc-50"
+              : "text-[15px] leading-8 text-zinc-800 dark:text-zinc-100";
+        return (
+          <div key={li} className={tone}>
+            {/* The spaces: see StudyText. */ " "}
+            {renderLine(heading ? line.slice(heading.length) : line, li)}{" "}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 function ChoiceButton({
@@ -100,6 +238,7 @@ export function RedoQuestionCard({
 }) {
   const { t } = useMistakesT();
   const kind = redoAnswerKind(question.expected, question.options, question.instruction);
+  const segment = `redo-${question.questionNumber}`;
   const letters = optionLetters(question.options);
   const expectedLetters = Array.isArray(question.expected) ? question.expected : [question.expected];
   // A choose-TWO pair: both letters are listed as the answer to each question.
@@ -110,6 +249,8 @@ export function RedoQuestionCard({
   const [picked, setPicked] = useState<string[]>([]);
   const [result, setResult] = useState<RedoResult | null>(null);
   const [showText, setShowText] = useState(question.skill === "reading");
+  const [whole, setWhole] = useState(false);
+  const focus = question.focus ?? null;
 
   const check = (answer: string) => {
     if (result || !answer.trim()) return;
@@ -178,18 +319,27 @@ export function RedoQuestionCard({
           </a>
         </div>
         {question.instruction ? (
-          <p className="mb-2 text-xs italic text-zinc-500 dark:text-zinc-400">{question.instruction}</p>
+          <div className="mb-2 text-xs italic text-zinc-500 dark:text-zinc-400">
+            <StudyText id={`${segment}-instruction`}>{question.instruction}</StudyText>
+          </div>
         ) : null}
-        {question.questionText ? (
-          <p className="text-[15px] font-medium leading-relaxed text-zinc-900 dark:text-zinc-50">
-            {question.questionText}
-          </p>
+        {question.notes ? (
+          <NotesBlock
+            notes={question.notes}
+            q={question.questionNumber}
+            result={result}
+            expected={formatExpected(question.expected)}
+          />
+        ) : question.questionText ? (
+          <div className="text-[15px] font-medium leading-relaxed text-zinc-900 dark:text-zinc-50">
+            <StudyText id={`${segment}-question`}>{question.questionText}</StudyText>
+          </div>
         ) : (
           <p className="text-sm text-zinc-500">{t("openTestToSee", { n: question.questionNumber })}</p>
         )}
         {question.options && kind !== "tfng" && kind !== "yng" ? (
           <div className="mt-2 whitespace-pre-line rounded-lg bg-zinc-50 px-3 py-2 text-sm leading-relaxed text-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-200">
-            {question.options}
+            <StudyText id={`${segment}-options`}>{question.options}</StudyText>
           </div>
         ) : null}
 
@@ -281,8 +431,23 @@ export function RedoQuestionCard({
               data-scroll-box
               className="max-h-[45vh] overflow-y-auto border-t border-zinc-100 px-3 py-3 dark:border-zinc-800"
             >
-              <TextWithEvidence text={question.passage} evidence={result ? question.evidence : null} />
+              <TextWithEvidence
+                id={`${segment}-passage`}
+                text={question.passage}
+                evidence={result ? question.evidence : null}
+                focus={focus}
+                whole={whole}
+              />
             </div>
+          ) : null}
+          {showText && focus ? (
+            <button
+              type="button"
+              onClick={() => setWhole((v) => !v)}
+              className="w-full cursor-pointer border-t border-zinc-100 px-3 py-2 text-center text-xs font-semibold text-zinc-500 hover:text-zinc-800 dark:border-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+            >
+              {t(whole ? "showFocusOnly" : "showWholePassage")}
+            </button>
           ) : null}
         </div>
       ) : null}

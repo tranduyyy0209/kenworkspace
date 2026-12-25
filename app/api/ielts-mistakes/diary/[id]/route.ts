@@ -25,7 +25,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
   }
 }
 
-/** DELETE — "not a mistake": off the list, and never added again. */
+/** DELETE — off the list, and never added again. */
 export async function DELETE(req: Request, { params }: Ctx) {
   const user = await requireUser(req);
   if (user instanceof NextResponse) return user;

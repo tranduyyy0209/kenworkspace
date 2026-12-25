@@ -283,7 +283,10 @@ export function VocabYoutubeExamplesModal({ word, open, onClose }: Props) {
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+      // Part of the lookup tools: a click in here does not close them.
+      data-lookup-ui="modal"
+      // Above any dialog it is opened from (the Mistake log's is 9998).
+      className="fixed inset-0 z-[10010] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
       onClick={onClose}
       role="dialog"
       aria-modal="true"

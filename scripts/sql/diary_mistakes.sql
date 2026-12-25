@@ -51,3 +51,7 @@ create index if not exists diary_mistake_scans_user_idx
   on public.diary_mistake_scans (user_id);
 
 alter table public.diary_mistake_scans enable row level security;
+
+-- A nudge shown before answering: what is wrong and what was meant, never the answer.
+alter table public.diary_mistakes
+  add column if not exists hint text not null default '';

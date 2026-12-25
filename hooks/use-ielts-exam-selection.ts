@@ -236,8 +236,10 @@ export function useIeltsExamSelection({
   useEffect(() => {
     if (!enabled) return;
 
-    const onMouseUp = () => {
+    const onMouseUp = (e: MouseEvent) => {
       if (isDraggingRef?.current) return;
+      // A click in the YouTube examples drops the selection, not the toolbar they belong to.
+      if (e.target instanceof Element && e.target.closest('[data-lookup-ui="modal"]')) return;
       if (altDragRef.current) {
         altDragRef.current = false;
         const info = getSegmentInfo();

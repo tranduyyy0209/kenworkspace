@@ -15,6 +15,9 @@ export type DiaryMistake = {
   alsoAccept: string[];
   /** The diary sentence; holds `wrote` word for word ("" when unknown). */
   sentence: string;
+  /** Shown on request before answering: does not give the answer away ("" when there is none). */
+  hint: string;
+  /** The rule, shown after answering. */
   tip: string;
   kind: DiaryMistakeKind;
   diaryDate: string | null;
@@ -68,17 +71,22 @@ const SAME_TEXT: [RegExp, string][] = [
   [/\bwant to\b/g, "wanna"],
 ];
 
-/**
- * Plain form for comparing. Casual typing never counts as a mistake: capitals,
- * apostrophes (dont / don't), "cannt" and punctuation are all ignored.
- */
-export function normalizePhrase(text: string): string {
-  let s = text
+/** Lower case, no apostrophes or punctuation, single spaces. */
+function plainWords(text: string): string {
+  return text
     .normalize("NFC")
     .toLowerCase()
     .replace(/['’‘`´]/g, "")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
+}
+
+/**
+ * Plain form for comparing. Casual typing never counts as a mistake: capitals,
+ * apostrophes (dont / don't), "cannt" and punctuation are all ignored.
+ */
+export function normalizePhrase(text: string): string {
+  let s = plainWords(text);
   for (const [re, to] of SAME_TEXT) s = s.replace(re, to);
   return s;
 }
@@ -98,8 +106,34 @@ export function locatePhrase(sentence: string, wrote: string): { start: number; 
 const hasWords = (text: string, part: string) => Boolean(part) && ` ${text} `.includes(` ${part} `);
 
 /**
- * Right when it is one of the accepted answers, alone or with some of the
- * words around it: "scares me", "it scares me" and the whole sentence all pass.
+ * Only the words that change were typed: "sleepiness" for "put up with sleepy"
+ * → "put up with sleepiness". What is left out must be the start and the end
+ * of `wrote`, as they were. All three in plain form.
+ */
+function isChangedPart(wrote: string, right: string, typed: string): boolean {
+  // Already in the wrong phrase: it does not show the fix.
+  if (hasWords(wrote, typed)) return false;
+  const w = wrote.split(" ");
+  const r = right.split(" ");
+  const n = typed.split(" ").length;
+  for (let i = 0; i + n <= r.length; i++) {
+    const after = r.length - i - n;
+    if (
+      i + after <= w.length &&
+      r.slice(i, i + n).join(" ") === typed &&
+      r.slice(0, i).join(" ") === w.slice(0, i).join(" ") &&
+      r.slice(i + n).join(" ") === w.slice(w.length - after).join(" ")
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Right when it is one of the accepted answers, alone, with some of the words
+ * around it ("scares me", "it scares me", the whole sentence), or cut down to
+ * the words that change.
  */
 export function isDiaryAnswerRight(
   item: Pick<DiaryMistake, "wrote" | "correct" | "alsoAccept" | "sentence">,
@@ -111,10 +145,53 @@ export function isDiaryAnswerRight(
   return [item.correct, ...item.alsoAccept].some((ok) => {
     const right = normalizePhrase(ok);
     if (!right) return false;
-    if (typed === right) return true;
+    if (typed === right || isChangedPart(normalizePhrase(item.wrote), right, typed)) return true;
     if (!at || !hasWords(typed, right)) return false;
     const whole = normalizePhrase(`${item.sentence.slice(0, at.start)}${ok}${item.sentence.slice(at.end)}`);
     return hasWords(whole, typed);
+  });
+}
+
+/** The words of `correct`, each with whether it is new (not already in `wrote`). */
+function markNewWords(wrote: string, correct: string): { word: string; isNew: boolean }[] {
+  const left = plainWords(wrote).split(" ");
+  return correct
+    .trim()
+    .split(/\s+/)
+    .map((word) => {
+      const at = left.indexOf(plainWords(word));
+      if (at >= 0) left.splice(at, 1);
+      return { word, isNew: at < 0 };
+    });
+}
+
+/** The answer with only the first letter of what changes: "take advantage o_ m_ time". */
+export function firstLetters(wrote: string, correct: string): string {
+  const words = markNewWords(wrote, correct);
+  // Only words to take out or move: showing the rest would be the answer itself.
+  const maskAll = !words.some((w) => w.isNew);
+  return words
+    .map(({ word, isNew }) => {
+      if (!isNew && !maskAll) return word;
+      let first = true;
+      return word.replace(/[\p{L}\p{N}]/gu, (c) => {
+        if (!first) return "_";
+        first = false;
+        return c;
+      });
+    })
+    .join(" ");
+}
+
+/** Short words that give a phrase away. Others (to, so, do…) are Vietnamese words too. */
+const TELLING_SHORT_WORDS = new Set(["of", "at", "in", "on"]);
+
+/** True when the hint already says a word the learner has to find. */
+export function hintGivesAnswer(hint: string, wrote: string, correct: string): boolean {
+  const said = new Set(plainWords(hint).split(" "));
+  return markNewWords(wrote, correct).some(({ word, isNew }) => {
+    const w = plainWords(word);
+    return isNew && (w.length > 2 || TELLING_SHORT_WORDS.has(w)) && said.has(w);
   });
 }
 

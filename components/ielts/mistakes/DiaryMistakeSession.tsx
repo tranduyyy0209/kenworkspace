@@ -1,15 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Lightbulb, X } from "lucide-react";
+import { Check, Eye, Lightbulb, Loader2, X } from "lucide-react";
 import { toast } from "react-toastify";
 import {
   DIARY_MISTAKE_DONE_STREAK,
+  firstLetters,
   isDiaryAnswerRight,
   locatePhrase,
   type DiaryMistake,
 } from "@/lib/diary-mistakes/shared";
-import { AutoTextarea, ModalShell, btnGhost, btnPrimary } from "@/components/ielts/mistakes/mistake-ui";
+import { AutoTextarea, ModalShell, btnPrimary, btnSecondary } from "@/components/ielts/mistakes/mistake-ui";
 import { useMistakesT } from "@/components/ielts/mistakes/mistakes-i18n";
 
 /**
@@ -19,11 +20,11 @@ import { useMistakesT } from "@/components/ielts/mistakes/mistakes-i18n";
 type Step = "ask" | "right" | "retype" | "retyped";
 
 /** The diary sentence with the wrong phrase marked, or replaced by the right one. */
-function DiarySentence({ item, fixed }: { item: DiaryMistake; fixed: boolean }) {
+function DiarySentence({ item, fixed }: { item: DiaryMistake; fixed: string }) {
   const at = locatePhrase(item.sentence, item.wrote);
   const mark = fixed ? (
     <mark className="rounded bg-emerald-100 px-1 font-semibold text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100">
-      {item.correct}
+      {fixed}
     </mark>
   ) : (
     <mark className="rounded bg-rose-100 px-1 font-semibold text-rose-800 underline decoration-rose-400 decoration-wavy underline-offset-4 dark:bg-rose-500/20 dark:text-rose-100">
@@ -42,27 +43,36 @@ function DiarySentence({ item, fixed }: { item: DiaryMistake; fixed: boolean }) 
 
 export function DiaryMistakeSession({
   items,
-  count,
+  doneBefore,
   onRecord,
-  onDismiss,
+  onJudge,
   onClose,
 }: {
-  /** Every sentence due, in order. */
+  /** Today's sentences, in order. */
   items: DiaryMistake[];
-  /** How many of them to practise now (what is left of today's share). */
-  count: number;
+  /** Sentences already done today: the count goes on from there. */
+  doneBefore: number;
   onRecord: (id: string, correct: boolean, answer?: string) => Promise<void>;
-  onDismiss: (id: string) => Promise<void>;
+  /** Asks the AI about a wording that is not one of the known answers. */
+  onJudge: (id: string, answer: string) => Promise<{ correct: boolean; why: string }>;
   onClose: () => void;
 }) {
   const { t, errorText } = useMistakesT();
   // Fixed when the session opens: the list behind it changes with every answer.
-  const [queue, setQueue] = useState(() => items.slice(0, count));
-  const [spares, setSpares] = useState(() => items.slice(count));
+  const [queue] = useState(items);
   const [index, setIndex] = useState(0);
   const [step, setStep] = useState<Step>("ask");
+  /** 0 none · 1 what is wrong · 2 the first letters too. */
+  const [hintLevel, setHintLevel] = useState<0 | 1 | 2>(0);
   const [text, setText] = useState("");
   const [firstTry, setFirstTry] = useState("");
+  /** What is wrong with the last answer, from the AI ("" when it has nothing to add). */
+  const [why, setWhy] = useState("");
+  /** The right answer was put another way than `correct`. */
+  const [ownWay, setOwnWay] = useState("");
+  const [checking, setChecking] = useState(false);
+  /** The AI could not be reached: the answer was only compared with the known ones. */
+  const [unchecked, setUnchecked] = useState(false);
   const [retypeOff, setRetypeOff] = useState(false);
   const [missed, setMissed] = useState<DiaryMistake[]>([]);
   const [rightCount, setRightCount] = useState(0);
@@ -117,21 +127,50 @@ export function DiaryMistakeSession({
     setIndex((i) => i + 1);
     setStep("ask");
     setText("");
+    setHintLevel(0);
     setFirstTry("");
+    setWhy("");
+    setOwnWay("");
+    setUnchecked(false);
     setRetypeOff(false);
   };
 
-  const submit = () => {
+  const submit = async () => {
     const typed = text.trim();
-    if (!typed) return;
+    if (!typed || checking) return;
+    // A known answer passes at once; any other wording is judged by the AI.
+    const known = isDiaryAnswerRight(item, typed);
+    let right = known;
+    let reason = "";
+    let failed = false;
+    if (!known) {
+      setChecking(true);
+      try {
+        const verdict = await onJudge(item.id, typed);
+        right = verdict.correct;
+        reason = verdict.why;
+      } catch {
+        failed = true;
+      }
+      setChecking(false);
+    }
+    setWhy(reason);
+    setUnchecked(failed);
+    if (right && !known) setOwnWay(typed);
+
     if (step === "ask") {
-      if (isDiaryAnswerRight(item, typed)) {
-        save(true);
-        setRightCount((n) => n + 1);
+      if (right) {
+        // With the first letters shown it is not known yet: asked again tomorrow.
+        if (hintLevel === 2) {
+          save(false);
+          setMissed((m) => [...m, item]);
+        } else {
+          save(true, typed);
+          setRightCount((n) => n + 1);
+        }
         setStep("right");
       } else {
-        // Not saved yet: "mine is right too" may still turn it round, and
-        // closing here leaves the sentence due instead of skipping it.
+        // Not saved yet: closing here leaves the sentence due instead of skipping it.
         setFirstTry(typed);
         setText("");
         setStep("retype");
@@ -139,7 +178,7 @@ export function DiaryMistakeSession({
       return;
     }
     if (step === "retype") {
-      if (!isDiaryAnswerRight(item, typed)) {
+      if (!right) {
         setRetypeOff(true);
         return;
       }
@@ -149,39 +188,34 @@ export function DiaryMistakeSession({
     }
   };
 
-  const mineIsRight = () => {
-    save(true, firstTry);
-    setRightCount((n) => n + 1);
-    next();
+  const showHint = () => {
+    // No written hint: straight to the first letters.
+    setHintLevel((l) => (l === 0 && item.hint ? 1 : 2));
+    inputRef.current?.querySelector("textarea")?.focus();
   };
 
-  const notAMistake = () => {
-    onDismiss(item.id).catch((e) => toast.error(errorText(e, "saveFailed")));
-    // It does not count for today, so another one takes its place.
-    if (spares.length) {
-      setQueue((q) => [...q.filter((m) => m.id !== item.id), spares[0]!]);
-      setSpares((s) => s.slice(1));
-      setIndex((i) => i - 1);
-    }
-    next();
+  /** "I don't know": the answer, to be typed; the sentence comes back tomorrow. */
+  const giveUp = () => {
+    setText("");
+    setStep("retype");
   };
 
   const answered = step === "right" || step === "retyped";
   const showAnswer = step !== "ask";
 
   return (
-    <ModalShell title={`${t("diaryTitle")} · ${index + 1}/${queue.length}`} onClose={onClose}>
+    <ModalShell title={`${t("diaryTitle")} · ${doneBefore + index + 1}/${doneBefore + queue.length}`} onClose={onClose}>
       <div className="space-y-4">
         <div className="h-1 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
           <div
             className="h-full rounded-full bg-rose-500 transition-all"
-            style={{ width: `${((index + Number(answered)) / queue.length) * 100}%` }}
+            style={{ width: `${((doneBefore + index + Number(answered)) / (doneBefore + queue.length)) * 100}%` }}
           />
         </div>
 
         <div className="rounded-2xl border border-zinc-200 bg-white px-4 py-3.5 dark:border-zinc-700 dark:bg-zinc-900">
           <p className="text-[15px] leading-8 text-zinc-800 dark:text-zinc-100">
-            <DiarySentence item={item} fixed={answered} />
+            <DiarySentence item={item} fixed={answered && !ownWay ? item.correct : ""} />
           </p>
           <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
             <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
@@ -203,26 +237,64 @@ export function DiaryMistakeSession({
         {showAnswer ? (
           <div className="space-y-2 text-sm leading-relaxed" aria-live="polite">
             {step === "right" ? (
-              <p className="flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-300">
-                <Check className="h-4 w-4 shrink-0" aria-hidden /> {t("rightAnswer")}
-              </p>
+              <>
+                <p className="flex items-start gap-1.5 font-semibold text-emerald-700 dark:text-emerald-300">
+                  <Check className="mt-1 h-4 w-4 shrink-0" aria-hidden />
+                  <span>{ownWay ? t("diaryOwnWayRight", { answer: ownWay }) : t("rightAnswer")}</span>
+                </p>
+                {ownWay ? (
+                  <p className="pl-[1.375rem] text-zinc-600 dark:text-zinc-300">
+                    {t("diaryAnotherWay", { answer: item.correct })}
+                  </p>
+                ) : null}
+              </>
             ) : (
               <>
-                <p className="flex items-start gap-1.5 text-rose-700 dark:text-rose-300">
-                  <X className="mt-1 h-4 w-4 shrink-0" aria-hidden />
-                  <span>{t("diaryYouTyped", { answer: firstTry })}</span>
-                </p>
+                {firstTry ? (
+                  <p className="flex items-start gap-1.5 text-rose-700 dark:text-rose-300">
+                    <X className="mt-1 h-4 w-4 shrink-0" aria-hidden />
+                    <span>{t("diaryYouTyped", { answer: firstTry })}</span>
+                  </p>
+                ) : null}
+                {step === "retype" && why && !retypeOff ? (
+                  <p className="pl-[1.375rem] text-zinc-700 dark:text-zinc-200">{why}</p>
+                ) : null}
                 <p className="flex items-start gap-1.5 text-emerald-700 dark:text-emerald-300">
                   <Check className="mt-1 h-4 w-4 shrink-0" aria-hidden />
                   <span className="font-semibold">{item.correct}</span>
                 </p>
               </>
             )}
+            {step === "retype" && unchecked && !retypeOff ? (
+              <p className="text-xs text-amber-700 dark:text-amber-300">{t("diaryUnchecked")}</p>
+            ) : null}
             {item.tip ? (
               <p className="flex items-start gap-1.5 rounded-xl bg-zinc-50 px-3 py-2 text-zinc-600 dark:bg-zinc-800/50 dark:text-zinc-300">
                 <Lightbulb className="mt-1 h-3.5 w-3.5 shrink-0 text-amber-500" aria-hidden />
                 <span>{item.tip}</span>
               </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {step === "ask" && hintLevel > 0 ? (
+          <div
+            className="space-y-1.5 rounded-xl bg-amber-50 px-3 py-2.5 text-sm leading-relaxed text-amber-950 dark:bg-amber-500/10 dark:text-amber-100"
+            aria-live="polite"
+          >
+            {item.hint ? (
+              <p className="flex items-start gap-1.5">
+                <Lightbulb className="mt-1 h-3.5 w-3.5 shrink-0 text-amber-500" aria-hidden />
+                <span>{item.hint}</span>
+              </p>
+            ) : null}
+            {hintLevel === 2 ? (
+              <>
+                <p className="break-words font-mono text-[15px] font-semibold">
+                  {firstLetters(item.wrote, item.correct)}
+                </p>
+                <p className="text-xs opacity-80">{t("diaryLettersNote")}</p>
+              </>
             ) : null}
           </div>
         ) : null}
@@ -236,7 +308,7 @@ export function DiaryMistakeSession({
             className="space-y-2"
             onSubmit={(e) => {
               e.preventDefault();
-              submit();
+              void submit();
             }}
           >
             <p className="text-xs font-semibold text-zinc-600 dark:text-zinc-300">
@@ -253,6 +325,7 @@ export function DiaryMistakeSession({
                 autoCapitalize="off"
                 autoCorrect="off"
                 spellCheck={false}
+                readOnly={checking}
                 onChange={(e) => {
                   setText(e.target.value);
                   setRetypeOff(false);
@@ -262,29 +335,35 @@ export function DiaryMistakeSession({
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                     e.preventDefault();
-                    submit();
+                    void submit();
                   }
                 }}
               />
-              <button type="submit" className={`${btnPrimary} shrink-0 px-5 py-2.5`} disabled={!text.trim()}>
-                {t("check")}
+              <button type="submit" className={`${btnPrimary} shrink-0 px-5 py-2.5`} disabled={!text.trim() || checking}>
+                {checking ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+                {checking ? t("diaryChecking") : t("check")}
               </button>
             </div>
             {retypeOff ? (
               <p className="text-xs text-rose-600 dark:text-rose-400" role="alert">
-                {t("diaryRetypeOff")}
+                {why || t("diaryRetypeOff")}
               </p>
             ) : null}
-            <div className="flex flex-wrap gap-1">
-              {step === "retype" ? (
-                <button type="button" className={btnGhost} onClick={mineIsRight}>
-                  {t("diaryMineRight")}
-                </button>
-              ) : null}
-              <button type="button" className={btnGhost} onClick={notAMistake}>
-                {t("diaryNotMistake")}
-              </button>
-            </div>
+            {step === "ask" ? (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {hintLevel < 2 ? (
+                  <button type="button" className={btnSecondary} onClick={showHint} disabled={checking}>
+                    <Lightbulb className="h-4 w-4 text-amber-500" aria-hidden />
+                    {hintLevel === 0 ? t("diaryHint") : t("diaryHintMore")}
+                  </button>
+                ) : null}
+                {hintLevel > 0 ? (
+                  <button type="button" className={btnSecondary} onClick={giveUp} disabled={checking}>
+                    <Eye className="h-4 w-4" aria-hidden /> {t("diaryGiveUp")}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
           </form>
         )}
       </div>

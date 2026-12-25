@@ -37,7 +37,7 @@ type Session =
   | { kind: "redo"; items: IeltsMistake[] }
   | { kind: "cards" }
   | { kind: "spelling" }
-  | { kind: "diary"; items: DiaryMistake[]; count: number }
+  | { kind: "diary"; items: DiaryMistake[]; doneBefore: number }
   | { kind: "add" }
   | { kind: "edit"; mistake: IeltsMistake }
   | null;
@@ -410,7 +410,11 @@ export function IeltsMistakesView() {
               action={t("practise")}
               busy={diary.state === "loading" ? t("tileDiaryScanning") : false}
               onStart={() =>
-                setSession({ kind: "diary", items: dueDiary, count: today.diarySentences?.left ?? 0 })
+                setSession({
+                  kind: "diary",
+                  items: dueDiary.slice(0, today.diarySentences?.left ?? 0),
+                  doneBefore: today.diarySentences?.done ?? 0,
+                })
               }
             />
           </div>
@@ -484,9 +488,9 @@ export function IeltsMistakesView() {
       {session?.kind === "diary" ? (
         <DiaryMistakeSession
           items={session.items}
-          count={session.count}
+          doneBefore={session.doneBefore}
           onRecord={diary.record}
-          onDismiss={diary.dismiss}
+          onJudge={diary.judge}
           onClose={closeSession}
         />
       ) : null}

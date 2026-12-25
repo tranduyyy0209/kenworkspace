@@ -12,6 +12,8 @@ type ListReply = { items: DiaryMistake[]; scanPending: boolean };
 const MAX_SCANS = 3;
 /** The page never waits longer than this for the AI. */
 const SCAN_TIMEOUT_MS = 28_000;
+const JUDGE_TIMEOUT_MS = 27_000;
+const SAVE_RETRY_MS = [1_000, 3_000, 8_000];
 
 async function apiFail(res: Response): Promise<never> {
   const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
@@ -68,22 +70,45 @@ export function useDiaryMistakes(enabled: boolean) {
 
   /** `answer`: what was typed; an unknown one is accepted from now on. */
   const record = useCallback(async (id: string, correct: boolean, answer?: string) => {
-    const res = await authFetch(`/api/ielts-mistakes/diary/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ correct, ...(correct && answer ? { answer } : {}) }),
-    });
+    const send = () =>
+      authFetch(`/api/ielts-mistakes/diary/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ correct, ...(correct && answer ? { answer } : {}) }),
+        // Still sent when the page is closed right after answering.
+        keepalive: true,
+      });
+    let res = await send().catch(() => null);
+    // A lost result means doing the sentence again: try a few times first.
+    for (const wait of SAVE_RETRY_MS) {
+      if (res && res.status < 500) break;
+      await new Promise((r) => setTimeout(r, wait));
+      res = await send().catch(() => null);
+    }
+    if (!res) throw new MistakeApiError("", "network");
     if (!res.ok) await apiFail(res);
     const { item } = (await res.json()) as { item: DiaryMistake };
     setItems((prev) => prev.map((m) => (m.id === id ? item : m)));
   }, []);
 
-  /** "Not a mistake": off the list for good. */
+  /** Another wording than the known answers: the AI says whether it is right too. */
+  const judge = useCallback(async (id: string, answer: string) => {
+    const res = await authFetch(`/api/ielts-mistakes/diary/${id}/check`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ answer }),
+      signal: AbortSignal.timeout(JUDGE_TIMEOUT_MS),
+    });
+    if (!res.ok) await apiFail(res);
+    return (await res.json()) as { correct: boolean; why: string };
+  }, []);
+
+  /** Off the list for good. */
   const dismiss = useCallback(async (id: string) => {
     const res = await authFetch(`/api/ielts-mistakes/diary/${id}`, { method: "DELETE" });
     if (!res.ok) await apiFail(res);
     setItems((prev) => prev.filter((m) => m.id !== id));
   }, []);
 
-  return { state, items, record, dismiss };
+  return { state, items, record, judge, dismiss };
 }

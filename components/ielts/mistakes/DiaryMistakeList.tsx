@@ -146,7 +146,7 @@ export function DiaryMistakeList({
                           onDismiss(m.id).catch((e) => toast.error(errorText(e, "deleteFailed")));
                         }}
                       >
-                        {t("diaryNotMistake")}
+                        {t("confirmDelete")}
                       </button>
                       <button type="button" className={btnGhost} onClick={() => setConfirmingId(null)}>
                         {t("cancelDelete")}
@@ -156,8 +156,8 @@ export function DiaryMistakeList({
                     <button
                       type="button"
                       className={`${btnGhost} shrink-0`}
-                      aria-label={t("diaryNotMistake")}
-                      title={t("diaryNotMistake")}
+                      aria-label={t("delete")}
+                      title={t("delete")}
                       onClick={() => setConfirmingId(m.id)}
                     >
                       <Trash2 className="h-3 w-3" aria-hidden />

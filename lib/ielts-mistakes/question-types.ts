@@ -1,3 +1,4 @@
+import type { PassageFocus } from "@/lib/ielts-mistakes/passage-focus";
 import type { IeltsMistakeSkill } from "@/lib/ielts-mistakes/types";
 
 /** One question as the redo screen shows it (built on the server from bundled test data). */
@@ -12,6 +13,9 @@ export type RedoQuestion = {
   instruction: string;
   /** The statement / question / words around the blank. */
   questionText: string;
+  /** Completion questions: the whole notes / table block, line by line, each
+   *  blank as "{{n}}", the title as a "# " line and each heading as a "## " line. Empty otherwise. */
+  notes?: string;
   /** "A. …\nB. …" when the question has lettered options. */
   options: string;
   /** Correct answer (variants as an array). */
@@ -21,6 +25,8 @@ export type RedoQuestion = {
   /** Reading: passage title and text. Listening: the part's transcript. */
   passageTitle: string;
   passage: string;
+  /** Reading: the paragraph(s) to show first; null or missing = the whole passage. */
+  focus?: PassageFocus | null;
   /** Listening: candidate audio URLs (first that loads wins) and the clip around the answer. */
   audio: { urls: string[]; startSec: number; endSec: number | null; approx: boolean } | null;
   /** The full test page, opened at this part. */
