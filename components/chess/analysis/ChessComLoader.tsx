@@ -9,6 +9,7 @@ import {
   fetchChessComGames,
   formatYearMonth,
   shiftMonth,
+  withUnpublishedGames,
 } from "@/lib/chess/analysis/chess-com";
 import { useChessI18n } from "@/hooks/use-chess-i18n";
 import type { ChessTranslationKey } from "@/lib/chess/chess-i18n";
@@ -106,7 +107,15 @@ export function ChessComLoader({
     setError(null);
 
     fetchChessComGames(submittedUsername, year, month, controller.signal)
-      .then((list) => setGames(list))
+      .then((list) => {
+        setGames(list);
+        // The public API lags by hours: add the games it has not published yet.
+        return withUnpublishedGames(submittedUsername, year, month, list, controller.signal).then(
+          (merged) => {
+            if (merged !== list) setGames(merged);
+          },
+        );
+      })
       .catch((err: unknown) => {
         if (err instanceof DOMException && err.name === "AbortError") return;
         setError(err instanceof Error ? err.message : String(err));

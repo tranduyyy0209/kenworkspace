@@ -144,3 +144,44 @@ export function currentYearMonth(): { year: number; month: number } {
   const d = new Date();
   return { year: d.getFullYear(), month: d.getMonth() + 1 };
 }
+
+/** Numeric game id from a game URL (…/game/live/190535085794), or 0. */
+function gameIdFromUrl(url: string): number {
+  const m = url.match(/\/game\/live\/(\d+)/);
+  return m ? Number(m[1]) : 0;
+}
+
+/**
+ * `games` (one month from the public API) plus the newer live games the public
+ * API has not published yet, fetched through /api/chess/recent-games. Only for
+ * the current month; any failure returns `games` unchanged.
+ */
+export async function withUnpublishedGames(
+  username: string,
+  year: number,
+  month: number,
+  games: ChessComGame[],
+  signal?: AbortSignal,
+): Promise<ChessComGame[]> {
+  const now = currentYearMonth();
+  if (year !== now.year || month !== now.month) return games;
+  const afterId = Math.max(0, ...games.map((g) => gameIdFromUrl(g.url)));
+  try {
+    const res = await fetch(
+      `/api/chess/recent-games?username=${encodeURIComponent(username)}&afterId=${afterId}`,
+      { signal, cache: "no-store" },
+    );
+    if (!res.ok) return games;
+    const data = (await res.json()) as { games?: ChessComGame[] };
+    const known = new Set(games.map((g) => g.url));
+    const extra = (data.games ?? []).filter((g) => {
+      if (known.has(g.url)) return false;
+      const d = new Date(g.endTime * 1000);
+      return d.getFullYear() === year && d.getMonth() + 1 === month;
+    });
+    return extra.length ? [...extra, ...games].sort((a, b) => b.endTime - a.endTime) : games;
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    return games;
+  }
+}
