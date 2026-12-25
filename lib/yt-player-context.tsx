@@ -34,7 +34,8 @@ const defaultPlayback: PlaybackState = {
   ready: false,
 };
 
-/** Survives full reloads so the floating player comes back without opening /videos. */
+/** Survives a reload of the same tab (sessionStorage), so the floating player comes
+ *  back there; a new tab starts without it. */
 export const YT_PLAYER_STORAGE_KEY = "ken_workspace_yt_player_v1";
 /** User dismissed the floating dock (X) — hide until they play again from Videos. */
 export const YT_DOCK_UI_HIDDEN_KEY = "ken_workspace_yt_dock_hidden_v1";
@@ -64,6 +65,9 @@ type YTPlayerCtx = {
   /** True when the inline YouTubePlayer component is mounted and owns the player. */
   mainPlayerActive: boolean;
   setMainPlayerActive: (v: boolean) => void;
+  /** The current video came back from a reload, not from a press of play: show it
+   *  paused, never start it by itself. */
+  restored: boolean;
 };
 
 /** Everything but the playback position: changes only on play/queue/close. */
@@ -82,13 +86,17 @@ export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
   const latestCurrentTimeRef = useRef(0);
   const activePlayerRef = useRef<YtPlayerApi | null>(null);
   const [mainPlayerActive, setMainPlayerActive] = useState(false);
+  const [restored, setRestored] = useState(false);
   const hydratedRef = useRef(false);
 
   useEffect(() => {
     if (hydratedRef.current || typeof window === "undefined") return;
     hydratedRef.current = true;
     try {
-      const raw = localStorage.getItem(YT_PLAYER_STORAGE_KEY);
+      // Older builds kept the player in localStorage, so every new tab brought it
+      // back playing: drop that copy.
+      localStorage.removeItem(YT_PLAYER_STORAGE_KEY);
+      const raw = sessionStorage.getItem(YT_PLAYER_STORAGE_KEY);
       if (!raw) return;
       const data = JSON.parse(raw) as {
         queue?: YTQueueItem[];
@@ -122,6 +130,7 @@ export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
       setQueue(safeQueue);
       setQueueIdx(safeIdx);
       setCurrent(safeQueue[safeIdx] ?? chosen);
+      setRestored(true);
     } catch {
       /* ignore */
     }
@@ -131,7 +140,7 @@ export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
     if (typeof window === "undefined") return;
     try {
       if (!current?.videoId || queue.length === 0) return;
-      localStorage.setItem(
+      sessionStorage.setItem(
         YT_PLAYER_STORAGE_KEY,
         JSON.stringify({
           v: 1,
@@ -161,6 +170,7 @@ export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
     setQueue(newQueue);
     setQueueIdx(newIdx);
     setCurrent(newQueue[newIdx] ?? video);
+    setRestored(false);
     // Reset playback state for the new video
     setPlaybackState(defaultPlayback);
     latestCurrentTimeRef.current = 0;
@@ -178,6 +188,7 @@ export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
       const nextIdx = i + 1 < queue.length ? i + 1 : i;
       if (nextIdx !== i) {
         setCurrent(queue[nextIdx] ?? null);
+        setRestored(false);
         setPlaybackState(defaultPlayback);
         latestCurrentTimeRef.current = 0;
       }
@@ -190,6 +201,7 @@ export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
       const prevIdx = i - 1 >= 0 ? i - 1 : 0;
       if (prevIdx !== i) {
         setCurrent(queue[prevIdx] ?? null);
+        setRestored(false);
         setPlaybackState(defaultPlayback);
         latestCurrentTimeRef.current = 0;
       }
@@ -202,6 +214,7 @@ export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
     if (!item) return;
     setQueueIdx(idx);
     setCurrent(item);
+    setRestored(false);
     setPlaybackState(defaultPlayback);
     latestCurrentTimeRef.current = 0;
   }, [queue]);
@@ -214,7 +227,7 @@ export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
     latestCurrentTimeRef.current = 0;
     try {
       if (typeof window !== "undefined") {
-        localStorage.removeItem(YT_PLAYER_STORAGE_KEY);
+        sessionStorage.removeItem(YT_PLAYER_STORAGE_KEY);
         localStorage.setItem(YT_DOCK_UI_HIDDEN_KEY, "1");
       }
     } catch {
@@ -228,7 +241,8 @@ export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
     updatePlaybackState, latestCurrentTimeRef,
     activePlayerRef,
     mainPlayerActive, setMainPlayerActive,
-  }), [current, queue, queueIdx, play, playAt, next, prev, close, muteAudio, updatePlaybackState, mainPlayerActive]);
+    restored,
+  }), [current, queue, queueIdx, play, playAt, next, prev, close, muteAudio, updatePlaybackState, mainPlayerActive, restored]);
 
   return (
     <Ctx.Provider value={value}>

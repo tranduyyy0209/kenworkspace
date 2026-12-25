@@ -225,7 +225,11 @@ function YouTubeDockInner() {
     activePlayerRef,
     mainPlayerActive,
     close,
+    restored,
   } = useYTPlayer();
+  /** Read when the player is built: a video brought back by a reload stays paused. */
+  const restoredRef = useRef(restored);
+  restoredRef.current = restored;
 
   const iframeHostRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<YtPlayerApi | null>(null);
@@ -335,7 +339,7 @@ function YouTubeDockInner() {
         width: "100%",
         height: "100%",
         playerVars: {
-          autoplay: 1,
+          autoplay: restoredRef.current ? 0 : 1,
           controls: 0,
           modestbranding: 1,
           rel: 0,
@@ -363,7 +367,7 @@ function YouTubeDockInner() {
                 duration: live ? 0 : d,
               });
             }
-            e.target.playVideo();
+            if (!restoredRef.current) e.target.playVideo();
             if (muteAudio)
               try {
                 e.target.mute();

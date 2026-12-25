@@ -36,7 +36,7 @@ function readProviderPin(key: string): boolean {
 function hasPersistedYtPlayer(): boolean {
   if (typeof window === "undefined") return false;
   try {
-    const raw = localStorage.getItem(YT_PLAYER_STORAGE_KEY);
+    const raw = sessionStorage.getItem(YT_PLAYER_STORAGE_KEY);
     if (!raw) return false;
     const data = JSON.parse(raw) as {
       current?: { videoId?: string } | null;
