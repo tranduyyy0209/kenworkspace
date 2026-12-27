@@ -1092,7 +1092,10 @@ export function DailyTasksSidebar({
                 builtIn("vocab", isVi ? "Từ vựng" : "Vocabulary", vocabGroupDone, vocabTemplates);
                 builtIn("chess", "Chess", chessGroupDone, chessTemplates);
                 const rendered = new Set<DailyTaskGroupId>();
+                // Only hidden here, not in otherTemplates: renaming or ungrouping a group must
+                // still reach its tasks that are off today.
                 for (const tmpl of otherTemplates) {
+                  if (!isDailyTaskScheduledToday(tmpl.id)) continue;
                   const name = tmpl.groupName?.trim();
                   if (!name) {
                     sections.push({ order: tmpl.sortOrder, node: renderTaskRow(tmpl, "pl-8", true) });
@@ -1103,6 +1106,7 @@ export function DailyTasksSidebar({
                   rendered.add(gid);
                   const g = customGroups.get(gid);
                   if (!g) continue;
+                  const items = g.items.filter((t) => isDailyTaskScheduledToday(t.id));
                   sections.push({
                     order: tmpl.sortOrder,
                     node: (
@@ -1110,12 +1114,12 @@ export function DailyTasksSidebar({
                         {renderGroupHeader(
                           gid,
                           g.name,
-                          g.items.every((t) => isCounterTaskDone(t)),
-                          g.items.length,
+                          items.every((t) => isCounterTaskDone(t)),
+                          items.length,
                         )}
                         {renderGroupChildren(
                           gid,
-                          g.items.map((t) => renderTaskRow(t, "pl-7", true)),
+                          items.map((t) => renderTaskRow(t, "pl-7", true)),
                         )}
                       </div>
                     ),

@@ -18,6 +18,8 @@ import { getDolListeningReviewForTest } from "@/lib/dol-listening-review";
 import { getListeningTranscriptHtmlAsync } from "@/lib/listening-transcripts";
 import { answerKeyFor } from "@/lib/ielts-mistakes/answer-key.server";
 import { formatMistakeTest, type IeltsMistakeSkill } from "@/lib/ielts-mistakes/types";
+import { listeningClipsExtra } from "@/lib/ielts-mistakes/listening-clips-extra";
+import { NOTES_FIXES } from "@/lib/ielts-mistakes/notes-fixes";
 import { passageFocus } from "@/lib/ielts-mistakes/passage-focus";
 import type { RedoQuestion } from "@/lib/ielts-mistakes/question-types";
 
@@ -331,7 +333,7 @@ function listeningClip(
   }
 
   // The answer's sentence, timed from Whisper word timings (Mac, all parts).
-  const ev = listeningEvidenceClips[`${setId}:${testId}`]?.[q];
+  const ev = listeningEvidenceClips[`${setId}:${testId}`]?.[q] ?? listeningClipsExtra[`${setId}:${testId}`]?.[q];
   if (ev && ev[1] > ev[0]) {
     return {
       startSec: Math.max(0, ev[0] - (tight ? 0.4 : 20)),
@@ -445,7 +447,10 @@ export async function buildRedoQuestion(
       testLabel,
       instruction,
       questionText: questionTextFor(content?.parts?.[part as 1 | 2 | 3]?.blocks, q, ctx.questionHint, options),
-      notes: notesBlockFor(content?.parts?.[part as 1 | 2 | 3]?.blocks, q) ?? "",
+      notes:
+        NOTES_FIXES.find((f) => f.test === `${setId}|${testId}` && q >= f.from && q <= f.to)?.notes ??
+        notesBlockFor(content?.parts?.[part as 1 | 2 | 3]?.blocks, q) ??
+        "",
       options,
       expected,
       evidence,
@@ -482,7 +487,7 @@ export async function buildRedoQuestion(
         transcriptHtml = undefined;
       }
     }
-    const transcript = opts.light ? "" : plain(transcriptHtml);
+    const transcript = opts.light && !opts.tightClip ? "" : plain(transcriptHtml);
     const clip = opts.light && evidenceText && !opts.tightClip
       ? null
       : listeningClip(setId, testId, part, q, transcriptHtml, evidenceText, Boolean(opts.tightClip));

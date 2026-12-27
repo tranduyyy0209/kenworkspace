@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  AlertCircle,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -182,15 +181,16 @@ export function SpeakingFeedbackPanel({
   part,
   feedback,
   fluency,
-  uniformBands,
   onDismiss,
+  answerOnly = false,
   t,
 }: {
   part: "1" | "2" | "3";
   feedback: SpeakingFeedbackResult;
   fluency?: SpeakingFluencyMetrics;
-  uniformBands?: boolean;
   onDismiss?: () => void;
+  /** Leave out the bands: they belong to the whole part and are shown above. */
+  answerOnly?: boolean;
   t: (key: TranslationKey) => string;
 }) {
   return (
@@ -225,15 +225,10 @@ export function SpeakingFeedbackPanel({
         ) : null}
       </div>
 
-      {uniformBands ? (
-        <p className="flex items-start gap-2 rounded-lg border border-amber-300/80 bg-amber-100/80 px-3 py-2 text-xs text-amber-950 dark:border-amber-700 dark:bg-amber-900/50 dark:text-amber-100">
-          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          {t("speakingFeedbackUniformBandsWarning")}
-        </p>
-      ) : null}
-
       {fluency ? <FluencyStats fluency={fluency} t={t} /> : null}
 
+      {answerOnly ? null : (
+      <>
       <div className="flex flex-col gap-4 rounded-xl border border-zinc-200/90 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900/60 sm:flex-row sm:items-center">
         <div className="flex items-center gap-4">
           <BandPill band={feedback.overall_band} large />
@@ -271,6 +266,8 @@ export function SpeakingFeedbackPanel({
           />
         ))}
       </div>
+      </>
+      )}
 
       {feedback.edits.length > 0 ? (
         <div>
@@ -312,7 +309,7 @@ export function SpeakingFeedbackPanel({
         </div>
       ) : null}
 
-      {feedback.next_steps.length > 0 ? (
+      {!answerOnly && feedback.next_steps.length > 0 ? (
         <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-800/40">
           <div className="mb-2 flex items-center gap-2">
             <ListChecks className="h-4 w-4 text-zinc-500" />

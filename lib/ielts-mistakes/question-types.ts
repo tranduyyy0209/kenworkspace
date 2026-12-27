@@ -1,3 +1,5 @@
+import type { SentenceContext } from "@/lib/ielts-mistakes/sentence-context";
+import type { CardQuiz } from "@/lib/ielts-mistakes/card-quiz";
 import type { PassageFocus } from "@/lib/ielts-mistakes/passage-focus";
 import type { IeltsMistakeSkill } from "@/lib/ielts-mistakes/types";
 
@@ -46,4 +48,8 @@ export type CardQuestionContext = {
   answer: string;
   /** Listening: the sentence with the answer, to play in the quiz (null when unknown). */
   audio?: { urls: string[]; startSec: number; endSec: number | null; approx: boolean } | null;
+  /** The sentences around `evidence`, so "these areas" or "it" can be understood; the audio covers them too. */
+  around?: SentenceContext | null;
+  /** The quiz question made from it; null when the card's words are not in the question or its options. */
+  quiz?: CardQuiz | null;
 };

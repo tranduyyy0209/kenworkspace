@@ -9,6 +9,7 @@ import {
 } from "@/lib/ielts-speaking-mock-score";
 import { getPracticeMeta } from "@/lib/ielts-speaking-public-share";
 import { scoreSpeakingAnswer } from "@/lib/ielts-speaking-score-answer";
+import { SpeakingNoSpeechError } from "@/lib/ielts-speaking-transcribe";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 export const maxDuration = 300;
@@ -137,7 +138,7 @@ export async function POST(req: Request) {
     } catch (err) {
       console.error("score-mock question", q.questionId, err);
       row.error =
-        err instanceof Error && err.message === "transcript_required"
+        err instanceof SpeakingNoSpeechError || (err instanceof Error && err.message === "transcript_required")
           ? "no_answer"
           : "score_failed";
     }

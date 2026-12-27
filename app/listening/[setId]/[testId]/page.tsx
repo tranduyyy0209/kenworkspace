@@ -35,6 +35,7 @@ import {
   formatListeningResultCorrectAnswer,
   isListeningQuestionCorrect,
 } from "@/lib/listening-choose-two-score";
+import { countPartScores, recordPartScores } from "@/lib/ielts-checklist/record-parts";
 import {
   bundledListeningDetailedExplanationsAsync,
   bundledListeningExplanationsAsync,
@@ -513,6 +514,19 @@ export default function ListeningTestPage() {
     setHighlights([]);
     if (!setId || !testId || !canEditAnswers) return;
     clearIeltsExamLocalDraft("listening", setId, testId);
+    if (user && correctAnswers) {
+      void recordPartScores({
+        skill: "listening",
+        setId,
+        testId,
+        parts: countPartScores(
+          "listening",
+          answers,
+          (q) => isListeningQuestionCorrect(q, answers, correctAnswers, chooseTwoPairs),
+          focusRange,
+        ),
+      });
+    }
     const sectionKey = focusRange
       ? listeningPracticeSectionKey({
           setId,
@@ -558,7 +572,7 @@ export default function ListeningTestPage() {
         sectionKey,
       });
     }
-  }, [answers, correctAnswers, focusBlockKey, focusRange, setId, testId, user, ownUsername, canEditAnswers, setHighlights]);
+  }, [answers, correctAnswers, chooseTwoPairs, focusBlockKey, focusRange, setId, testId, user, ownUsername, canEditAnswers, setHighlights]);
   useEffect(() => {
     if (!setId || !testId) return;
     progressReadyRef.current = false;

@@ -7,6 +7,7 @@ import {
   type MockScoreAggregate,
 } from "@/lib/ielts-speaking-mock-score";
 import {
+  wholePartCriteria,
   type SpeakingCriteriaBandAverages,
   type SpeakingPart,
 } from "@/lib/ielts-speaking-feedback";
@@ -58,6 +59,10 @@ export function SpeakingMockResults({
 
   const scoredCount = result.questions.filter((q) => q.overall_band != null).length;
   const totalCount = result.questions.length;
+  const criteriaOf = (part: SpeakingPart) =>
+    wholePartCriteria(result.questions.flatMap((q) => (q.part === part && q.feedback ? [q.feedback] : [])));
+  /** Null for a part scored answer by answer: each answer then shows its own bands. */
+  const partCriteria = { "1": criteriaOf("1"), "2": criteriaOf("2"), "3": criteriaOf("3") };
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
@@ -132,6 +137,38 @@ export function SpeakingMockResults({
         ) : null}
       </div>
 
+      {/* Why: one line per criterion, for each part (bands belong to the part, not to one answer). */}
+      {PART_ORDER.map((part) => {
+        const criteria = partCriteria[part];
+        if (!criteria) return null;
+        return (
+          <section
+            key={part}
+            className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900"
+          >
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+              {t(PART_TITLE[part])}
+            </h3>
+            <ul className="mt-2 space-y-2 text-sm leading-relaxed text-zinc-700 dark:text-zinc-200">
+              {CRITERIA.map(({ key, labelKey }) => {
+                const c = criteria[key];
+                return (
+                  <li key={key}>
+                    <span className="font-semibold">
+                      {t(labelKey)} {formatBandDisplay(c.band)}:
+                    </span>{" "}
+                    {c.summary}
+                    {c.to_improve.length ? (
+                      <span className="block text-amber-800 dark:text-amber-300">→ {c.to_improve.join("; ")}</span>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
+
       {/* Detail: collapsed by default; flows with the page (no nested scroll box). */}
       <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900">
         <p className="border-b border-zinc-100 px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
@@ -162,11 +199,6 @@ export function SpeakingMockResults({
                         : q.questionText}
                     </span>
                   </span>
-                  {!singleQuestion ? (
-                    <span className="font-mono text-base font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
-                      {q.overall_band != null ? formatBandDisplay(q.overall_band) : "—"}
-                    </span>
-                  ) : null}
                   {hasFeedback ? (
                     <ChevronDown
                       className={`h-4 w-4 shrink-0 text-zinc-400 transition ${open ? "rotate-180" : ""}`}
@@ -180,6 +212,7 @@ export function SpeakingMockResults({
                       part={q.part}
                       feedback={q.feedback}
                       fluency={q.fluency}
+                      answerOnly={partCriteria[q.part] != null}
                       t={t}
                     />
                   </div>

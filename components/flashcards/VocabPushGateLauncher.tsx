@@ -1,10 +1,15 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { VocabPushGateModal } from "@/components/flashcards/VocabPushGateModal";
 import { VOCAB_GATE_OPEN_EVENT } from "@/lib/vocab-gate-open";
 import { snoozeVocabGatePopup } from "@/lib/vocab-gate-in-app-schedule";
+
+const VocabPushGateModal = dynamic(
+  () => import("@/components/flashcards/VocabPushGateModal").then((m) => m.VocabPushGateModal),
+  { ssr: false },
+);
 
 function VocabPushGateLauncherInner() {
   const searchParams = useSearchParams();
@@ -63,14 +68,9 @@ function VocabPushGateLauncherInner() {
 
   // No timed auto-popup: the modal opens only from the button/event, a ?vocabGate=1 link or a push notification tap.
 
+  if (!open) return null;
   return (
-    <VocabPushGateModal
-      open={open}
-      onClose={handleClose}
-      urlCardId={urlCardId}
-      urlWordKey={urlWordKey}
-      reloadKey={reloadKey}
-    />
+    <VocabPushGateModal key={reloadKey} onClose={handleClose} urlCardId={urlCardId} urlWordKey={urlWordKey} />
   );
 }
 

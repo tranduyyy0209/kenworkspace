@@ -56,6 +56,13 @@ const editFocusSchema = z.enum([
   "content",
 ]);
 
+export const speakingEditSchema = z.object({
+  quote: z.string(),
+  issue: z.string(),
+  suggestion: z.string(),
+  focus: editFocusSchema,
+});
+
 export const speakingFeedbackResponseSchema = z.object({
   overall_band: bandSchema.optional(),
   criteria: z.object({
@@ -66,12 +73,7 @@ export const speakingFeedbackResponseSchema = z.object({
   }),
   edits: z
     .array(
-      z.object({
-        quote: z.string(),
-        issue: z.string(),
-        suggestion: z.string(),
-        focus: editFocusSchema,
-      }),
+      speakingEditSchema,
     )
     .max(12),
   next_steps: z.array(z.string()).max(8),
@@ -103,58 +105,43 @@ function listSpeakingCriterionBands(
   ];
 }
 
-export function computeSpeakingOverallBand(
-  criteria: SpeakingFeedbackResult["criteria"],
-): number {
+/** Speaking band from its four criteria: the average, down to the nearest half (6, 6, 6, 7 → 6). */
+export function speakingOverallBand(criteria: SpeakingFeedbackResult["criteria"]): number {
   const bands = listSpeakingCriterionBands(criteria);
-  const avg = bands.reduce((sum, b) => sum + b, 0) / bands.length;
-  return clampIeltsBand(avg);
+  return roundSpeakingBand(bands.reduce((sum, b) => sum + b, 0) / bands.length);
 }
 
-/**
- * Session overall (mock / full test): average each criterion across all answers,
- * then overall = mean of those four (same rule as one answer, closer to real IELTS).
- */
-export function overallBandFromFeedbacks(
-  feedbacks: SpeakingFeedbackResult[],
-): number | null {
+/** Down to the nearest half band. */
+export function roundSpeakingBand(x: number): number {
+  return Math.min(9, Math.max(0, Math.floor(x * 2 + 1e-6) / 2));
+}
+
+/** Overall for several answers or parts: the average of the four criteria over all of them. */
+export function overallBandFromFeedbacks(feedbacks: SpeakingFeedbackResult[]): number | null {
   if (feedbacks.length === 0) return null;
-  const mean = (values: number[]) =>
-    values.reduce((sum, b) => sum + b, 0) / values.length;
-  return computeSpeakingOverallBand({
-    fluency_coherence: {
-      band: clampIeltsBand(
-        mean(feedbacks.map((f) => f.criteria.fluency_coherence.band)),
-      ),
-      summary: "",
-      strengths: [],
-      to_improve: [],
-    },
-    lexical_resource: {
-      band: clampIeltsBand(
-        mean(feedbacks.map((f) => f.criteria.lexical_resource.band)),
-      ),
-      summary: "",
-      strengths: [],
-      to_improve: [],
-    },
-    grammatical_range: {
-      band: clampIeltsBand(
-        mean(feedbacks.map((f) => f.criteria.grammatical_range.band)),
-      ),
-      summary: "",
-      strengths: [],
-      to_improve: [],
-    },
-    pronunciation: {
-      band: clampIeltsBand(
-        mean(feedbacks.map((f) => f.criteria.pronunciation.band)),
-      ),
-      summary: "",
-      strengths: [],
-      to_improve: [],
-    },
-  });
+  const bands = feedbacks.flatMap((f) => listSpeakingCriterionBands(f.criteria));
+  return roundSpeakingBand(bands.reduce((sum, b) => sum + b, 0) / bands.length);
+}
+
+/** Overall for a test: every part counts the same, however many questions it has. */
+export function overallBandFromParts(feedbacksByPart: SpeakingFeedbackResult[][]): number | null {
+  const means = feedbacksByPart
+    .filter((part) => part.length > 0)
+    .map((part) => {
+      const bands = part.flatMap((f) => listSpeakingCriterionBands(f.criteria));
+      return bands.reduce((sum, b) => sum + b, 0) / bands.length;
+    });
+  return means.length ? roundSpeakingBand(means.reduce((sum, b) => sum + b, 0) / means.length) : null;
+}
+
+/** The criteria of a part judged as a whole (every answer carries the same); null when scored answer by answer. */
+export function wholePartCriteria(feedbacks: SpeakingFeedbackResult[]): SpeakingFeedbackResult["criteria"] | null {
+  const [first, ...rest] = feedbacks.map((f) => f.criteria);
+  if (!first) return null;
+  const same = (Object.keys(first) as (keyof typeof first)[]).every((k) =>
+    rest.every((c) => c[k].band === first[k].band && c[k].summary === first[k].summary),
+  );
+  return same ? first : null;
 }
 
 export type SpeakingCriteriaBandAverages = {
@@ -203,13 +190,6 @@ export function speakingFeedbackFromAttempt(
     return null;
   }
   return fb;
-}
-
-export function speakingBandsLookUniformlyScored(
-  criteria: SpeakingFeedbackResult["criteria"],
-): boolean {
-  const bands = listSpeakingCriterionBands(criteria);
-  return new Set(bands).size === 1;
 }
 
 export function buildSpeakingFeedbackSystemPrompt(
@@ -368,7 +348,7 @@ function finalizeSpeakingFeedback(
   };
 
   return {
-    overall_band: computeSpeakingOverallBand(criteria),
+    overall_band: speakingOverallBand(criteria),
     criteria,
     edits: data.edits.map((e) => ({
       quote: e.quote.trim(),

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BookHeart, BookOpenCheck, Check, Layers, Loader2, NotebookPen, PenLine, Plus, RotateCcw, SpellCheck } from "lucide-react";
+import { BookHeart, BookOpenCheck, Check, Layers, Loader2, Mic, NotebookPen, PenLine, Plus, RotateCcw, SpellCheck } from "lucide-react";
 import { toast } from "react-toastify";
 import { authFetch, useAuthModal } from "@/lib/auth-context";
 import { SPELLING_DAILY_LIMIT } from "@/lib/ielts-mistakes/spelling";
@@ -11,10 +11,18 @@ import {
   isDiaryMistakeDue,
   type DiaryMistake,
 } from "@/lib/diary-mistakes/shared";
+import {
+  SPEAKING_REDO_DAILY_TASK_ID,
+  speakingRedoShare,
+  type SpeakingMistake,
+} from "@/lib/speaking-mistakes/shared";
+import { markDailyTask } from "@/components/daily-tasks/daily-tasks-auto-detect";
 import { REDO_DAILY_LIMIT, CARD_DAILY_LIMIT, REDO_DONE_STAGE } from "@/lib/ielts-mistakes/schedule";
 import type { IeltsMistake } from "@/lib/ielts-mistakes/types";
 import { isParaphraseCard, useIeltsMistakes } from "@/components/ielts/mistakes/use-ielts-mistakes";
 import { useDiaryMistakes } from "@/components/ielts/mistakes/use-diary-mistakes";
+import { useSpeakingMistakes } from "@/components/ielts/mistakes/use-speaking-mistakes";
+import { SpeakingMistakeSession } from "@/components/ielts/mistakes/SpeakingMistakeSession";
 import { DiaryMistakeList } from "@/components/ielts/mistakes/DiaryMistakeList";
 import { DiaryMistakeSession } from "@/components/ielts/mistakes/DiaryMistakeSession";
 import { MistakeRules } from "@/components/ielts/mistakes/MistakeRules";
@@ -38,6 +46,7 @@ type Session =
   | { kind: "cards" }
   | { kind: "spelling" }
   | { kind: "diary"; items: DiaryMistake[]; doneBefore: number }
+  | { kind: "speaking"; items: SpeakingMistake[]; doneBefore: number }
   | { kind: "add" }
   | { kind: "edit"; mistake: IeltsMistake }
   | null;
@@ -126,6 +135,7 @@ function TodayTile({
 export function IeltsMistakesView() {
   const api = useIeltsMistakes();
   const diary = useDiaryMistakes(api.state === "ready");
+  const speaking = useSpeakingMistakes(api.state === "ready");
   const { t, errorText } = useMistakesT();
 
   // Cards not yet tidied by the AI (new or imported): tidy them once, before reviewing.
@@ -242,6 +252,22 @@ export function IeltsMistakesView() {
     if (tilesReady && today.count > 0) syncMistakeLogDailyTask(today.count);
   }, [tilesReady, today.count]);
 
+  // "Speaking: say it again" is a daily task of its own, ticked when today's share is said.
+  const say = useMemo(() => speakingRedoShare(speaking.items, api.now), [speaking.items, api.now]);
+  const sayDone = speaking.state === "ready" && say.queue.length === 0;
+  useEffect(() => {
+    if (sayDone) markDailyTask(SPEAKING_REDO_DAILY_TASK_ID);
+  }, [sayDone]);
+  // Opened from that task (?say=1): straight to the first sentence, once.
+  const sayOpenedRef = useRef(false);
+  useEffect(() => {
+    if (sayOpenedRef.current || speaking.state !== "ready") return;
+    sayOpenedRef.current = true;
+    if (say.queue.length && new URLSearchParams(window.location.search).get("say") === "1") {
+      setSession({ kind: "speaking", items: say.queue, doneBefore: say.done });
+    }
+  }, [speaking.state, say]);
+
   const closeSession = () => {
     setSession(null);
     api.refreshNow();
@@ -299,7 +325,7 @@ export function IeltsMistakesView() {
     );
   }
 
-  const empty = api.mistakes.length === 0 && api.cards.length === 0 && diary.items.length === 0;
+  const empty = api.mistakes.length === 0 && api.cards.length === 0 && diary.items.length === 0 && speaking.items.length === 0;
 
   return (
     <div className="space-y-4">
@@ -352,6 +378,44 @@ export function IeltsMistakesView() {
         </div>
       ) : (
         <>
+          <section
+            className={`flex flex-wrap items-center gap-3 rounded-2xl border p-4 ${
+              sayDone
+                ? "border-emerald-300 bg-emerald-50/60 dark:border-emerald-500/40 dark:bg-emerald-500/5"
+                : "border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900"
+            }`}
+          >
+            <span
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                sayDone ? "bg-emerald-500 text-white" : "bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300"
+              }`}
+            >
+              {sayDone ? <Check className="h-4 w-4" strokeWidth={3} aria-hidden /> : <Mic className="h-4 w-4" aria-hidden />}
+            </span>
+            <div className="min-w-0 flex-1">
+              <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">
+                {t("sayTitle")}
+                {say.target > 0 ? (
+                  <span className="ml-2 font-bold tabular-nums">
+                    {say.done}/{say.target} <span className="font-medium text-zinc-500">{t("sayUnit")}</span>
+                  </span>
+                ) : null}
+              </h3>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                {t(speaking.state === "failed" ? "sayLoadFailed" : sayDone && say.target === 0 ? "sayNothing" : "sayBody")}
+              </p>
+            </div>
+            <button
+              type="button"
+              className={sayDone ? btnSecondary : btnPrimary}
+              disabled={say.queue.length === 0}
+              onClick={() => setSession({ kind: "speaking", items: say.queue, doneBefore: say.done })}
+            >
+              {speaking.state === "loading" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+              {sayDone ? t("tileDone") : t("practise")}
+            </button>
+          </section>
+
           {/* Today */}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             <TodayTile
@@ -491,6 +555,16 @@ export function IeltsMistakesView() {
           doneBefore={session.doneBefore}
           onRecord={diary.record}
           onJudge={diary.judge}
+          onClose={closeSession}
+        />
+      ) : null}
+      {session?.kind === "speaking" ? (
+        <SpeakingMistakeSession
+          items={session.items}
+          doneBefore={session.doneBefore}
+          onSay={speaking.say}
+          onGiveUp={speaking.giveUp}
+          onDismiss={speaking.dismiss}
           onClose={closeSession}
         />
       ) : null}

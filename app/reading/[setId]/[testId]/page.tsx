@@ -18,6 +18,7 @@ import {
     isReadingContentReady,
 } from "@/lib/reading-content-client-utils";
 import { splitReadingPassageParagraphs } from "@/lib/reading-passage-format";
+import { countPartScores, recordPartScores } from "@/lib/ielts-checklist/record-parts";
 import { getNormalizedAnswer } from "@/lib/ielts-utils";
 import { saveReadingExamProgress } from "@/lib/ielts-exam-save";
 import {
@@ -364,8 +365,9 @@ export default function ReadingTestPage() {
         if (!canEditAnswers) return;
         setAnswers((prev) => ({ ...prev, [qNum]: value }));
     }, [canEditAnswers]);
-    const isCorrect = useCallback((qNum: number): boolean | null => {
-        if (!submitted || !correctAnswers || correctAnswers[qNum] === undefined)
+    /** Null when the test has no key for that question. */
+    const gradeAnswer = useCallback((qNum: number): boolean | null => {
+        if (!correctAnswers || correctAnswers[qNum] === undefined)
             return null;
         if (chooseTwoPairs.length > 0) {
             return isListeningQuestionCorrect(
@@ -381,7 +383,11 @@ export default function ReadingTestPage() {
             return expected.some((e) => getNormalizedAnswer(e) === user);
         }
         return getNormalizedAnswer(expected) === user;
-    }, [submitted, correctAnswers, answers, chooseTwoPairs]);
+    }, [correctAnswers, answers, chooseTwoPairs]);
+    const isCorrect = useCallback(
+        (qNum: number): boolean | null => (submitted ? gradeAnswer(qNum) : null),
+        [submitted, gradeAnswer],
+    );
     const getChooseTwoSelection = useCallback(
         (primaryQ: number, secondaryQ?: number) => {
             if (secondaryQ !== undefined) {
@@ -458,6 +464,14 @@ export default function ReadingTestPage() {
         setAutoOpenExplanationFor(null);
         setHighlights([]);
         if (!setId || !testId || !canEditAnswers) return;
+        if (user && correctAnswers) {
+            void recordPartScores({
+                skill: "reading",
+                setId,
+                testId,
+                parts: countPartScores("reading", answers, (q) => gradeAnswer(q) === true, sectionPractice),
+            });
+        }
 
         const sectionKey = sectionPractice
             ? readingPracticeSectionKey({
@@ -596,7 +610,7 @@ export default function ReadingTestPage() {
                 void saveReadingExamProgress(progressBase);
             }
         })();
-    }, [answers, chooseTwoPairs, correctAnswers, currentPart, setId, testId, user, ownUsername, canEditAnswers, applyBundledReview, sectionPractice, sectionDraftScope, setHighlights]);
+    }, [answers, chooseTwoPairs, correctAnswers, gradeAnswer, currentPart, setId, testId, user, ownUsername, canEditAnswers, applyBundledReview, sectionPractice, sectionDraftScope, setHighlights]);
     useEffect(() => {
         if (sectionPractice) {
             setCurrentPart(sectionPractice.part);

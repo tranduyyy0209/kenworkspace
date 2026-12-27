@@ -9,13 +9,7 @@ import type { RedoQuestion } from "@/lib/ielts-mistakes/question-types";
 import { formatMistakeWhere, type IeltsMistake } from "@/lib/ielts-mistakes/types";
 import { RedoQuestionCard, type RedoResult } from "@/components/ielts/mistakes/RedoQuestionCard";
 import { RedoStudyTools } from "@/components/ielts/mistakes/RedoStudyTools";
-import {
-  CategoryChip,
-  ModalShell,
-  btnGhost,
-  btnPrimary,
-  btnSecondary,
-} from "@/components/ielts/mistakes/mistake-ui";
+import { CategoryChip, ModalShell, btnGhost, btnPrimary, btnSecondary } from "@/components/ielts/mistakes/mistake-ui";
 import { useMistakesT } from "@/components/ielts/mistakes/mistakes-i18n";
 
 type Props = {
@@ -25,7 +19,8 @@ type Props = {
   onClose: () => void;
 };
 
-type Loaded = { status: "loading" } | { status: "error"; code: string } | { status: "ready"; questions: RedoQuestion[] };
+type Loaded =
+  { status: "loading" } | { status: "error"; code: string } | { status: "ready"; questions: RedoQuestion[] };
 
 export function RedoSession({ items, onRecord, onClose }: Props) {
   // Freeze the list when the session starts: recording a result changes the parent's due list.
@@ -123,9 +118,51 @@ export function RedoSession({ items, onRecord, onClose }: Props) {
     );
   }
 
+  /** Once answered: why it was wrong last time, and how this try counts. */
+  const review = allAnswered ? (
+    <div className="space-y-3 rounded-xl border border-rose-100 bg-rose-50/60 p-3 dark:border-rose-500/20 dark:bg-rose-500/5">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-semibold text-rose-800 dark:text-rose-200">{t("lastTimeWrongBecause")}</span>
+        <CategoryChip category={current.category} />
+      </div>
+      {current.note ? <p className="text-sm leading-relaxed text-zinc-700 dark:text-zinc-200">{current.note}</p> : null}
+      {current.fix ? (
+        <p className="text-sm leading-relaxed text-zinc-800 dark:text-zinc-100">
+          <span className="font-semibold">{t("howToFix")}</span>
+          {current.fix}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-2 border-t border-rose-100 pt-2 text-xs text-zinc-600 dark:border-rose-500/20 dark:text-zinc-300">
+        <span>
+          {finalCorrect ? t("countsAsRight") : t("countsAsWrong")}
+          {preview ? (preview.dueAt ? t("seeAgain", { when: due(preview.dueAt) }) : t("nowMastered")) : ""}
+        </span>
+        {autoCorrect ? (
+          override === false ? (
+            <button type="button" className={btnGhost} onClick={() => setOverride(null)}>
+              <RotateCcw className="h-3 w-3" aria-hidden /> {t("countsAsRight")}
+            </button>
+          ) : (
+            <button type="button" className={btnGhost} onClick={() => setOverride(false)}>
+              {t("iGuessed")}
+            </button>
+          )
+        ) : override === true ? (
+          <button type="button" className={btnGhost} onClick={() => setOverride(null)}>
+            <RotateCcw className="h-3 w-3" aria-hidden /> {t("countsAsWrong")}
+          </button>
+        ) : (
+          <button type="button" className={btnSecondary} onClick={() => setOverride(true)}>
+            {t("myAnswerIsRight")}
+          </button>
+        )}
+      </div>
+    </div>
+  ) : null;
+
   return (
     <ModalShell
-      wide
+      wide={current.skill === "reading" ? "split" : true}
       onClose={() => void close()}
       title={
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -165,62 +202,16 @@ export function RedoSession({ items, onRecord, onClose }: Props) {
         <div className="space-y-6">
           <RedoStudyTools key={current.id}>
             <div className="space-y-6">
-              {questions.map((q) => (
+              {questions.map((q, i) => (
                 <RedoQuestionCard
                   key={q.questionNumber}
                   question={q}
                   onAnswered={(r) => setResults((prev) => ({ ...prev, [q.questionNumber]: r }))}
+                  after={i === questions.length - 1 ? review : null}
                 />
               ))}
             </div>
           </RedoStudyTools>
-
-          {allAnswered ? (
-            <div className="space-y-3 rounded-xl border border-rose-100 bg-rose-50/60 p-3 dark:border-rose-500/20 dark:bg-rose-500/5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold text-rose-800 dark:text-rose-200">{t("lastTimeWrongBecause")}</span>
-                <CategoryChip category={current.category} />
-              </div>
-              {current.note ? (
-                <p className="text-sm leading-relaxed text-zinc-700 dark:text-zinc-200">{current.note}</p>
-              ) : null}
-              {current.fix ? (
-                <p className="text-sm leading-relaxed text-zinc-800 dark:text-zinc-100">
-                  <span className="font-semibold">{t("howToFix")}</span>
-                  {current.fix}
-                </p>
-              ) : null}
-              <div className="flex flex-wrap items-center gap-2 border-t border-rose-100 pt-2 text-xs text-zinc-600 dark:border-rose-500/20 dark:text-zinc-300">
-                <span>
-                  {finalCorrect ? t("countsAsRight") : t("countsAsWrong")}
-                  {preview
-                    ? preview.dueAt
-                      ? t("seeAgain", { when: due(preview.dueAt) })
-                      : t("nowMastered")
-                    : ""}
-                </span>
-                {autoCorrect ? (
-                  override === false ? (
-                    <button type="button" className={btnGhost} onClick={() => setOverride(null)}>
-                      <RotateCcw className="h-3 w-3" aria-hidden /> {t("countsAsRight")}
-                    </button>
-                  ) : (
-                    <button type="button" className={btnGhost} onClick={() => setOverride(false)}>
-                      {t("iGuessed")}
-                    </button>
-                  )
-                ) : override === true ? (
-                  <button type="button" className={btnGhost} onClick={() => setOverride(null)}>
-                    <RotateCcw className="h-3 w-3" aria-hidden /> {t("countsAsWrong")}
-                  </button>
-                ) : (
-                  <button type="button" className={btnSecondary} onClick={() => setOverride(true)}>
-                    {t("myAnswerIsRight")}
-                  </button>
-                )}
-              </div>
-            </div>
-          ) : null}
         </div>
       )}
     </ModalShell>

@@ -41,15 +41,20 @@ For every card return:
   · same topic as the back, but a different or only partly matching idea (too general, too specific, a related but different action);
   · or reuse a word that appears in the back / passage sentence but with another meaning (the classic IELTS word-match trap).
   None may mean the same as the back. None may repeat the front.
+  When the card has a "gap_sentence", the learner sees that sentence and picks what goes in […]. Then each distractor MUST:
+  · have the same grammatical form as the front (noun phrase for noun phrase, same verb form, same ending preposition), so the sentence reads as correct English with it in the gap;
+  · make a believable sentence on the topic that is clearly FALSE according to passage_sentence;
+  · never be a synonym or near-synonym of the front ("stored for" is NOT allowed when the front is "kept for").
+  Check each one by putting it into the gap before you answer.
 
 Return JSON: {"items":[{"id":"…","pattern":"…","tip":"…","distractors":["…","…","…"]}]}`;
 
 const CHUNK = 12;
 
-/** Tags cards with a pattern, a tip and three distractors (gpt-4.1-mini, chunks in parallel). */
+/** Tags cards with a pattern, a tip and three distractors (gpt-4.1: mini's often don't fit the gap; chunks in parallel). */
 export async function enrichCards(apiKey: string, items: EnrichItem[]): Promise<Map<string, Enrichment>> {
   const openai = createOpenAI({ apiKey });
-  const model = process.env.IELTS_CARD_ENRICH_MODEL?.trim() || "gpt-4.1-mini";
+  const model = process.env.IELTS_CARD_ENRICH_MODEL?.trim() || "gpt-4.1";
   const out = new Map<string, Enrichment>();
   const chunks: EnrichItem[][] = [];
   for (let i = 0; i < items.length; i += CHUNK) chunks.push(items.slice(i, i + CHUNK));
@@ -62,6 +67,7 @@ export async function enrichCards(apiKey: string, items: EnrichItem[]): Promise<
         back: c.back,
         question: c.ctx?.questionText || undefined,
         passage_sentence: c.ctx?.evidence || undefined,
+        gap_sentence: c.ctx?.quiz?.gap ? c.ctx.quiz.lead : undefined,
       }));
       try {
         const res = await openai.chat.completions.create({

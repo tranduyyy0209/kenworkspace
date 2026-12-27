@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  deleteVocabPushGate,
   fetchVocabNextSendAt,
   fetchVocabPushGates,
   insertVocabPushGate,
@@ -22,6 +23,14 @@ import { fetchVocabDailyProgress } from "@/lib/push/vocab-daily-goal";
 function pickWordAtCursor(queue: VocabItem[], cursor: number): VocabItem | null {
   if (queue.length === 0) return null;
   return queue[cursor % queue.length]!;
+}
+
+async function loadQueue(db: SupabaseClient, userId: string): Promise<VocabItem[]> {
+  const [ieltsWords, flashByUser] = await Promise.all([
+    loadAllIeltsTopicVocab(db),
+    loadUserFlashcardVocabByUserId(db, [userId]),
+  ]);
+  return buildSequentialVocabQueue(flashByUser.get(userId) ?? [], ieltsWords);
 }
 
 function vocabItemToGateInsert(userId: string, item: VocabItem) {
@@ -93,7 +102,12 @@ export async function ensureVocabGateForUser(
   try {
     const gates = await fetchVocabPushGates(db, [userId]);
     const existing = gates.get(userId);
-    if (existing) {
+    // Opened by hand: a waiting word that is no longer in the list makes way for one that is.
+    let queue = force ? await loadQueue(db, userId) : null;
+    const outdated =
+      Boolean(existing && queue?.length) && !queue!.some((w) => normalizeWordKey(w.word) === existing!.word_key);
+    if (outdated) await deleteVocabPushGate(db, userId);
+    if (existing && !outdated) {
       // Poll path: use the gate row as-is. Full live hydrate runs when the modal opens (GET /api/push/vocab-gate).
       const challenge = gateRowToChallenge(existing);
       return {
@@ -121,10 +135,7 @@ export async function ensureVocabGateForUser(
       };
     }
 
-    const ieltsWords = await loadAllIeltsTopicVocab(db);
-    const flashByUser = await loadUserFlashcardVocabByUserId(db, [userId]);
-    const userWords = flashByUser.get(userId) ?? [];
-    const queue = buildSequentialVocabQueue(userWords, ieltsWords);
+    queue ??= await loadQueue(db, userId);
     if (queue.length === 0) {
       return {
         shouldShowPopup: false,

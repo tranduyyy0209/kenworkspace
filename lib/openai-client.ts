@@ -25,14 +25,15 @@ const TEXT_PRICES: Record<string, [number, number, number]> = {
   "gpt-4.1-nano": [0.1, 0.025, 0.4],
   "gpt-4.1-mini": [0.4, 0.1, 1.6],
   "gpt-4.1": [2, 0.5, 8],
+  "gpt-audio": [2.5, 2.5, 10],
   "gpt-5-nano": [0.05, 0.005, 0.4],
   "gpt-5-mini": [0.25, 0.025, 2],
   "gpt-5": [1.25, 0.125, 10],
   "text-embedding-3-small": [0.02, 0.02, 0],
   "text-embedding-3-large": [0.13, 0.13, 0],
 };
-/** Audio tokens in gpt-4o audio models: [input, output]. */
-const AUDIO_PRICES: [number, number] = [40, 80];
+/** Audio tokens in the gpt-audio models: [input, output]. */
+const AUDIO_PRICES: [number, number] = [32, 64];
 /** Unknown model: price it like gpt-4o so the cap errs on the safe side. */
 const FALLBACK: [number, number, number] = [2.5, 1.25, 10];
 

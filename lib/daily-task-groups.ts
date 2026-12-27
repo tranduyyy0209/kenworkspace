@@ -13,6 +13,7 @@ const IELTS_TASK_IDS = [
   "ielts_reading_passage",
   "ielts_listening_part",
   "ielts_speaking_practice",
+  "ielts_speaking_redo",
   "ielts_watch",
 ] as const;
 
@@ -22,6 +23,7 @@ export const ONE_SHOT_DAILY_TASK_IDS = new Set<string>([
   "ielts_listening_part",
   "ielts_watch",
   "ielts_speaking_practice",
+  "ielts_speaking_redo",
 ]);
 
 /** Empty since 2026-12-22: Check words is a part of Mistake log, Word practice is retired. */

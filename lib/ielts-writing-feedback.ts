@@ -50,79 +50,39 @@ const bandSchema = z
 
 const criterionSchema = z.object({
   band: bandSchema,
-  summary: z.string(),
-  strengths: z.array(z.string()).max(6),
-  to_improve: z.array(z.string()).max(8),
+  /** Why this band, in one sentence. Not shown: it makes the model justify the band. */
+  summary: z.string().default(""),
 });
 
 export type WritingFeedbackCriterion = z.infer<typeof criterionSchema>;
 
-const paragraphFeedbackSchema = z.object({
-  label: z.string().max(60),
-  original: z.string().max(2000),
-  comments: z.object({
-    task: z.string().max(600),
-    coherence: z.string().max(600),
-    grammar: z.string().max(600),
-    lexical: z.string().max(600),
-  }),
-  rewrite: z.string().max(1200),
+/** Only the mistakes that cost the most: a long list is never read. */
+const WRITING_MAX_FIXES = 3;
+
+const fixSchema = z.object({
+  /** The learner's whole sentence, word for word. */
+  quote: z.string(),
+  /** The words in it that are wrong. */
+  wrong: z.string().default(""),
+  /** The same sentence, corrected. */
+  correct: z.string(),
+  /** The rule, in one short sentence. */
+  why: z.string(),
 });
 
-export type WritingParagraphFeedback = z.infer<typeof paragraphFeedbackSchema>;
+export type WritingFix = z.infer<typeof fixSchema>;
 
-const structureOutlineStepSchema = z.object({
-  section: z.string().max(80),
-  guidance: z.string().max(400),
-  sample_sentence: z.string().max(300),
-});
-
-const structureGuideSchema = z.object({
-  task_type: z.string().max(120),
-  key_tips: z.array(z.string().max(300)).max(6),
-  outline: z.array(structureOutlineStepSchema).max(6),
-});
-
-export type WritingStructureGuide = z.infer<typeof structureGuideSchema>;
-
-const vocabularyItemSchema = z.object({
-  word: z.string().max(60),
-  word_type: z.string().max(30),
-  definition: z.string().max(200),
-});
-
-export type WritingVocabularyItem = z.infer<typeof vocabularyItemSchema>;
-
-export const writingFeedbackResponseSchema = z.object({
-  overall_band: bandSchema.optional(),
+const writingFeedbackResponseSchema = z.object({
   criteria: z.object({
     task_achievement: criterionSchema,
     coherence_cohesion: criterionSchema,
     lexical_resource: criterionSchema,
     grammatical_range: criterionSchema,
   }),
-  edits: z
-    .array(
-      z.object({
-        quote: z.string(),
-        issue: z.string(),
-        suggestion: z.string(),
-        focus: z.enum([
-          "task",
-          "cohesion",
-          "vocabulary",
-          "grammar",
-          "naturalness",
-        ]),
-      }),
-    )
-    .max(12),
-  next_steps: z.array(z.string()).max(8),
+  main_issue: z.string(),
+  fixes: z.array(fixSchema),
   // May be empty: it is written in its own part, which can fail or time out.
   improved_answer: z.string().max(12_000),
-  paragraph_feedback: z.array(paragraphFeedbackSchema).max(6).optional(),
-  structure_guide: structureGuideSchema.optional(),
-  vocabulary: z.array(vocabularyItemSchema).max(10).optional(),
 });
 
 export type WritingFeedbackResult = {
@@ -133,16 +93,14 @@ export type WritingFeedbackResult = {
     lexical_resource: WritingFeedbackCriterion;
     grammatical_range: WritingFeedbackCriterion;
   };
-  edits: z.infer<typeof writingFeedbackResponseSchema>["edits"];
-  next_steps: string[];
-  /** Full improved essay the learner can use while revising. */
+  /** The one thing that holds the band down most. Missing in feedback saved before 2026-12-26. */
+  main_issue?: string;
+  /** Missing in feedback saved before 2026-12-26, which has `edits`. */
+  fixes?: WritingFix[];
+  /** The learner's own essay with every mistake corrected (older feedback: a rewritten essay). */
   improved_answer: string;
-  /** Per-paragraph comments + a rewritten version of that paragraph. */
-  paragraph_feedback: WritingParagraphFeedback[];
-  /** Task-type tips and a recommended outline, LexiBot-style. */
-  structure_guide: WritingStructureGuide | null;
-  /** Useful words/phrases for this essay's topic. */
-  vocabulary: WritingVocabularyItem[];
+  /** Old saved feedback only. */
+  edits?: { quote: string; issue: string; suggestion: string }[];
 };
 
 function listCriterionBands(
@@ -218,48 +176,43 @@ export function buildWritingFeedbackSystemPrompt(
 - Judge Task Response: address all parts of the question, clear position, relevant ideas, enough development.
 - Penalise memorised generic templates with weak relevance.`;
 
-  return `You are an experienced IELTS Writing coach helping a learner polish their draft BEFORE a human tutor reviews it.
+  return `You are a strict IELTS Writing examiner. The learner reads very little feedback, so give only what raises the band most. Never give generic advice ("use more precise language", "improve cohesion").
 
 ${taskFocus}
 
-${lang}
+${lang} The learner's sentences and their corrections stay in English.
 
-BAND ESTIMATES (required — score like a strict examiner, not a comfort coach):
+BANDS ("criteria"):
 - Assign each criterion INDEPENDENTLY. Read the essay four times, once per criterion.
-- Use WHOLE NUMBER bands ONLY: 4, 5, 6, 7, 8, 9. Do NOT use 4.5, 5.5, 6.5 or any decimal — only integers.
+- Use WHOLE NUMBER bands ONLY (4, 5, 6, 7, 8, 9), no decimals.
 - Do NOT give the same band to all four criteria unless the draft is genuinely equal in every dimension (rare).
 - If torn between two adjacent bands, choose the LOWER.
-- Anchor (Task 2): 5 = addresses task but under-developed, noticeable errors. 6 = generally effective with occasional issues. 7 = good control, few errors, well developed — do not award 7+ unless the draft clearly meets Band 7 descriptors.
-- Grammar errors, repetitive vocabulary, vague overview/position, or weak conclusions should LOWER the relevant criterion band.
-- Set "overall_band" as the plain average of the four criterion bands (e.g. 5.5 if criteria are 6,5,6,5).
+- 5 = addresses the task but under-developed, noticeable errors. 6 = generally effective with occasional issues. 7 = good control, few errors, well developed.
+- "summary": the reason for the band, one sentence naming something in this essay.
 
-OTHER RULES:
-- Do NOT write more than 2 sentences in any single "suggestion" field (short fix only).
-- Quote short phrases from the candidate's essay in "quote" (exact substring when possible, max ~120 characters).
-- Be specific and constructive; avoid generic praise only.
-- Provide 5–10 "edits" when the essay is long enough; fewer if the draft is short.
-- "next_steps" = 3–6 actionable bullets for the next revision pass (not "study harder").
-- "improved_answer" = ONE complete improved essay (plain text, paragraphs separated by blank lines):
-  · Same task and position as the candidate; fix weaknesses from your edits.
-  · Task 1: aim ~150–180 words with clear overview, key features, comparisons.
-  · Task 2: aim ~260–320 words with clear intro, developed body paragraphs, conclusion.
-  · Natural academic English; do not copy their draft verbatim — show a stronger Band 6.5–7.0 version.
-- Keep band numbers in JSON fields only — do not repeat scores inside summary text.
+MISTAKES ("scan", "main_issue", "fixes"):
+- "scan" comes first: go through the essay sentence by sentence and list every real mistake: its kind, how many times that kind occurs in the essay, and "cost" (3 = a reader misunderstands, or the tense / data / sentence structure is wrong; 2 = a clear grammar or word-choice error; 1 = spelling, punctuation, style). Always check these:
+  · Tense: does it fit what is described? ${
+    task === 1
+      ? "A plan or a future map / year needs the future (\"will be built\", \"is planned to be\"); \"has been built\", \"was located\" or \"is built\" are wrong for it. A past year needs the past."
+      : "General truths need the present."
+  }
+  · Is every sentence complete (no missing noun, verb or full stop)? Subject-verb agreement, articles, prepositions.
+  · Task: ${
+    task === 1
+      ? "wrong or missing key features compared with the visual, no overview. You read values off a chart only roughly: a number is a mistake only when it is printed on the visual and differs, or is off by more than 15%. Never correct 26 to 25."
+      : "a part of the question not answered, unclear position, a claim with no support."
+  }
+- "fixes": at most ${WRITING_MAX_FIXES}, chosen from "scan": highest cost first, then the kind that occurs most. Cost 1 only when nothing else is left. Each one is a DIFFERENT kind of mistake; for a kind that is repeated, take the clearest sentence and say in "why" that it happens again.
+  · "quote": the learner's sentence, copied EXACTLY, character for character, from its first word to its full stop. One sentence only, never just a piece of it.
+  · "wrong": the exact words inside "quote" that are wrong, as few as possible.
+  · "correct": that sentence with the mistake fixed, changing as little as possible.
+  · "why": the rule in at most 20 words. Never write the corrected words here (bad: "use 'some of them'"): the learner tries first.
+  · Only sentences that are truly wrong. If a careful native speaker could write it, it is not a mistake: leave it out. Fewer than ${WRITING_MAX_FIXES} is fine.
+- "main_issue": at most 25 words, about the first fix: name the mistake with the learner's own words as the example, and what to do instead. Bad: "Frequent grammatical errors reduce clarity". Good: "You describe the 2030 plan as finished (\"was added\"): use the future for anything planned."
 
-PARAGRAPH-BY-PARAGRAPH REVIEW ("paragraph_feedback" — required, like a detailed human tutor report):
-- Split the candidate's draft into its actual paragraphs (e.g. Introduction, Overview, Body Paragraph 1, Body Paragraph 2, Conclusion — use whichever labels match what the candidate actually wrote; skip a label if the candidate has no such paragraph).
-- For each paragraph, quote the candidate's original text in "original" (verbatim, trimmed).
-- Fill "comments.task", "comments.coherence", "comments.grammar", "comments.lexical" — one specific paragraph-level comment per criterion, naming the actual problem (e.g. wrong data, vague topic sentence, missing linker, informal word choice). Do not repeat generic advice across paragraphs.
-- "rewrite" = a corrected, natural-sounding rewrite of THAT paragraph only (not the whole essay), fixing every issue you raised.
-
-STRUCTURE & ARGUMENT GUIDE ("structure_guide" — required):
-- "task_type": name the report/essay type (e.g. "Report: Line Graph", "Report: Bar Chart", "Essay: Opinion", "Essay: Discussion + Opinion").
-- "key_tips": 3 short, task-type-specific tips for writing this kind of response well.
-- "outline": 3–5 steps (Introduction, Overview/Thesis, Body Paragraph 1, Body Paragraph 2, Conclusion as applicable), each with "guidance" (what that section should do) and "sample_sentence" (one model topic sentence for THIS specific prompt/topic, not generic).
-
-VOCABULARY ("vocabulary" — required):
-- 5–8 topic-relevant words/phrases the candidate could use to raise Lexical Resource (upgrades for words they overused or a notch above what they wrote).
-- Each item: "word" (the word/phrase), "word_type" (noun/verb/adjective/phrase/etc.), "definition" (short, plain-English).
+CORRECTED ESSAY ("improved_answer"):
+- The learner's OWN essay with every mistake corrected: same ideas, order and paragraphs (blank line between them), their wording wherever it is right. Copy each sentence and change only the wrong words; do not merge, reorder or upgrade sentences. Not a new model answer. Use the tense rule above.
 
 Four criteria:
 1. task_achievement — Task 1: Task Achievement; Task 2: Task Response
@@ -276,9 +229,9 @@ export function buildWritingFeedbackRescorePrompt(locale: "en" | "vi"): string {
       ? "Keep comments in Vietnamese."
       : "Keep comments in English.";
   return `You previously scored all four IELTS Writing criteria the same band. That is usually wrong.
-Re-read the essay and ADJUST ONLY the "band" fields (and overall_band) so they differ where justified. Keep summary, strengths, to_improve, edits, next_steps, and improved_answer unchanged unless a band change requires a tiny wording tweak.
+Re-read the essay and adjust the bands so they differ where justified; keep each summary true to its band.
 ${lang}
-Rules: independent criteria, at least 0.5 spread when weaknesses differ by skill, prefer lower band when unsure. Return the full JSON again.`;
+Rules: independent criteria, prefer the lower band when unsure.`;
 }
 
 export function buildWritingFeedbackUserText(
@@ -286,38 +239,20 @@ export function buildWritingFeedbackUserText(
   prompt: string,
   essay: string,
 ): string {
-  return `Return JSON in this exact shape (IMPORTANT: criterion band values MUST be whole integers only — 4, 5, 6, 7, 8, or 9 — NO half-bands; overall_band is the plain average so may be 5.5):
+  return `Return JSON in this exact shape (bands are whole integers):
 {
-  "overall_band": number (plain average of criteria, e.g. 5.5),
   "criteria": {
-    "task_achievement": { "band": number (whole integer e.g. 6), "summary": string, "strengths": string[], "to_improve": string[] },
-    "coherence_cohesion": { "band": number (whole integer e.g. 5), "summary": string, "strengths": string[], "to_improve": string[] },
-    "lexical_resource": { "band": number (whole integer e.g. 6), "summary": string, "strengths": string[], "to_improve": string[] },
-    "grammatical_range": { "band": number (whole integer e.g. 5), "summary": string, "strengths": string[], "to_improve": string[] }
+    "task_achievement": { "summary": string, "band": number },
+    "coherence_cohesion": { "summary": string, "band": number },
+    "lexical_resource": { "summary": string, "band": number },
+    "grammatical_range": { "summary": string, "band": number }
   },
-  "edits": [
-    { "quote": string, "issue": string, "suggestion": string, "focus": "task"|"cohesion"|"vocabulary"|"grammar"|"naturalness" }
+  "scan": [{ "words": string, "kind": string, "times": number, "cost": number }],
+  "main_issue": string,
+  "fixes": [
+    { "quote": string, "wrong": string, "correct": string, "why": string }
   ],
-  "next_steps": string[],
-  "improved_answer": string,
-  "paragraph_feedback": [
-    {
-      "label": string (e.g. "Introduction", "Overview", "Body Paragraph 1"),
-      "original": string (candidate's exact paragraph text),
-      "comments": { "task": string, "coherence": string, "grammar": string, "lexical": string },
-      "rewrite": string (corrected rewrite of this paragraph only)
-    }
-  ],
-  "structure_guide": {
-    "task_type": string,
-    "key_tips": string[],
-    "outline": [
-      { "section": string, "guidance": string, "sample_sentence": string }
-    ]
-  },
-  "vocabulary": [
-    { "word": string, "word_type": string, "definition": string }
-  ]
+  "improved_answer": string
 }
 
 TASK ${task} PROMPT:
@@ -327,7 +262,12 @@ CANDIDATE ESSAY (plain text):
 ${essay}`;
 }
 
-export function parseWritingFeedbackJson(raw: string): WritingFeedbackResult {
+/** One spacing and one kind of quote mark, so a sentence can be found in the essay. */
+const flat = (t: string) =>
+  t.replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
+
+/** `essay`: the learner's text. A "mistake" that is not in it, or that changes nothing, is dropped. */
+export function parseWritingFeedbackJson(raw: string, essay: string): WritingFeedbackResult {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -338,72 +278,25 @@ export function parseWritingFeedbackJson(raw: string): WritingFeedbackResult {
   if (!result.success) {
     throw new Error("invalid_shape");
   }
-  return finalizeWritingFeedback(result.data);
-}
-
-function finalizeWritingFeedback(
-  data: z.infer<typeof writingFeedbackResponseSchema>,
-): WritingFeedbackResult {
-  const criteria = {
-    task_achievement: sanitizeCriterion(data.criteria.task_achievement),
-    coherence_cohesion: sanitizeCriterion(data.criteria.coherence_cohesion),
-    lexical_resource: sanitizeCriterion(data.criteria.lexical_resource),
-    grammatical_range: sanitizeCriterion(data.criteria.grammatical_range),
-  };
-
+  const { criteria, main_issue, fixes, improved_answer } = result.data;
+  const text = flat(essay);
   return {
     overall_band: computeWritingOverallBand(criteria),
     criteria,
-    edits: data.edits.map((e) => ({
-      quote: e.quote.trim(),
-      issue: e.issue.trim(),
-      suggestion: e.suggestion.trim(),
-      focus: e.focus,
-    })),
-    next_steps: data.next_steps.map((s) => s.trim()).filter(Boolean),
-    improved_answer: data.improved_answer.trim(),
-    paragraph_feedback: (data.paragraph_feedback ?? [])
-      .map((p) => ({
-        label: p.label.trim(),
-        original: p.original.trim(),
-        comments: {
-          task: p.comments.task.trim(),
-          coherence: p.comments.coherence.trim(),
-          grammar: p.comments.grammar.trim(),
-          lexical: p.comments.lexical.trim(),
-        },
-        rewrite: p.rewrite.trim(),
-      }))
-      .filter((p) => p.label && p.rewrite),
-    structure_guide: data.structure_guide
-      ? {
-          task_type: data.structure_guide.task_type.trim(),
-          key_tips: data.structure_guide.key_tips
-            .map((s) => s.trim())
-            .filter(Boolean),
-          outline: data.structure_guide.outline.map((o) => ({
-            section: o.section.trim(),
-            guidance: o.guidance.trim(),
-            sample_sentence: o.sample_sentence.trim(),
-          })),
-        }
-      : null,
-    vocabulary: (data.vocabulary ?? [])
-      .map((v) => ({
-        word: v.word.trim(),
-        word_type: v.word_type.trim(),
-        definition: v.definition.trim(),
-      }))
-      .filter((v) => v.word && v.definition),
-  };
-}
-
-/** Overall = mean of four criteria, clamped to [0, 9]. */
-function sanitizeCriterion(c: WritingFeedbackCriterion): WritingFeedbackCriterion {
-  return {
-    band: clampIeltsBand(c.band),
-    summary: c.summary.trim(),
-    strengths: c.strengths.map((s) => s.trim()).filter(Boolean),
-    to_improve: c.to_improve.map((s) => s.trim()).filter(Boolean),
+    main_issue: main_issue.trim(),
+    fixes: fixes
+      .map((f) => {
+        const quote = flat(f.quote);
+        const wrong = flat(f.wrong);
+        return {
+          quote,
+          wrong: quote.includes(wrong) ? wrong : "",
+          correct: f.correct.trim(),
+          why: f.why.trim(),
+        };
+      })
+      .filter((f) => f.quote && text.includes(f.quote) && f.correct && flat(f.correct) !== f.quote)
+      .slice(0, WRITING_MAX_FIXES),
+    improved_answer: improved_answer.trim(),
   };
 }

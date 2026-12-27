@@ -6,6 +6,7 @@ import { HighlightableSegment } from "@/components/ielts";
 import { SpeakingCamMockHistoryModal } from "@/components/ielts-speaking/speaking-cam-mock-history-modal";
 import { SpeakingCamReviewLayer } from "@/components/ielts-speaking/speaking-cam-review-layer";
 import { Part2CueCardDisplay } from "@/components/ielts-speaking/part2-cue-card";
+import { CHECKLIST_ENTRY_EVENT } from "@/lib/ielts-checklist/record-parts";
 import { SpeakingExamRunner } from "@/components/ielts-speaking/exam-runner";
 import { camSingleQuestionExam } from "@/lib/speaking-cam-single-question-exam";
 import type { SpeakingPartContent } from "@/lib/speaking-cam-content";
@@ -215,6 +216,16 @@ export function SpeakingCamTestView({
   useEffect(() => {
     void refreshProgress();
     void refreshCamHistory();
+  }, [refreshProgress, refreshCamHistory]);
+
+  // Answers scored in the background after leaving the exam.
+  useEffect(() => {
+    const onScored = () => {
+      void refreshProgress();
+      void refreshCamHistory();
+    };
+    window.addEventListener(CHECKLIST_ENTRY_EVENT, onScored);
+    return () => window.removeEventListener(CHECKLIST_ENTRY_EVENT, onScored);
   }, [refreshProgress, refreshCamHistory]);
 
   const exam = camExamFromContent(setId, testId, content, topicName);

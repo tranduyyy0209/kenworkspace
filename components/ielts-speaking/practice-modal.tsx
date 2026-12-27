@@ -89,7 +89,6 @@ export function PracticeModal({
     const [recording, setRecording] = useState(false);
     const [feedback, setFeedback] = useState<SpeakingFeedbackResult | null>(null);
     const [fluency, setFluency] = useState<SpeakingFluencyMetrics | null>(null);
-    const [uniformBands, setUniformBands] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [history, setHistory] = useState<PracticeAttempt[]>([]);
     const [expandedHistoryId, setExpandedHistoryId] = useState<number | null>(null);
@@ -784,7 +783,6 @@ export function PracticeModal({
                     const fb = retryData.feedback as SpeakingFeedbackResult;
                     setFeedback(fb);
                     setFluency(retryData.fluency ?? null);
-                    setUniformBands(Boolean(retryData.uniformBands));
                     return;
                 }
             }
@@ -795,7 +793,6 @@ export function PracticeModal({
         const fb = data.feedback as SpeakingFeedbackResult;
         setFeedback(fb);
         setFluency(data.fluency ?? null);
-        setUniformBands(Boolean(data.uniformBands));
         try {
             const next = await getPracticeRecord(question.id);
             setHistory(next.history);
@@ -1115,7 +1112,6 @@ export function PracticeModal({
             part={question.part}
             feedback={feedback}
             fluency={fluency ?? undefined}
-            uniformBands={uniformBands}
             onDismiss={() => {
               setFeedback(null);
               setFluency(null);

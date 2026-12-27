@@ -1,0 +1,88 @@
+/**
+ * Speaking mistakes: wrong phrases from scored IELTS Speaking answers, said again out loud every
+ * day until they are right twice. Schedule and text matching are those of the diary mistakes.
+ */
+import { appLocalDateYmd } from "@/lib/app-timezone";
+import { locatePhrase, normalizePhrase } from "@/lib/diary-mistakes/shared";
+
+export const SPEAKING_REDO_DAILY_TASK_ID = "ielts_speaking_redo";
+export const SPEAKING_REDO_DAILY_LABEL = "Speaking: say it again";
+export const SPEAKING_REDO_HREF = "/ielts/mistakes?say=1";
+
+export type SpeakingMistake = {
+  id: string;
+  wrote: string;
+  correct: string;
+  alsoAccept: string[];
+  /** What was said; holds `wrote` word for word. */
+  sentence: string;
+  hint: string;
+  tip: string;
+  questionText: string;
+  seenCount: number;
+  streak: number;
+  dueAt: string;
+  lastAt: string | null;
+  masteredAt: string | null;
+  createdAt: string;
+};
+
+export const NEW_PER_PART = 3;
+const NEW_PER_DAY = 5;
+/** ~20 s each. */
+export const SPEAKING_REDO_DAILY_LIMIT = 8;
+/** With this many still to learn, a day only adds its worst mistake: the list never piles up. */
+const OPEN_LIMIT = 14;
+
+/** How many new mistakes may still be added today. `open`: still to learn before today. */
+export function newMistakeRoom(open: number, addedToday: number): number {
+  return Math.max(0, Math.min(NEW_PER_DAY, Math.max(1, OPEN_LIMIT - open)) - addedToday);
+}
+
+/** On a day with fewer due, the next ones come early: there is something to say every day. */
+const DAILY_MINIMUM = 3;
+
+/** Today's share: `queue` is what is left to say, in order. */
+export function speakingRedoShare(
+  items: SpeakingMistake[],
+  now = Date.now(),
+): { queue: SpeakingMistake[]; done: number; target: number } {
+  const today = appLocalDateYmd(new Date(now));
+  const isToday = (iso: string | null) => iso != null && appLocalDateYmd(new Date(iso)) === today;
+  const done = items.filter((m) => isToday(m.lastAt)).length;
+  const open = items.filter((m) => !m.masteredAt && !isToday(m.lastAt));
+  const isDue = (m: SpeakingMistake) => Date.parse(m.dueAt) <= now;
+  // Second round first, then what keeps coming back, then the longest waiting.
+  const due = open
+    .filter(isDue)
+    .sort((a, b) => b.streak - a.streak || b.seenCount - a.seenCount || a.dueAt.localeCompare(b.dueAt));
+  // Never on the day it was said: that is only repeating the answer just read.
+  const early = open
+    .filter((m) => !isDue(m) && !isToday(m.createdAt))
+    .sort((a, b) => a.dueAt.localeCompare(b.dueAt));
+  const queue = [
+    ...due.slice(0, Math.max(0, SPEAKING_REDO_DAILY_LIMIT - done)),
+    ...early.slice(0, Math.max(0, DAILY_MINIMUM - done - due.length)),
+  ];
+  return { queue, done, target: done + queue.length };
+}
+
+/** The sentence with the mistake put right. */
+export function fixedSentence(m: Pick<SpeakingMistake, "sentence" | "wrote" | "correct">): string {
+  const at = locatePhrase(m.sentence, m.wrote);
+  return at ? m.sentence.slice(0, at.start) + m.correct + m.sentence.slice(at.end) : m.correct;
+}
+
+/** A known right version was said and the wrong one was not: no need to ask the AI. */
+export function saysKnownFix(
+  m: Pick<SpeakingMistake, "wrote" | "correct" | "alsoAccept">,
+  heard: string,
+): boolean {
+  const said = ` ${normalizePhrase(heard)} `;
+  if (said.includes(` ${normalizePhrase(m.wrote)} `)) return false;
+  // One or two words ("a guitar") prove too little.
+  return [m.correct, ...m.alsoAccept].some((ok) => {
+    const right = normalizePhrase(ok);
+    return right.split(" ").length >= 3 && said.includes(` ${right} `);
+  });
+}

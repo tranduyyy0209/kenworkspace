@@ -1,9 +1,29 @@
 import "server-only";
 import { db } from "@/lib/ielts-mistakes/db.server";
+import { buildCardQuiz } from "@/lib/ielts-mistakes/card-quiz";
 import { buildRedoQuestion } from "@/lib/ielts-mistakes/question-context.server";
+import { sentenceContext, type SentenceContext } from "@/lib/ielts-mistakes/sentence-context";
 import type { CardQuestionContext } from "@/lib/ielts-mistakes/question-types";
 
 const MAX_TEXT = 400;
+
+/** Speech in the tests is about 2.5 words a second; slower here, so a clip starts early rather than mid-sentence. */
+const WORDS_PER_SEC = 2;
+
+/** The answer's clip, made longer to hold the sentences around it too. */
+function widerClip(
+  audio: NonNullable<CardQuestionContext["audio"]>,
+  around: SentenceContext | null,
+): NonNullable<CardQuestionContext["audio"]> {
+  // An estimated clip is already wide.
+  if (!around || audio.endSec == null || audio.approx) return audio;
+  const secs = (s: string) => s.split(/\s+/).filter(Boolean).length / WORDS_PER_SEC;
+  return {
+    ...audio,
+    startSec: Math.max(0, audio.startSec - secs(`${around.lead} ${around.before}`)),
+    endSec: audio.endSec + secs(`${around.tail} ${around.after}`),
+  };
+}
 
 /**
  * Letter answers ("F", or "B / D") → the text of those options, so the card shows
@@ -34,7 +54,7 @@ function clip(s: string): string {
  */
 export async function loadCardContexts(
   userId: string,
-  cards: { id: string; mistake_id: string | null }[],
+  cards: { id: string; mistake_id: string | null; front?: string }[],
   opts: { audio?: boolean } = {},
 ): Promise<Record<string, CardQuestionContext>> {
   const mistakeIds = [...new Set(cards.map((c) => c.mistake_id).filter(Boolean))] as string[];
@@ -48,6 +68,7 @@ export async function loadCardContexts(
   if (error) throw error;
 
   const byMistake = new Map<string, CardQuestionContext>();
+  const sources = new Map<string, Parameters<typeof buildCardQuiz>[1]>();
   await Promise.all(
     (mistakes ?? []).map(async (m) => {
       const q = (m.question_numbers as number[] | null)?.[0];
@@ -59,13 +80,20 @@ export async function loadCardContexts(
           tightClip: Boolean(opts.audio) && skill === "listening",
         });
         if (!built || (!built.questionText && !built.evidence)) return;
+        const around = sentenceContext(built.passage, built.evidence, { sameParagraph: skill === "reading" });
+        sources.set(m.id as string, {
+          questionText: clip(built.questionText),
+          options: built.options,
+          expected: built.expected,
+        });
         byMistake.set(m.id as string, {
           skill,
           label: `Q${q}`,
           questionText: clip(built.questionText),
           evidence: clip(built.evidence),
           answer: clip(answerWithOptions(built.expected, built.options)),
-          audio: opts.audio && built.audio && built.audio.endSec != null ? built.audio : null,
+          audio: opts.audio && built.audio && built.audio.endSec != null ? widerClip(built.audio, around) : null,
+          around,
         });
       } catch {
         /* no context for this one */
@@ -76,7 +104,9 @@ export async function loadCardContexts(
   const out: Record<string, CardQuestionContext> = {};
   for (const c of cards) {
     const ctx = c.mistake_id ? byMistake.get(c.mistake_id) : undefined;
-    if (ctx) out[c.id] = ctx;
+    if (!ctx) continue;
+    const source = c.front ? sources.get(c.mistake_id!) : undefined;
+    out[c.id] = source ? { ...ctx, quiz: buildCardQuiz(c.front!, source) } : ctx;
   }
   return out;
 }

@@ -1,15 +1,8 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, ExternalLink, X } from "lucide-react";
-import {
-  TFNG,
-  YNNG,
-  formatExpected,
-  gradeRedoAnswer,
-  optionLetters,
-  redoAnswerKind,
-} from "@/lib/ielts-mistakes/grade";
+import { TFNG, YNNG, formatExpected, gradeRedoAnswer, optionLetters, redoAnswerKind } from "@/lib/ielts-mistakes/grade";
 import type { PassageFocus } from "@/lib/ielts-mistakes/passage-focus";
 import type { RedoQuestion } from "@/lib/ielts-mistakes/question-types";
 import { HighlightableSegment } from "@/components/ielts/HighlightContext";
@@ -121,6 +114,7 @@ function NotesBlock({
   expected: string;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
+  const answered = Boolean(result);
   const markRef = useRef<HTMLSpanElement>(null);
 
   // Scroll only the notes box so this question's blank sits near its middle; a
@@ -131,7 +125,8 @@ function NotesBlock({
     if (!box || !mark) return;
     const top = mark.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
     box.scrollTop = top < box.clientHeight * 0.75 ? 0 : top - box.clientHeight / 2.5;
-  }, [notes, q]);
+    // `answered`: the box gets shorter then.
+  }, [notes, q, answered]);
 
   const renderLine = (line: string, li: number) =>
     line.split(/(\{\{\d+\}\})/).map((chunk, i) => {
@@ -174,7 +169,10 @@ function NotesBlock({
   return (
     <div
       ref={boxRef}
-      className="max-h-[38vh] overflow-y-auto rounded-lg bg-zinc-50 px-3 py-2.5 dark:bg-zinc-800/60"
+      className={`max-h-[38vh] overflow-y-auto rounded-lg bg-zinc-50 px-3 py-2.5 dark:bg-zinc-800/60 ${
+        // Beside the passage there is room; the answer box below stays on screen.
+        answered ? "lg:max-h-[30vh]" : "lg:max-h-[calc(92dvh-23rem)]"
+      }`}
     >
       {/* div, not p: a highlight's tooltip is a div. */}
       {notes.split("\n").map((line, li) => {
@@ -229,12 +227,18 @@ function ChoiceButton({
   );
 }
 
+/** Reading, on a large screen: the passage on the left, the question on the right, each scrolling by itself. */
+const COLUMN = "lg:max-h-[calc(92dvh-9.5rem)] lg:min-w-0";
+
 export function RedoQuestionCard({
   question,
   onAnswered,
+  after,
 }: {
   question: RedoQuestion;
   onAnswered: (result: RedoResult) => void;
+  /** Shown under the question. */
+  after?: ReactNode;
 }) {
   const { t } = useMistakesT();
   const kind = redoAnswerKind(question.expected, question.options, question.instruction);
@@ -280,8 +284,7 @@ export function RedoQuestionCard({
     return picked.includes(value) ? "wrong" : "idle";
   };
 
-  const choices =
-    kind === "tfng" ? [...TFNG] : kind === "yng" ? [...YNNG] : kind === "letters" ? letters : [];
+  const choices = kind === "tfng" ? [...TFNG] : kind === "yng" ? [...YNNG] : kind === "letters" ? letters : [];
 
   const textLabel =
     question.skill === "reading"
@@ -294,163 +297,171 @@ export function RedoQuestionCard({
     expectedLetters.every((e) => /^[A-Z]$/.test(e)) &&
     kind === "text";
 
+  const split = question.skill === "reading" && Boolean(question.passage);
+
   return (
-    <div className="space-y-3">
-      {question.skill === "listening" && question.audio ? (
-        <ClipAudioPlayer
-          urls={question.audio.urls}
-          startSec={question.audio.startSec}
-          endSec={question.audio.endSec}
-        />
-      ) : null}
-
-      <div className="rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-700 dark:bg-zinc-900">
-        <div className="mb-1 flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
-            {t("question", { n: question.questionNumber })}
-          </span>
-          <a
-            href={question.openHref}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 text-xs text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
-          >
-            {t("openTest")} <ExternalLink className="h-3 w-3" aria-hidden />
-          </a>
-        </div>
-        {question.instruction ? (
-          <div className="mb-2 text-xs italic text-zinc-500 dark:text-zinc-400">
-            <StudyText id={`${segment}-instruction`}>{question.instruction}</StudyText>
-          </div>
-        ) : null}
-        {question.notes ? (
-          <NotesBlock
-            notes={question.notes}
-            q={question.questionNumber}
-            result={result}
-            expected={formatExpected(question.expected)}
-          />
-        ) : question.questionText ? (
-          <div className="text-[15px] font-medium leading-relaxed text-zinc-900 dark:text-zinc-50">
-            <StudyText id={`${segment}-question`}>{question.questionText}</StudyText>
-          </div>
-        ) : (
-          <p className="text-sm text-zinc-500">{t("openTestToSee", { n: question.questionNumber })}</p>
-        )}
-        {question.options && kind !== "tfng" && kind !== "yng" ? (
-          <div className="mt-2 whitespace-pre-line rounded-lg bg-zinc-50 px-3 py-2 text-sm leading-relaxed text-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-200">
-            <StudyText id={`${segment}-options`}>{question.options}</StudyText>
+    <div className={`flex flex-col gap-3 ${split ? "lg:grid lg:grid-cols-2 lg:items-start lg:gap-4" : ""}`}>
+      {/* On a small screen the wrapper is not there: audio, question, passage. */}
+      <div className={split ? `contents lg:flex lg:flex-col lg:gap-3 ${COLUMN}` : "contents"}>
+        {question.skill === "listening" && question.audio ? (
+          <div className="order-1 shrink-0">
+            <ClipAudioPlayer
+              urls={question.audio.urls}
+              startSec={question.audio.startSec}
+              endSec={question.audio.endSec}
+            />
           </div>
         ) : null}
 
-        {optionsElsewhere ? (
-          <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">{t("mapHint")}</p>
-        ) : null}
-
-        <div className="mt-3">
-          {choices.length > 0 ? (
-            <>
-              {pickTwo && !result ? (
-                <p className="mb-1.5 text-xs text-zinc-500">{t("pickTwo")}</p>
-              ) : null}
-              <div className="flex flex-wrap gap-2">
-                {choices.map((c) => (
-                  <ChoiceButton
-                    key={c}
-                    label={c}
-                    selected={picked.includes(c)}
-                    state={choiceState(c)}
-                    onClick={() => pick(c)}
-                    disabled={Boolean(result)}
-                  />
-                ))}
-              </div>
-            </>
-          ) : (
-            <form
-              className="flex gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                check(text);
-              }}
+        {question.passage ? (
+          <div className="order-3 rounded-xl border border-zinc-200 bg-white lg:flex lg:min-h-0 lg:flex-col dark:border-zinc-700 dark:bg-zinc-900">
+            <button
+              type="button"
+              onClick={() => setShowText((v) => !v)}
+              className="flex w-full shrink-0 cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-xs font-semibold text-zinc-600 dark:text-zinc-300"
             >
-              <input
-                className={inputClass}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                placeholder={t("typeAnswer")}
-                disabled={Boolean(result)}
-                autoComplete="off"
-                autoCapitalize="off"
-                spellCheck={false}
-              />
-              <button type="submit" className={btnPrimary} disabled={Boolean(result) || !text.trim()}>
-                {t("check")}
+              <span>
+                {textLabel}
+                {question.skill === "listening" && !result ? t("transcriptAfter") : ""}
+              </span>
+              <ChevronDown className={`h-4 w-4 transition ${showText ? "rotate-180" : ""}`} aria-hidden />
+            </button>
+            {showText ? (
+              <div
+                data-scroll-box
+                className="max-h-[45vh] overflow-y-auto lg:max-h-none lg:min-h-0 lg:flex-1 border-t border-zinc-100 px-3 py-3 dark:border-zinc-800"
+              >
+                <TextWithEvidence
+                  id={`${segment}-passage`}
+                  text={question.passage}
+                  evidence={result ? question.evidence : null}
+                  focus={focus}
+                  whole={whole}
+                />
+              </div>
+            ) : null}
+            {showText && focus ? (
+              <button
+                type="button"
+                onClick={() => setWhole((v) => !v)}
+                className="w-full shrink-0 cursor-pointer border-t border-zinc-100 px-3 py-2 text-center text-xs font-semibold text-zinc-500 hover:text-zinc-800 dark:border-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+              >
+                {t(whole ? "showFocusOnly" : "showWholePassage")}
               </button>
-            </form>
-          )}
-        </div>
-
-        {result ? (
-          <div
-            className={`mt-3 rounded-lg px-3 py-2 text-sm ${
-              result.correct
-                ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200"
-                : "bg-red-50 text-red-800 dark:bg-red-500/10 dark:text-red-200"
-            }`}
-          >
-            <p className="flex items-center gap-1.5 font-semibold">
-              {result.correct ? <Check className="h-4 w-4" aria-hidden /> : <X className="h-4 w-4" aria-hidden />}
-              {result.correct ? t("rightAnswer") : t("wrongAnswer", { answer: formatExpected(question.expected) })}
-            </p>
-            {!result.correct ? <p className="mt-0.5 text-xs opacity-80">{t("yourAnswer", { answer: result.answer })}</p> : null}
-            {question.evidence ? (
-              <p className="mt-2 border-l-2 border-current/30 pl-2 text-[13px] italic leading-relaxed opacity-90">
-                “{collapse(question.evidence)}”
-              </p>
             ) : null}
           </div>
         ) : null}
       </div>
 
-      {question.passage ? (
-        <div className="rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900">
-          <button
-            type="button"
-            onClick={() => setShowText((v) => !v)}
-            className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-xs font-semibold text-zinc-600 dark:text-zinc-300"
-          >
-            <span>
-              {textLabel}
-              {question.skill === "listening" && !result ? t("transcriptAfter") : ""}
+      <div className={`order-2 space-y-3 ${split ? `lg:overflow-y-auto ${COLUMN}` : ""}`}>
+        <div className="rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-700 dark:bg-zinc-900">
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
+              {t("question", { n: question.questionNumber })}
             </span>
-            <ChevronDown className={`h-4 w-4 transition ${showText ? "rotate-180" : ""}`} aria-hidden />
-          </button>
-          {showText ? (
-            <div
-              data-scroll-box
-              className="max-h-[45vh] overflow-y-auto border-t border-zinc-100 px-3 py-3 dark:border-zinc-800"
+            <a
+              href={question.openHref}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-xs text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
             >
-              <TextWithEvidence
-                id={`${segment}-passage`}
-                text={question.passage}
-                evidence={result ? question.evidence : null}
-                focus={focus}
-                whole={whole}
-              />
+              {t("openTest")} <ExternalLink className="h-3 w-3" aria-hidden />
+            </a>
+          </div>
+          {question.instruction ? (
+            <div className="mb-2 text-xs italic text-zinc-500 dark:text-zinc-400">
+              <StudyText id={`${segment}-instruction`}>{question.instruction}</StudyText>
             </div>
           ) : null}
-          {showText && focus ? (
-            <button
-              type="button"
-              onClick={() => setWhole((v) => !v)}
-              className="w-full cursor-pointer border-t border-zinc-100 px-3 py-2 text-center text-xs font-semibold text-zinc-500 hover:text-zinc-800 dark:border-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+          {question.notes ? (
+            <NotesBlock
+              notes={question.notes}
+              q={question.questionNumber}
+              result={result}
+              expected={formatExpected(question.expected)}
+            />
+          ) : question.questionText ? (
+            <div className="text-[15px] font-medium leading-relaxed text-zinc-900 dark:text-zinc-50">
+              <StudyText id={`${segment}-question`}>{question.questionText}</StudyText>
+            </div>
+          ) : (
+            <p className="text-sm text-zinc-500">{t("openTestToSee", { n: question.questionNumber })}</p>
+          )}
+          {question.options && kind !== "tfng" && kind !== "yng" ? (
+            <div className="mt-2 whitespace-pre-line rounded-lg bg-zinc-50 px-3 py-2 text-sm leading-relaxed text-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-200">
+              <StudyText id={`${segment}-options`}>{question.options}</StudyText>
+            </div>
+          ) : null}
+
+          {optionsElsewhere ? <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">{t("mapHint")}</p> : null}
+
+          <div className="mt-3">
+            {choices.length > 0 ? (
+              <>
+                {pickTwo && !result ? <p className="mb-1.5 text-xs text-zinc-500">{t("pickTwo")}</p> : null}
+                <div className="flex flex-wrap gap-2">
+                  {choices.map((c) => (
+                    <ChoiceButton
+                      key={c}
+                      label={c}
+                      selected={picked.includes(c)}
+                      state={choiceState(c)}
+                      onClick={() => pick(c)}
+                      disabled={Boolean(result)}
+                    />
+                  ))}
+                </div>
+              </>
+            ) : (
+              <form
+                className="flex gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  check(text);
+                }}
+              >
+                <input
+                  className={inputClass}
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  placeholder={t("typeAnswer")}
+                  disabled={Boolean(result)}
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                />
+                <button type="submit" className={btnPrimary} disabled={Boolean(result) || !text.trim()}>
+                  {t("check")}
+                </button>
+              </form>
+            )}
+          </div>
+
+          {result ? (
+            <div
+              className={`mt-3 rounded-lg px-3 py-2 text-sm ${
+                result.correct
+                  ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200"
+                  : "bg-red-50 text-red-800 dark:bg-red-500/10 dark:text-red-200"
+              }`}
             >
-              {t(whole ? "showFocusOnly" : "showWholePassage")}
-            </button>
+              <p className="flex items-center gap-1.5 font-semibold">
+                {result.correct ? <Check className="h-4 w-4" aria-hidden /> : <X className="h-4 w-4" aria-hidden />}
+                {result.correct ? t("rightAnswer") : t("wrongAnswer", { answer: formatExpected(question.expected) })}
+              </p>
+              {!result.correct ? (
+                <p className="mt-0.5 text-xs opacity-80">{t("yourAnswer", { answer: result.answer })}</p>
+              ) : null}
+              {question.evidence ? (
+                <p className="mt-2 border-l-2 border-current/30 pl-2 text-[13px] italic leading-relaxed opacity-90">
+                  “{collapse(question.evidence)}”
+                </p>
+              ) : null}
+            </div>
           ) : null}
         </div>
-      ) : null}
+        {after}
+      </div>
     </div>
   );
 }

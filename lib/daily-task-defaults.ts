@@ -1,4 +1,9 @@
 import {
+  SPEAKING_REDO_DAILY_LABEL,
+  SPEAKING_REDO_DAILY_TASK_ID,
+  SPEAKING_REDO_HREF,
+} from "@/lib/speaking-mistakes/shared";
+import {
   FOOTBALL_READ_DAILY_LABEL,
   FOOTBALL_READ_DAILY_TARGET,
   FOOTBALL_READ_TASK_ID,
@@ -132,6 +137,15 @@ const DEFAULT_DAILY_TASK_TEMPLATE_LIST: DailyTaskDefaultSeed[] = [
     label: "IELTS Speaking",
     href: "/ielts/speaking",
     sort_order: 12,
+    target_count: 1,
+    is_default: true,
+  },
+  {
+    // Mistakes from Speaking answers, said again out loud (~3 min).
+    id: SPEAKING_REDO_DAILY_TASK_ID,
+    label: SPEAKING_REDO_DAILY_LABEL,
+    href: SPEAKING_REDO_HREF,
+    sort_order: 13,
     target_count: 1,
     is_default: true,
   },

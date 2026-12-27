@@ -1,11 +1,9 @@
 import { NextResponse } from "next/server";
 import { db, dbErrorResponse, requireUser } from "@/lib/ielts-mistakes/db.server";
+import { MISTAKE_VOCAB_SET_NAME, isMistakeWhere } from "@/lib/ielts-mistakes/types";
 import { isVocabularyCard, VIETNAMESE } from "@/lib/ielts-mistakes/enrich.server";
 
 export const runtime = "nodejs";
-
-/** The Flashcards set the Mistake log's vocabulary cards are copied into. */
-const SET_NAME = "IELTS Mistake log — vocabulary";
 
 /**
  * POST — copies the user's vocabulary cards (a word with its Vietnamese
@@ -33,14 +31,14 @@ export async function POST(req: Request) {
       .from("flashcard_sets")
       .select("id")
       .eq("user_id", user.id)
-      .eq("name", SET_NAME)
+      .eq("name", MISTAKE_VOCAB_SET_NAME)
       .limit(1);
     if (setErr) throw setErr;
     let setId = (sets?.[0]?.id as string | undefined) ?? null;
     if (!setId) {
       const { data: made, error: makeErr } = await db()
         .from("flashcard_sets")
-        .insert({ user_id: user.id, name: SET_NAME, topic: "IELTS" })
+        .insert({ user_id: user.id, name: MISTAKE_VOCAB_SET_NAME, topic: "IELTS" })
         .select("id")
         .single();
       if (makeErr) throw makeErr;
@@ -54,9 +52,12 @@ export async function POST(req: Request) {
       const word = (frontIsVi ? c.back ?? "" : c.front).trim();
       const definition = (frontIsVi ? c.front : c.back ?? "").trim();
       if (!word) continue;
+      // "Cam 18 · Test 2 · Reading P1 · Q8" is a source, not an example sentence.
+      const context = (c.context ?? "").trim();
+      const example = isMistakeWhere(context) ? "" : context;
       const { data: card, error: insErr } = await db()
         .from("flashcard_cards")
-        .insert({ user_id: user.id, set_id: setId, word, definition, example: (c.context ?? "").trim() })
+        .insert({ user_id: user.id, set_id: setId, word, definition, example })
         .select("id")
         .single();
       if (insErr) throw insErr;

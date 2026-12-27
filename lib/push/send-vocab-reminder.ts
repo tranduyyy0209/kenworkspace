@@ -1,3 +1,4 @@
+import { MISTAKE_VOCAB_SET_NAME, isMistakeWhere } from "@/lib/ielts-mistakes/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchVocabDailyProgress } from "@/lib/push/vocab-daily-goal";
 import {
@@ -265,12 +266,16 @@ function dedupeVocabItems(items: VocabItem[]): VocabItem[] {
   return out;
 }
 
-/** User flashcards first, then IELTS-only — stable order within each tier. */
+/** With this many words of their own, the user gets no ready-made ones. */
+const ENOUGH_OWN_WORDS = 5;
+
+/** The user's own flashcards; ready-made IELTS words only fill in for a user with hardly any. */
 export function buildSequentialVocabQueue(
   userWordsInOrder: VocabItem[],
   ieltsWordsInOrder: VocabItem[],
 ): VocabItem[] {
   const userDedup = dedupeVocabItems(userWordsInOrder);
+  if (userDedup.length >= ENOUGH_OWN_WORDS) return userDedup;
   const userKeys = new Set(
     userDedup.map((w) => normalizeWordKey(w.word)).filter(Boolean),
   );
@@ -435,7 +440,8 @@ export function flashcardRowToVocabItem(
   if (def) item.explanation = def.length > 800 ? `${def.slice(0, 797)}…` : def;
   // Use the dedicated example field for push body
   const ex = typeof example === "string" ? example.trim() : "";
-  if (ex) {
+  // Cards copied from the Mistake log have their source there instead.
+  if (ex && !isMistakeWhere(htmlToPlainPushText(ex))) {
     item.example = ex.length > 500 ? `${ex.slice(0, 497)}…` : ex;
   }
   return item;
@@ -443,6 +449,10 @@ export function flashcardRowToVocabItem(
 
 const FLASHCARD_USER_CHUNK = 120;
 
+/**
+ * The words to practise in sentences: all flashcards but the set copied from the
+ * Mistake log (words to recognise in a test, often only pieces of a sentence).
+ */
 export async function loadUserFlashcardVocabByUserId(
   db: SupabaseClient,
   userIds: string[],
@@ -454,10 +464,17 @@ export async function loadUserFlashcardVocabByUserId(
 
   for (let i = 0; i < userIds.length; i += FLASHCARD_USER_CHUNK) {
     const chunk = userIds.slice(i, i + FLASHCARD_USER_CHUNK);
+    const { data: leftOut, error: setErr } = await db
+      .from("flashcard_sets")
+      .select("id")
+      .in("user_id", chunk)
+      .eq("name", MISTAKE_VOCAB_SET_NAME);
+    if (setErr) throw setErr;
+    const leftOutIds = new Set((leftOut ?? []).map((s) => s.id as string));
     const { data, error } = await db
       .from("flashcard_cards")
       .select(
-        "user_id,id,created_at,word,definition,example,part_of_speech,short_definition,is_active,ipa,sense_snapshot",
+        "user_id,set_id,id,created_at,word,definition,example,part_of_speech,short_definition,is_active,ipa,sense_snapshot",
       )
       .in("user_id", chunk)
       .order("user_id", { ascending: true })
@@ -465,6 +482,7 @@ export async function loadUserFlashcardVocabByUserId(
       .order("id", { ascending: true });
     if (error) throw error;
     for (const row of data ?? []) {
+      if (leftOutIds.has(row.set_id as string)) continue;
       const uid = row.user_id as string;
       const item = flashcardRowToVocabItem(
         row.word as string,

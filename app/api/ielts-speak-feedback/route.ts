@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { requireOpenAiUser } from "@/lib/require-openai-user";
 import { createOpenAI } from "@/lib/openai-client";
 import {
-  speakingBandsLookUniformlyScored,
   speakingFeedbackRequestSchema,
 } from "@/lib/ielts-speaking-feedback";
 import { scoreSpeakingAnswer } from "@/lib/ielts-speaking-score-answer";
@@ -66,17 +65,12 @@ export async function POST(req: Request) {
       persist: true,
     });
 
-    const uniformBands = speakingBandsLookUniformlyScored(
-      scored.feedback.criteria,
-    );
-
     return NextResponse.json({
       feedback: scored.feedback,
       transcript: scored.transcript,
       fluency: scored.fluency,
       shareId: scored.shareId,
       audioPath: scored.audioPath,
-      uniformBands,
     });
   } catch (err) {
     console.error("ielts-speak-feedback error:", err);

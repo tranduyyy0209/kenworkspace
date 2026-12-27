@@ -167,7 +167,7 @@ export async function markVocabGateRetrySent(
   if (error) throw error;
 }
 
-async function deleteVocabPushGate(
+export async function deleteVocabPushGate(
   db: SupabaseClient,
   userId: string,
 ): Promise<void> {

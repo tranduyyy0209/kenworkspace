@@ -22,13 +22,13 @@ export async function GET(req: Request) {
   try {
     const { data: cards, error } = await db()
       .from("ielts_paraphrase_cards")
-      .select("id,mistake_id")
+      .select("id,mistake_id,front")
       .eq("user_id", user.id)
       .in("id", ids);
     if (error) throw error;
     const contexts = await loadCardContexts(
       user.id,
-      (cards ?? []) as { id: string; mistake_id: string | null }[],
+      (cards ?? []) as { id: string; mistake_id: string | null; front: string }[],
       // ?audio=1: also the Listening sentence's audio clip (the paraphrase quiz).
       { audio: new URL(req.url).searchParams.get("audio") === "1" },
     );

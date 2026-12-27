@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { cleanSpeakingTranscript } from "@/lib/ielts-speaking-junk";
 import { computeSpeechMetrics, type SpeechMetrics } from "@/lib/ielts-speaking-fluency";
 
 const REFINE_MODEL =
@@ -37,10 +38,11 @@ function isLikelySilentHallucination(
 /**
  * The filler words in the prompt make Whisper keep "um" / "uh" instead of
  * cleaning them away, so they can be counted (the tidy-up pass removes them
- * from the text that is scored).
+ * from the text that is scored). Only sample speech here, no instructions: Whisper
+ * wrote those into the transcript instead of what was said.
  */
 const WHISPER_EN_PROMPT =
-  "IELTS Speaking examination. The candidate speaks English only. Transcribe English words only, verbatim, including fillers: Umm, let me think, uh... like, hmm. Okay, so, um, I mean, er, you know.";
+  "IELTS Speaking test. Umm, let me think, uh... like, hmm. Okay, so, um, I mean, er, you know.";
 
 export class SpeakingNoSpeechError extends Error {
   readonly code = "no_speech" as const;
@@ -94,9 +96,9 @@ async function refineIeltsTranscript(
 
 2) FIX REAL ERRORS: Correct clear ASR mistakes (wrong homophones, words merged/split wrong, obvious mishearings). Remove obvious stutters/false starts if duplicated. Add light punctuation so it reads naturally.
 
-3) DO NOT "UPGRADE" THEM: Do not replace their simple words with fancy synonyms. Do not fix grammar in a way that changes how they chose to say something. Do not shorten into a summary.
+3) DO NOT "UPGRADE" THEM: Do not replace their simple words with fancy synonyms. Do not shorten into a summary.
 
-4) SLIGHT LEEWAY ("friendly polish"): Only when two wordings are equally plausible from the noisy text, you may pick the one that sounds slightly clearer or a bit more natural in English—still the same meaning, no new content.
+4) KEEP THEIR MISTAKES: This text is used to find their mistakes. Never correct grammar, verb forms, prepositions, articles, plurals or word choice: "changed by time" stays "changed by time", "spend time on driving" stays "spend time on driving".
 
 Output: English only. No quotation marks around everything, no "Here is…", no notes.`,
       },
@@ -107,7 +109,10 @@ Output: English only. No quotation marks around everything, no "Here is…", no 
     ],
   });
   const out = completion.choices[0]?.message?.content?.trim();
-  return out && out.length > 0 ? out : trimmed;
+  // An echo of the instructions, or a rewrite, instead of the transcript.
+  const words = (s: string) => s.split(/\s+/).length;
+  if (!out || !cleanSpeakingTranscript(out) || words(out) > words(trimmed) * 1.3 + 5) return trimmed;
+  return cleanSpeakingTranscript(out);
 }
 
 async function runWhisper(
@@ -152,12 +157,13 @@ export async function transcribeSpeakingAudio(
   openai: OpenAI,
   file: File,
   fallbackDurationSec: number,
+  { refine = true }: { refine?: boolean } = {},
 ): Promise<TranscribeAudioResult> {
   let durationSec = fallbackDurationSec;
   const { raw, durationSec: whisperDur, speech } = await runWhisper(openai, file);
   if (whisperDur != null) durationSec = whisperDur;
 
-  const trimmedRaw = raw.trim();
+  const trimmedRaw = cleanSpeakingTranscript(raw);
   if (!trimmedRaw) {
     throw new SpeakingNoSpeechError();
   }
@@ -169,7 +175,7 @@ export async function transcribeSpeakingAudio(
   }
 
   let text = trimmedRaw;
-  if (durationSec >= 2.5) {
+  if (refine && durationSec >= 2.5) {
     try {
       text = await refineIeltsTranscript(openai, trimmedRaw);
     } catch {

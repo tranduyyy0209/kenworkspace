@@ -33,14 +33,7 @@ type Props = {
   practiceTarget?: VocabPracticeTarget;
   onComplete?: (result: { countsAsCorrect: boolean }) => void;
   onSkip?: () => void;
-  vocabGateSubmit?: boolean;
-  gateDefinition?: string;
-  /** Identifies the word shown in the gate so the server checks THAT word
-   *  (not whatever the scheduler has pending). */
-  gateCardId?: string | null;
-  gateWordKey?: string;
   embeddedInGate?: boolean;
-  onGatePassed?: () => void;
   hideWordCue?: boolean;
 };
 
@@ -64,12 +57,7 @@ export function FlashcardPracticeWriteStep({
   practiceTarget,
   onComplete,
   onSkip,
-  vocabGateSubmit = false,
-  gateDefinition,
-  gateCardId,
-  gateWordKey,
   embeddedInGate = false,
-  onGatePassed,
   hideWordCue = false,
 }: Props) {
   const target = resolvePracticeTarget(card, practiceTarget);
@@ -148,31 +136,16 @@ export function FlashcardPracticeWriteStep({
     setFeedback(null);
 
     try {
-      const res = await authFetch(
-        vocabGateSubmit
-          ? "/api/push/vocab-gate/submit"
-          : "/api/flashcards/check-sentence",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(
-            vocabGateSubmit
-              ? {
-                  sentence: trimmed,
-                  expectedCorrection,
-                  ...(gateDefinition ? { definition: gateDefinition } : {}),
-                  ...(gateCardId ? { cardId: gateCardId } : {}),
-                  ...(gateWordKey ? { wordKey: gateWordKey } : {}),
-                }
-              : {
-                  word: target.word,
-                  sentence: trimmed,
-                  definition: gateDefinition ?? target.definition,
-                  expectedCorrection,
-                },
-          ),
-        },
-      );
+      const res = await authFetch("/api/flashcards/check-sentence", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          word: target.word,
+          sentence: trimmed,
+          definition: target.definition,
+          expectedCorrection,
+        }),
+      });
       const data = (await res.json()) as {
         status?: string;
         headline?: string;
@@ -181,7 +154,6 @@ export function FlashcardPracticeWriteStep({
         spelling?: string;
         grammar?: string;
         overallOk?: boolean;
-        gatePassed?: boolean;
         error?: string;
       };
       if (!res.ok) {
@@ -213,12 +185,8 @@ export function FlashcardPracticeWriteStep({
         }
       }
       setFeedback(fb);
-      if (sentenceCheckPassesPractice(fb.status)) {
-        if (vocabGateSubmit && data.gatePassed) {
-          onGatePassed?.();
-        } else if (!vocabGateSubmit && card) {
-          markCardProductionToday(card.id, "sentence");
-        }
+      if (sentenceCheckPassesPractice(fb.status) && card) {
+        markCardProductionToday(card.id, "sentence");
       }
     } catch {
       setFeedback({
@@ -250,7 +218,7 @@ export function FlashcardPracticeWriteStep({
 
   return (
     <div className={embeddedInGate ? "space-y-3" : "space-y-4"}>
-      {!vocabGateSubmit && !hideWordCue ? (
+      {!hideWordCue ? (
         <FlashcardSentenceWordCue
           word={target.word}
           definition={target.definition}

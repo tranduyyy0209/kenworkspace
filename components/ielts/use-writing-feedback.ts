@@ -19,7 +19,11 @@ type WritingFeedbackState = {
   uniformBands?: boolean;
 };
 
-export function useWritingFeedback(locale: "en" | "vi") {
+export function useWritingFeedback(
+  locale: "en" | "vi",
+  /** An essay was just scored. Runs even if the learner has left the page meanwhile. */
+  onScored?: (task: 1 | 2, band: number) => void,
+) {
   const [task1, setTask1] = useState<WritingFeedbackState | null>(null);
   const [task2, setTask2] = useState<WritingFeedbackState | null>(null);
   const [loadingTask, setLoadingTask] = useState<1 | 2 | null>(null);
@@ -104,13 +108,14 @@ export function useWritingFeedback(locale: "en" | "vi") {
         };
         if (task === 1) setTask1(state);
         else setTask2(state);
+        onScored?.(task, data.feedback.overall_band);
       } catch {
         setErrorTask({ task, message: "network" });
       } finally {
         setLoadingTask(null);
       }
     },
-    [locale],
+    [locale, onScored],
   );
 
   const clearTask1 = useCallback(() => setTask1(null), []);

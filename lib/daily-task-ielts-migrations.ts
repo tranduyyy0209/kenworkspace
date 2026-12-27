@@ -11,6 +11,12 @@ import {
   IELTS_MISTAKE_LOG_HREF,
 } from "@/lib/daily-ielts-mistake-log-task";
 
+import {
+  SPEAKING_REDO_DAILY_LABEL,
+  SPEAKING_REDO_DAILY_TASK_ID,
+  SPEAKING_REDO_HREF,
+} from "@/lib/speaking-mistakes/shared";
+
 type TemplateRow = {
   id: string;
   label: string;
@@ -107,6 +113,45 @@ async function ensureIeltsMistakeLogTemplate(
     .eq("user_id", userId)
     .order("sort_order", { ascending: true });
   return (refreshed.data ?? []) as TemplateRow[];
+}
+
+/** Insert "Speaking: say it again" right after IELTS Speaking for existing users (2026-12-27). */
+export async function ensureSpeakingRedoTemplate(
+  db: SupabaseClient,
+  userId: string,
+  rows: TemplateRow[],
+): Promise<TemplateRow[]> {
+  if (rows.some((r) => r.id === SPEAKING_REDO_DAILY_TASK_ID)) return rows;
+  const anchor = rows.find((r) => r.id === IELTS_SPEAKING_DAILY_TASK_ID);
+  if (!anchor) return rows;
+  const row: TemplateRow = {
+    id: SPEAKING_REDO_DAILY_TASK_ID,
+    label: SPEAKING_REDO_DAILY_LABEL,
+    href: SPEAKING_REDO_HREF,
+    sort_order: anchor.sort_order + 1,
+    target_count: 1,
+    is_default: true,
+  };
+  // Added first: when another tab got there before, nothing else is moved.
+  const { error } = await db.from("daily_task_templates").insert({ user_id: userId, ...row });
+  if (error) {
+    if (error.code !== "23505") console.error("speaking redo task", error);
+    return rows;
+  }
+  const later = rows.filter((r) => r.sort_order > anchor.sort_order);
+  await Promise.all(
+    later.map((r) =>
+      db
+        .from("daily_task_templates")
+        .update({ sort_order: r.sort_order + 1 })
+        .eq("user_id", userId)
+        .eq("id", r.id),
+    ),
+  );
+  return [
+    ...rows.map((r) => (r.sort_order > anchor.sort_order ? { ...r, sort_order: r.sort_order + 1 } : r)),
+    row,
+  ].sort((a, b) => a.sort_order - b.sort_order);
 }
 
 /** Insert speaking practice (and the Mistake log) for users who only have R/L/W. */

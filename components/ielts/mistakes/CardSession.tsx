@@ -7,6 +7,7 @@ import { authFetch } from "@/lib/auth-context";
 import { CARD_DAILY_LIMIT } from "@/lib/ielts-mistakes/schedule";
 import type { IeltsParaphraseCard, ParaphrasePattern } from "@/lib/ielts-mistakes/types";
 import type { CardQuestionContext } from "@/lib/ielts-mistakes/question-types";
+import { GAP, splitGapLead, type CardQuiz } from "@/lib/ielts-mistakes/card-quiz";
 import { ClipAudioPlayer } from "@/components/ielts/mistakes/ClipAudioPlayer";
 import {
   AutoTextarea,
@@ -61,6 +62,24 @@ function Highlighted({ text, phrase }: { text: string; phrase: string }) {
   );
 }
 
+/** The question with its gap; once answered, the right words stand in it. */
+function GapText({ text, filled }: { text: string; filled: string }) {
+  const [before, after] = text.split(GAP);
+  return (
+    <>
+      {before}
+      <span
+        className={`mx-0.5 border-b-2 px-1 font-semibold ${
+          filled ? "border-emerald-400 text-emerald-700 dark:text-emerald-300" : "border-sky-400 text-sky-600"
+        }`}
+      >
+        {filled || "\u2003?\u2003"}
+      </span>
+      {after}
+    </>
+  );
+}
+
 function shuffle<T>(items: T[]): T[] {
   const a = [...items];
   for (let i = a.length - 1; i > 0; i--) {
@@ -70,8 +89,9 @@ function shuffle<T>(items: T[]): T[] {
   return a;
 }
 
-/** The right answer plus three wrong ones: the card's own traps, else other cards' wording. */
-function buildOptions(card: IeltsParaphraseCard, all: IeltsParaphraseCard[]): string[] {
+/** The right answer plus up to three wrong ones: the test's own options, the card's traps, else other cards' wording. */
+function buildOptions(card: IeltsParaphraseCard, all: IeltsParaphraseCard[], quiz: CardQuiz | null): string[] {
+  if (quiz && !quiz.gap) return shuffle([quiz.right, ...shuffle(quiz.wrong).slice(0, 3)]);
   const right = card.front.trim();
   const seen = new Set([right.toLowerCase()]);
   const wrong: string[] = [];
@@ -98,13 +118,15 @@ export function CardSession({ cards, allCards, onReview, onEdit, onDelete, onCar
   const [contexts, setContexts] = useState<Record<string, CardQuestionContext>>({});
   const [picked, setPicked] = useState<string | null>(null);
   const [showText, setShowText] = useState(false);
+  /** The sentences before and after the marked one. */
+  const [showAround, setShowAround] = useState(false);
   const [saving, setSaving] = useState(false);
   const [tally, setTally] = useState({ right: 0, wrong: 0 });
   const [missed, setMissed] = useState<IeltsParaphraseCard[]>([]);
   const [editing, setEditing] = useState<{ front: string; back: string; meaning: string } | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  /** Options are fixed per card once shown, so they never reshuffle under the cursor. */
-  const optionsRef = useRef(new Map<string, string[]>());
+  /** The question is fixed per card once shown, so nothing changes under the cursor. */
+  const askedRef = useRef(new Map<string, { quiz: CardQuiz | null; options: string[]; right: string }>());
   const card = queue[index] ?? null;
 
   // Before the first card: the question / sentence (with its audio) for every
@@ -150,23 +172,24 @@ export function CardSession({ cards, allCards, onReview, onEdit, onDelete, onCar
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const options = useMemo(() => {
-    if (!card || preparing) return [];
-    const cached = optionsRef.current.get(card.id);
+  const { quiz, options, right } = useMemo(() => {
+    if (!card || preparing) return { quiz: null, options: [], right: "" };
+    const cached = askedRef.current.get(card.id);
     if (cached) return cached;
-    const built = buildOptions(card, allCards);
-    optionsRef.current.set(card.id, built);
-    return built;
-  }, [card, allCards, preparing]);
+    const q = contexts[card.id]?.quiz ?? null;
+    const asked = { quiz: q, options: buildOptions(card, allCards, q), right: q?.right ?? card.front.trim() };
+    askedRef.current.set(card.id, asked);
+    return asked;
+  }, [card, allCards, preparing, contexts]);
 
   const answered = picked !== null;
-  const correct = answered && card ? picked!.trim().toLowerCase() === card.front.trim().toLowerCase() : false;
+  const correct = answered && picked === right;
 
   // The answer is saved in the background: the next card never waits for it.
   const pick = (option: string) => {
     if (!card || answered) return;
     setPicked(option);
-    const ok = option.trim().toLowerCase() === card.front.trim().toLowerCase();
+    const ok = option === right;
     setTally((s) => (ok ? { ...s, right: s.right + 1 } : { ...s, wrong: s.wrong + 1 }));
     if (!ok) setMissed((m) => [...m, card]);
     onReview(card.id, ok ? "remember" : "forget").catch((e) => toast.error(errorText(e, "saveFailed")));
@@ -175,6 +198,7 @@ export function CardSession({ cards, allCards, onReview, onEdit, onDelete, onCar
   const next = () => {
     setPicked(null);
     setShowText(false);
+    setShowAround(false);
     setEditing(null);
     setConfirmingDelete(false);
     setIndex((i) => i + 1);
@@ -208,6 +232,7 @@ export function CardSession({ cards, allCards, onReview, onEdit, onDelete, onCar
       setQueue((q) => q.filter((c) => c.id !== card.id));
       setPicked(null);
       setShowText(false);
+      setShowAround(false);
       setConfirmingDelete(false);
       toast.success(t("deleted"));
     } catch (e) {
@@ -283,6 +308,9 @@ export function CardSession({ cards, allCards, onReview, onEdit, onDelete, onCar
   const backRe = phraseRegex(card.back);
   const sentence = ctx?.evidence && backRe?.test(ctx.evidence) ? ctx.evidence : "";
   const textVisible = !audio || showText || answered;
+  const around = sentence ? ctx?.around ?? null : null;
+  const hasMore = Boolean(around?.before || around?.after);
+  const gapLead = quiz?.gap ? splitGapLead(quiz.lead) : null;
 
   const footer = editing ? (
     <>
@@ -343,9 +371,12 @@ export function CardSession({ cards, allCards, onReview, onEdit, onDelete, onCar
         <>
           {/* What the test said: heard (Listening) or read (Reading). */}
           <div className="rounded-2xl border border-sky-100 bg-gradient-to-br from-sky-50 to-white px-5 py-5 dark:border-sky-500/20 dark:from-sky-500/10 dark:to-zinc-900">
-            <p className="text-xs font-semibold uppercase tracking-wide text-sky-700/70 dark:text-sky-300/70">
-              {audio ? t("quizPromptListen") : t("quizPromptRead")}
-            </p>
+            {audio || !card.context ? (
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-sky-700/70 dark:text-sky-300/70">
+                {audio ? t("quizPromptListen") : t("quizPromptRead")}
+              </p>
+            ) : null}
+            {card.context ? <p className="text-xs text-zinc-500 dark:text-zinc-400">{card.context}</p> : null}
             {audio ? (
               <div className="mt-3">
                 <ClipAudioPlayer
@@ -360,7 +391,17 @@ export function CardSession({ cards, allCards, onReview, onEdit, onDelete, onCar
             {textVisible ? (
               <p className="mt-3 text-base leading-relaxed text-zinc-800 dark:text-zinc-100">
                 {sentence ? (
-                  <Highlighted text={sentence} phrase={card.back} />
+                  <>
+                    {showAround && around?.before ? (
+                      <span className="text-zinc-500 dark:text-zinc-400">{around.before} </span>
+                    ) : null}
+                    {around?.lead ? `${around.lead} ` : null}
+                    <Highlighted text={sentence} phrase={card.back} />
+                    {around?.tail ? `${/^[.,;:!?]/.test(around.tail) ? "" : " "}${around.tail}` : null}
+                    {showAround && around?.after ? (
+                      <span className="text-zinc-500 dark:text-zinc-400"> {around.after}</span>
+                    ) : null}
+                  </>
                 ) : (
                   <span className="text-xl font-bold text-zinc-900 dark:text-zinc-50">{card.back}</span>
                 )}
@@ -371,17 +412,33 @@ export function CardSession({ cards, allCards, onReview, onEdit, onDelete, onCar
                 {t("quizShowText")}
               </button>
             )}
-            {textVisible && sentence ? (
-              <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
-                {t("quizMarked")} <span className="font-semibold text-zinc-800 dark:text-zinc-100">{card.back}</span>
-              </p>
+            {textVisible && hasMore ? (
+              <button
+                type="button"
+                className="mt-2 text-xs font-medium text-sky-700 hover:underline dark:text-sky-300"
+                onClick={() => setShowAround((v) => !v)}
+              >
+                {t(showAround ? "quizLessContext" : "quizMoreContext")}
+              </button>
             ) : null}
           </div>
 
-          <p className="mt-4 text-sm font-semibold text-zinc-800 dark:text-zinc-100">{t("quizQuestion")}</p>
+          <p className="mt-4 text-sm font-semibold text-zinc-800 dark:text-zinc-100">
+            {t(!quiz ? "quizQuestion" : quiz.gap ? "quizQuestionGap" : "quizQuestionTest")}
+          </p>
+          {quiz ? (
+            <>
+              {gapLead?.title ? (
+                <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">{gapLead.title}</p>
+              ) : null}
+              <p className="mt-1 text-base leading-relaxed text-zinc-800 dark:text-zinc-100">
+                {gapLead ? <GapText text={gapLead.text} filled={answered ? right : ""} /> : quiz.lead}
+              </p>
+            </>
+          ) : null}
           <div className="mt-2 grid gap-2">
             {options.map((option, i) => {
-              const isRight = option.trim().toLowerCase() === card.front.trim().toLowerCase();
+              const isRight = option === right;
               const isPicked = picked === option;
               const tone = !answered
                 ? "border-zinc-200 bg-white hover:border-sky-300 hover:bg-sky-50 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-sky-500/50 dark:hover:bg-sky-500/10"
@@ -401,7 +458,9 @@ export function CardSession({ cards, allCards, onReview, onEdit, onDelete, onCar
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-current text-xs font-semibold opacity-70">
                     {answered && isRight ? <Check className="h-3.5 w-3.5" aria-hidden /> : answered && isPicked ? <X className="h-3.5 w-3.5" aria-hidden /> : i + 1}
                   </span>
-                  <span className="leading-snug">{option}</span>
+                  <span className="leading-snug">
+                    {answered && isRight && quiz && !quiz.gap ? <Highlighted text={option} phrase={card.front} /> : option}
+                  </span>
                 </button>
               );
             })}

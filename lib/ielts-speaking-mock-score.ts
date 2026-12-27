@@ -1,11 +1,11 @@
 import {
-  clampIeltsBand,
   formatIeltsBand,
   type SpeakingFeedbackResult,
   type SpeakingPart,
   type SpeakingCriteriaBandAverages,
   averageCriteriaBandsFromFeedbacks,
-  overallBandFromFeedbacks,
+  overallBandFromParts,
+  roundSpeakingBand,
 } from "@/lib/ielts-speaking-feedback";
 import type { SpeakingFluencyMetrics } from "@/lib/ielts-speaking-fluency";
 
@@ -56,7 +56,7 @@ export type MockScoreAggregate = {
 function averageBands(bands: number[]): number | null {
   if (bands.length === 0) return null;
   const avg = bands.reduce((sum, b) => sum + b, 0) / bands.length;
-  return clampIeltsBand(avg);
+  return roundSpeakingBand(avg);
 }
 
 export function aggregateMockScores(
@@ -81,9 +81,11 @@ export function aggregateMockScores(
     .filter((f): f is SpeakingFeedbackResult => f != null);
 
   const mockOverallBand =
-    sessionFeedbacks.length > 0
-      ? overallBandFromFeedbacks(sessionFeedbacks)
-      : null;
+    overallBandFromParts(
+      (["1", "2", "3"] as const).map((part) =>
+        questions.flatMap((q) => (q.part === part && q.feedback ? [q.feedback] : [])),
+      ),
+    );
 
   const criteriaOverall = averageCriteriaBandsFromFeedbacks(sessionFeedbacks);
   const criteriaByPart: Record<SpeakingPart, SpeakingCriteriaBandAverages | null> =

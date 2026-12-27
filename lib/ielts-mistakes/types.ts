@@ -218,6 +218,14 @@ export function formatMistakeWhere(m: Pick<IeltsMistake, "skill" | "setId" | "te
     .join(" · ");
 }
 
+/** The Flashcards set the Mistake log's vocabulary cards are copied into. */
+export const MISTAKE_VOCAB_SET_NAME = "IELTS Mistake log — vocabulary";
+
+/** True for text that only says where a question is (see formatMistakeWhere). */
+export function isMistakeWhere(text: string): boolean {
+  return / · (?:Reading|Listening|Writing|Speaking)(?: P\d)?(?: · Q\d[\d–, ]*)?$/.test(text.trim());
+}
+
 /** Reading parts: 1–13, 14–26, 27–40. Listening: 10 per part. */
 export function partForQuestion(skill: IeltsMistakeSkill, q: number): number | null {
   if (skill === "reading") return q <= 13 ? 1 : q <= 26 ? 2 : 3;

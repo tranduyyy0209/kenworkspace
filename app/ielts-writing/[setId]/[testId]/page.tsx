@@ -43,6 +43,7 @@ import { WritingTask1SplitLayout } from "@/components/ielts-writing/WritingTask1
 import { WritingIdeasPanel } from "@/components/ielts-writing/WritingIdeasPanel";
 import { Task1DataCheck } from "@/components/ielts-writing/Task1DataCheck";
 import { useWritingFeedback } from "@/components/ielts/use-writing-feedback";
+import { recordPartScores } from "@/lib/ielts-checklist/record-parts";
 import { appendBandHistory, parseBandHistory, snapshotFromFeedback } from "@/lib/writing-band-history";
 const RichTextEditor = dynamic(
     () => import("@/components/RichTextEditor").then((m) => m.RichTextEditor),
@@ -111,6 +112,13 @@ export default function WritingTestPage() {
     const skipAutosaveRef = useRef(true);
     const AUTOSAVE_MS = 1400;
     const [saveHint, setSaveHint] = useState<"idle" | "saving" | "saved">("idle");
+    const recordBand = useCallback(
+        (task: 1 | 2, band: number) => {
+            if (!user || !canEditAnswers) return;
+            void recordPartScores({ skill: "writing", setId, testId, parts: [{ part: task, correct: null, band }] });
+        },
+        [user, canEditAnswers, setId, testId],
+    );
     const {
         task1Feedback,
         task2Feedback,
@@ -122,7 +130,7 @@ export default function WritingTestPage() {
         clearTask1,
         clearTask2,
         clearError,
-    } = useWritingFeedback(locale);
+    } = useWritingFeedback(locale, recordBand);
     const task1Words = useMemo(() => writingFeedbackWordCount(task1Html), [task1Html]);
     const task2Words = useMemo(() => writingFeedbackWordCount(task2Html), [task2Html]);
     const minWordsT1 = minWordsForWritingFeedback(1);

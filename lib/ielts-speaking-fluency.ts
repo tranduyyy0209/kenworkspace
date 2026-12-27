@@ -26,6 +26,8 @@ export type SpeechMetrics = {
   startDelaySec: number;
   /** Words said twice in a row ("I I think"), a sign of restarting. */
   repeats: number;
+  /** When the last word ended: the real length of the answer. Missing on older recordings. */
+  endSec?: number;
 };
 
 const PAUSE_SEC = 1.2;
@@ -82,6 +84,7 @@ export function computeSpeechMetrics(words: { word: string; start: number; end: 
     longestPauseSec: Math.round(longestPauseSec * 10) / 10,
     startDelaySec: Math.round((clean[0]?.start ?? 0) * 10) / 10,
     repeats,
+    ...(clean.length ? { endSec: Math.round(clean[clean.length - 1]!.end * 10) / 10 } : {}),
   };
 }
 

@@ -15,6 +15,7 @@ import {
 } from "@/lib/ielts-checklist/model";
 import type { CellInput } from "@/components/ielts/progress/use-ielts-checklist";
 import { ChecklistApiError } from "@/components/ielts/progress/use-ielts-checklist";
+import { SpeakingPartFeedback } from "@/components/ielts/progress/SpeakingPartFeedback";
 import { useProgressT } from "@/components/ielts/progress/progress-i18n";
 
 export type EditorTarget = {
@@ -31,6 +32,8 @@ export type EditorTarget = {
 
 const BANDS = Array.from({ length: 19 }, (_, i) => i * 0.5);
 const WIDTH = 288;
+/** Speaking parts also show the feedback. */
+const WIDTH_FEEDBACK = 420;
 
 /** Small popover next to the clicked cell: tick, score, note. */
 export function ProgressCellEditor({
@@ -47,6 +50,8 @@ export function ProgressCellEditor({
   const isNote = part === 0;
   const max = isNote ? 0 : PART_QUESTIONS[skill][part - 1];
   const byCount = isScoredByCount(skill);
+  const hasFeedback = skill === "speaking" && !isNote;
+  const width = Math.min(hasFeedback ? WIDTH_FEEDBACK : WIDTH, typeof window === "undefined" ? WIDTH : window.innerWidth - 16);
 
   // Clicking an empty part means "I just did it": start ticked.
   const [done, setDone] = useState(!isNote);
@@ -60,13 +65,23 @@ export function ProgressCellEditor({
 
   // Below the cell when it fits, else above; never off-screen.
   useLayoutEffect(() => {
-    const h = boxRef.current?.offsetHeight ?? 260;
-    const a = target.anchor;
-    const left = Math.min(Math.max(8, a.left + a.width / 2 - WIDTH / 2), window.innerWidth - WIDTH - 8);
-    const below = a.bottom + 6;
-    const top = below + h > window.innerHeight - 8 ? Math.max(8, a.top - h - 6) : below;
-    setPos({ top, left });
-  }, [target.anchor]);
+    const box = boxRef.current;
+    if (!box) return;
+    const place = () => {
+      const h = box.offsetHeight;
+      const a = target.anchor;
+      const left = Math.min(Math.max(8, a.left + a.width / 2 - width / 2), window.innerWidth - width - 8);
+      const below = a.bottom + 6;
+      const above = a.top - h - 6;
+      const lowest = Math.max(8, window.innerHeight - h - 8);
+      setPos({ top: below <= lowest ? below : above >= 8 ? above : lowest, left });
+    };
+    place();
+    // The feedback loads after the popover opens and makes it taller.
+    const observer = new ResizeObserver(place);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [target.anchor, width]);
 
   useEffect(() => {
     firstInput.current?.focus();
@@ -127,8 +142,8 @@ export function ProgressCellEditor({
       ref={boxRef}
       role="dialog"
       aria-label={title}
-      style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: WIDTH }}
-      className="fixed z-[9998] rounded-xl border border-zinc-200 bg-white p-3 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
+      style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999, width }}
+      className="fixed z-[9998] max-h-[calc(100vh-16px)] overflow-y-auto rounded-xl border border-zinc-200 bg-white p-3 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
     >
       <form
         onSubmit={(e) => {
@@ -198,6 +213,18 @@ export function ProgressCellEditor({
               </label>
             ) : null}
           </>
+        ) : null}
+
+        {hasFeedback ? (
+          <SpeakingPartFeedback
+            setId={target.setId}
+            testId={target.testId}
+            part={String(part) as "1" | "2" | "3"}
+            onScored={(b) => {
+              setDone(true);
+              if (b != null) setBand(String(b));
+            }}
+          />
         ) : null}
 
         <label className="block">

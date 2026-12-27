@@ -19,7 +19,7 @@ import {
 } from "@/lib/daily-task-defaults";
 import { syncCounterTaskCompletion } from "@/lib/daily-task-counter-completion";
 import { LEGACY_CHESS_TASK_IDS, RETIRED_DAILY_TASK_IDS } from "@/lib/daily-task-groups";
-import { ensureIeltsSpeakingPracticeTemplate } from "@/lib/daily-task-ielts-migrations";
+import { ensureIeltsSpeakingPracticeTemplate, ensureSpeakingRedoTemplate } from "@/lib/daily-task-ielts-migrations";
 import {
   VOCAB_AI_DAILY_HREF,
   VOCAB_AI_DAILY_LABEL,
@@ -57,7 +57,11 @@ async function respondWithTemplates(
   userId: string,
   rows: TemplateRow[],
 ) {
-  const withIelts = await ensureIeltsSpeakingPracticeTemplate(db, userId, rows);
+  const withIelts = await ensureSpeakingRedoTemplate(
+    db,
+    userId,
+    await ensureIeltsSpeakingPracticeTemplate(db, userId, rows),
+  );
   return NextResponse.json(withIelts.map((r) => toClient(r)));
 }
 

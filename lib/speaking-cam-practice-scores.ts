@@ -1,10 +1,10 @@
 import {
-  clampIeltsBand,
   type SpeakingFeedbackResult,
   type SpeakingPart,
   type SpeakingCriteriaBandAverages,
   averageCriteriaBandsFromFeedbacks,
-  overallBandFromFeedbacks,
+  overallBandFromParts,
+  roundSpeakingBand,
   speakingFeedbackFromAttempt,
 } from "@/lib/ielts-speaking-feedback";
 import type { SpeakingQuestionWithTopic } from "@/lib/ielts-speaking-storage";
@@ -45,7 +45,7 @@ export type CamPracticeScoreSummary = {
 function averageBands(bands: number[]): number | null {
   if (bands.length === 0) return null;
   const avg = bands.reduce((sum, b) => sum + b, 0) / bands.length;
-  return clampIeltsBand(avg);
+  return roundSpeakingBand(avg);
 }
 
 function latestPracticeBand(
@@ -128,7 +128,7 @@ export function computeCamPracticeScores(input: {
   const allScored = totalCount > 0 && scoredCount >= totalCount;
   const overallBand =
     allScored && sessionFeedbacks.length > 0
-      ? overallBandFromFeedbacks(sessionFeedbacks)
+      ? overallBandFromParts(Object.values(feedbacksByPart))
       : null;
   const criteriaOverall = averageCriteriaBandsFromFeedbacks(sessionFeedbacks);
 

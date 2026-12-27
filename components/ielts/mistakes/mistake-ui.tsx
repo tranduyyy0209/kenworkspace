@@ -61,7 +61,8 @@ export function ModalShell({
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
-  wide?: boolean;
+  /** "split": room for two columns on a large screen. */
+  wide?: boolean | "split";
 }) {
   const { t } = useMistakesT();
   const onCloseRef = useRef(onClose);
@@ -93,7 +94,7 @@ export function ModalShell({
         role="dialog"
         aria-modal="true"
         className={`flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900 sm:rounded-2xl ${
-          wide ? "sm:max-w-3xl" : "sm:max-w-lg"
+          wide === "split" ? "sm:max-w-3xl lg:max-w-6xl" : wide ? "sm:max-w-3xl" : "sm:max-w-lg"
         }`}
       >
         <div className="flex items-center justify-between gap-3 border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">

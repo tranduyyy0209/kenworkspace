@@ -1,3 +1,5 @@
+import type { SpeakingFeedbackResult } from "@/lib/ielts-speaking-feedback";
+import { speakingPartWav } from "@/lib/ielts-speaking-wav";
 import type {
   MockScoreAggregate,
   MockScoreQuestionInput,
@@ -928,13 +930,58 @@ const SCORE_MOCK_CHUNK = 2;
 /** Chunks scored in parallel (each answer takes ~10s of AI time). */
 const SCORE_MOCK_PARALLEL_CHUNKS = 4;
 
+/**
+ * The bands of each part, judged as a whole from the saved answers and the recordings. When that
+ * fails the bands of the single answers stay.
+ */
+async function applyPartBands(
+  questions: MockScoredQuestion[],
+  locale: "en" | "vi",
+  onPartDone: () => void,
+): Promise<MockScoredQuestion[]> {
+  const scored = questions.filter((q) => q.feedback);
+  const parts = [...new Set(scored.map((q) => q.part))];
+  const bands = new Map<string, Pick<SpeakingFeedbackResult, "overall_band" | "criteria">>();
+  await Promise.all(
+    parts.map(async (part) => {
+      const inPart = scored.filter((q) => q.part === part);
+      try {
+        const wav = await speakingPartWav(inPart.flatMap((q) => (q.audioPath ? [q.audioPath] : []))).catch(() => null);
+        const form = new FormData();
+        form.append(
+          "meta",
+          JSON.stringify({
+            part,
+            locale,
+            questions: inPart.map((q) => ({ questionId: q.questionId, questionText: q.questionText })),
+          }),
+        );
+        if (wav) form.append("audio", new File([wav], "part.wav", { type: "audio/wav" }));
+        const res = await fetch("/api/ielts-speaking/score-part", { method: "POST", body: form });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const { overall_band, criteria } = (await res.json()) as SpeakingFeedbackResult;
+        bands.set(part, { overall_band, criteria });
+      } catch (err) {
+        console.error("score-part", part, err);
+      }
+      onPartDone();
+    }),
+  );
+  return questions.map((q) => {
+    const partBands = bands.get(q.part);
+    if (!q.feedback || !partBands) return q;
+    return { ...q, overall_band: partBands.overall_band, feedback: { ...q.feedback, ...partBands } };
+  });
+}
+
 /** Score in small batches; never abort — missing/failed rows stay in results. */
 export async function scoreMockQuestionsWithProgress(
   questions: MockScoreQuestionInput[],
   locale: "en" | "vi",
   onProgress: (done: number, total: number) => void,
 ): Promise<MockScoreAggregate> {
-  const total = questions.length;
+  // Every answer, then every part as a whole.
+  const total = questions.length + new Set(questions.map((q) => q.part)).size;
   const byId = new Map<string, MockScoredQuestion>();
 
   const chunks: MockScoreQuestionInput[][] = [];
@@ -996,5 +1043,10 @@ export async function scoreMockQuestionsWithProgress(
   );
 
   const merged = mergeMockScoreResults(questions, byId);
-  return aggregateMockScores(merged);
+  return aggregateMockScores(
+    await applyPartBands(merged, locale, () => {
+      done += 1;
+      onProgress(Math.min(done, total), total);
+    }),
+  );
 }

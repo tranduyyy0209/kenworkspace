@@ -3,15 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { authFetch, useAuth } from "@/lib/auth-context";
 import { cellKey, type ChecklistEntry, type ChecklistSkill } from "@/lib/ielts-checklist/model";
+import { CHECKLIST_ENTRY_EVENT, DAILY_TASK_FOR_SKILL } from "@/lib/ielts-checklist/record-parts";
 import { markDailyTask } from "@/components/daily-tasks/daily-tasks-auto-detect";
-
-/** Ticking a part done here completes that skill's IELTS daily task for today. */
-const DAILY_TASK_FOR_SKILL: Record<ChecklistSkill, string> = {
-  reading: "ielts_reading_passage",
-  listening: "ielts_listening_part",
-  writing: "ielts_watch",
-  speaking: "ielts_speaking_practice",
-};
 
 type ChecklistLoadState = "loading" | "ready" | "missing_table" | "signed_out" | "error";
 
@@ -104,6 +97,27 @@ export function useIeltsChecklist() {
     }
     void reload();
   }, [authLoading, user, reload]);
+
+  // Parts are ticked by the app when they are finished: in this tab, or in another one.
+  useEffect(() => {
+    const onEntry = (e: Event) => {
+      const saved = (e as CustomEvent<ChecklistEntry>).detail;
+      const key = cellKey(saved.setId, saved.testId, saved.skill, saved.part);
+      setEntries((prev) => [
+        ...prev.filter((x) => cellKey(x.setId, x.testId, x.skill, x.part) !== key),
+        saved,
+      ]);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void reload();
+    };
+    window.addEventListener(CHECKLIST_ENTRY_EVENT, onEntry);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener(CHECKLIST_ENTRY_EVENT, onEntry);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [reload]);
 
   const save = useCallback(async (input: CellInput) => {
     const res = await authFetch("/api/ielts-checklist", {

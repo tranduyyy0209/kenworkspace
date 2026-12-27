@@ -49,6 +49,12 @@ import {
 import { TTS_VOICE_CHANGE_EVENT } from "@/lib/tts-voice-preference";
 import type { SpeakingPart } from "@/lib/ielts-speaking-feedback";
 import type { MockScoreAggregate } from "@/lib/ielts-speaking-mock-score";
+import {
+  logSpeakingMistakes,
+  recordSpeakingResult,
+  runSpeakingScoreJob,
+  type SpeakingScoreJob,
+} from "@/lib/ielts-speaking-score-job";
 import type { TranslationKey } from "@/lib/i18n";
 import {
   inferPart2TopicType,
@@ -377,54 +383,55 @@ export function SpeakingExamRunner({
     return [...earlier, ...current];
   }, [practiceAnswers, practiceBatch?.earlierAnswers]);
 
-  const scorePracticeAnswers = useCallback(async () => {
-    const scorable = practiceToScore.filter(
-      (a) => Boolean(a.transcript?.trim()) || Boolean(a.audioPath?.trim()),
-    );
-    if (!scorable.length || practiceScoring) return;
-    setPracticeScoring(true);
-    setPracticeScoreError(null);
-    try {
-      const result = await scoreMockQuestionsWithProgress(
-        scorable,
-        locale === "vi" ? "vi" : "en",
-        () => {},
-      );
-      setMockResult(result);
-      practiceBatchRef.current?.onScored();
-    } catch (e) {
-      console.error("practice score", e);
-      setPracticeScoreError(t("speakingMockScoreFailed"));
-    } finally {
-      setPracticeScoring(false);
-    }
-  }, [practiceToScore, practiceScoring, locale, t]);
+  const withEarlierAnswers = useCallback((current: MockScoreQuestionInput[]) => {
+    const ids = new Set(current.map((a) => a.questionId));
+    const earlier = (practiceBatchRef.current?.earlierAnswers ?? []).filter((a) => !ids.has(a.questionId));
+    return [...earlier, ...current];
+  }, []);
 
-  const practiceHasEmpty = (practiceBatch ? practiceToScore : practiceAnswers ?? []).some(
-    (a) => !a.transcript?.trim(),
+  const practiceJobRef = useRef<SpeakingScoreJob | null>(null);
+
+  /**
+   * Scoring starts by itself once the last answer is in, and goes on when the learner leaves
+   * (Done, ×): there is no "Score" button to miss and no score to lose.
+   */
+  const startPracticeScoring = useCallback(
+    (answers: MockScoreQuestionInput[], refined: Promise<MockScoreQuestionInput[]>) => {
+      const job: SpeakingScoreJob = { cancelled: false, left: false };
+      practiceJobRef.current = job;
+      const batch = practiceBatchRef.current;
+      const here = () => !job.cancelled && !job.left;
+      setPracticeScoring(true);
+      setPracticeScoreError(null);
+      setScoringDone(0);
+      setScoringTotal(0);
+      void runSpeakingScoreJob({
+        job,
+        answers: refined.then(withEarlierAnswers),
+        fallback: withEarlierAnswers(answers),
+        locale: locale === "vi" ? "vi" : "en",
+        finished: !batch,
+        onProgress: (done, total) => {
+          if (!here()) return;
+          setScoringDone(done);
+          setScoringTotal(total);
+        },
+      })
+        .then((result) => {
+          if (!result) return;
+          batch?.onScored();
+          if (here()) setMockResult(result);
+        })
+        .catch((e) => {
+          console.error("practice score", e);
+          if (here()) setPracticeScoreError(t("speakingMockScoreFailed"));
+        })
+        .finally(() => {
+          if (here()) setPracticeScoring(false);
+        });
+    },
+    [locale, t, withEarlierAnswers],
   );
-
-  // A whole-part run (no per-question batch) scores itself as soon as the
-  // transcripts are in: no "Score" button to miss, the part band shows next.
-  const practiceAutoScoredRef = useRef<MockScoreQuestionInput[] | null>(null);
-  useEffect(() => {
-    if (!practiceOnly || practiceBatch || !practiceAnswers?.length) return;
-    if (mockResult || practiceScoring || practiceScoreError) return;
-    if (practiceRefining && practiceHasEmpty) return;
-    if (practiceAutoScoredRef.current === practiceAnswers) return;
-    practiceAutoScoredRef.current = practiceAnswers;
-    void scorePracticeAnswers();
-  }, [
-    practiceOnly,
-    practiceBatch,
-    practiceAnswers,
-    mockResult,
-    practiceScoring,
-    practiceScoreError,
-    practiceRefining,
-    practiceHasEmpty,
-    scorePracticeAnswers,
-  ]);
 
   const refreshExaminerVoice = useCallback(() => {
     void resolveExaminerVoiceMode().then((mode) => setExaminerVoice(mode));
@@ -443,6 +450,7 @@ export function SpeakingExamRunner({
   useEffect(() => {
     return () => {
       cancelledRef.current = true;
+      if (practiceJobRef.current) practiceJobRef.current.left = true;
       stopExaminerSpeech();
       speechApiRef.current?.stop({ withEndBeep: false });
       releaseMic();
@@ -550,7 +558,11 @@ export function SpeakingExamRunner({
           questions,
           locale === "vi" ? "vi" : "en",
           onProgress,
-        ),
+        ).then((result) => {
+          void recordSpeakingResult(result, { finished: false, daily: true });
+          void logSpeakingMistakes(result);
+          return result;
+        }),
       getSegmentTranscript: (segmentKey) =>
         segmentTranscriptText(transcriptLogRef.current, segmentKey),
       handlers: {
@@ -726,6 +738,7 @@ export function SpeakingExamRunner({
               }
               setPracticeAnswers(answers);
               setPracticeRefining(true);
+              if (answers.length > 0) startPracticeScoring(answers, refined);
               void refined
                 .then((better) => {
                   // Redo / exit meanwhile: this take was thrown away.
@@ -760,6 +773,7 @@ export function SpeakingExamRunner({
     skipExaminerIntros,
     segments,
     examinerOpts,
+    startPracticeScoring,
     t,
   ]);
 
@@ -769,6 +783,8 @@ export function SpeakingExamRunner({
   const redoPractice = useCallback(() => {
     const ids = (practiceAnswers ?? []).map((a) => a.questionId);
     practiceTakeRef.current += 1;
+    if (practiceJobRef.current) practiceJobRef.current.cancelled = true;
+    setPracticeScoring(false);
     if (ids.length) practiceBatchRef.current?.onDiscard?.(ids);
     stopExaminerSpeech();
     releaseMic();
@@ -1445,38 +1461,32 @@ export function SpeakingExamRunner({
                   <button
                     type="button"
                     onClick={redoPractice}
-                    disabled={practiceScoring}
                     title="Discard this recording and answer again"
                     className="mr-auto inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-zinc-600 hover:bg-zinc-100 disabled:opacity-60 dark:text-zinc-300 dark:hover:bg-zinc-800"
                   >
                     <RotateCcw className="h-4 w-4" aria-hidden />
                     Redo
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => void scorePracticeAnswers()}
-                    disabled={practiceScoring || (practiceRefining && practiceHasEmpty)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                  >
-                    {practiceScoring ? (
+                  {practiceScoring ? (
+                    <p className="inline-flex items-center gap-1.5 text-sm text-zinc-600 dark:text-zinc-300">
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                    ) : null}
-                    {practiceRefining && practiceHasEmpty
-                      ? "Transcribing…"
-                      : practiceScoring
-                      ? `Scoring ${practiceToScore.length} answer${practiceToScore.length === 1 ? "" : "s"}…`
-                      : practiceBatch
-                        ? `Score ${practiceBatch.partLabel} (${practiceToScore.length} answer${practiceToScore.length === 1 ? "" : "s"})`
-                        : practiceToScore.length > 1
-                          ? `Score ${practiceToScore.length} answers`
-                          : "Score this answer"}
-                  </button>
+                      {scoringTotal > 0 ? `Scoring ${scoringDone}/${scoringTotal}…` : "Saving your answers…"} You can
+                      leave, the score will be saved.
+                    </p>
+                  ) : practiceScoreError ? (
+                    <button
+                      type="button"
+                      onClick={() => startPracticeScoring(practiceAnswers, Promise.resolve(practiceAnswers))}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                    >
+                      Score again
+                    </button>
+                  ) : null}
                   {practiceBatch?.onNext ? (
                     <>
                       <button
                         type="button"
                         onClick={finishResults}
-                        disabled={practiceScoring}
                         className="rounded-lg px-3 py-2 text-sm font-medium text-zinc-600 hover:bg-zinc-100 disabled:opacity-60 dark:text-zinc-300 dark:hover:bg-zinc-800"
                       >
                         Done
@@ -1488,7 +1498,6 @@ export function SpeakingExamRunner({
                           releaseMic();
                           practiceBatch.onNext?.();
                         }}
-                        disabled={practiceScoring}
                         className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
                       >
                         Next question
@@ -1499,7 +1508,6 @@ export function SpeakingExamRunner({
                     <button
                       type="button"
                       onClick={finishResults}
-                      disabled={practiceScoring}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
                     >
                       Done

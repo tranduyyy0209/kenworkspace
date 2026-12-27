@@ -313,7 +313,7 @@ function diaryToLines(html: string): string {
 const MAX_SENTENCE = 220;
 
 /** The sentence around the wrong phrase, cut to a readable length; null when it is not in the text. */
-function sentenceAround(text: string, wrote: string): string | null {
+export function sentenceAround(text: string, wrote: string): string | null {
   const at = locatePhrase(text, wrote);
   if (!at) return null;
   let start = 0;

@@ -49,6 +49,18 @@ const en = {
   cancel: "Cancel",
   clear: "Untick",
   saved: "Saved.",
+
+  // Speaking feedback
+  answerUnscored: "Answered, not scored yet",
+  answerMissing: "No answer",
+  answerUnclear: "Couldn't hear this one, say it again",
+  yourAnswer: "You said:",
+  betterAnswer: "Better:",
+  scoreAnswers: "Score {n} saved answers",
+  scoringNow: "Scoring {done}/{total}…",
+  scoreFailed: "Some answers couldn't be scored. Try again.",
+  feedbackFailed: "Couldn't load the feedback.",
+
   saveFailed: "Couldn't save.",
 
   err_unauthorized: "Please log in.",
@@ -100,6 +112,17 @@ const vi: Record<ProgressKey, string> = {
   cancel: "Huỷ",
   clear: "Bỏ tick",
   saved: "Đã lưu.",
+
+  answerUnscored: "Đã trả lời, chưa chấm",
+  answerMissing: "Chưa trả lời",
+  answerUnclear: "Không nghe rõ, nói lại câu này nhé",
+  yourAnswer: "Bạn nói:",
+  betterAnswer: "Nói hay hơn:",
+  scoreAnswers: "Chấm {n} câu đã lưu",
+  scoringNow: "Đang chấm {done}/{total}…",
+  scoreFailed: "Có câu chưa chấm được. Thử lại nhé.",
+  feedbackFailed: "Không tải được nhận xét.",
+
   saveFailed: "Không lưu được.",
 
   err_unauthorized: "Bạn cần đăng nhập.",

@@ -50,6 +50,7 @@ const MISTAKE_API_ERRORS = {
   question_missing_info: "Missing question details.",
   no_answer_key: "The app has no answer key for this question.",
   question_load_failed: "Couldn't load the question.",
+  no_speech: "No clear speech in the recording.",
   file_required: "Choose an Excel file to import.",
   file_too_large: "File too large (max 5 MB).",
   file_unreadable: "Couldn't read the file. Choose an .xlsx file.",

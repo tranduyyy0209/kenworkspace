@@ -1,106 +1,94 @@
 "use client";
 
 import type { WritingBandSnapshot } from "@/lib/writing-band-history";
-import {
-  AlertCircle,
-  BookOpenCheck,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Lightbulb,
-  ListChecks,
-  ListTree,
-  Loader2,
-  PencilLine,
-  Sparkles,
-} from "lucide-react";
+import { AlertCircle, ChevronDown, Lightbulb, Loader2 } from "lucide-react";
 import { useState } from "react";
 import {
   formatIeltsBand,
-  type WritingFeedbackCriterion,
   type WritingFeedbackResult,
+  type WritingFix,
 } from "@/lib/ielts-writing-feedback";
+import { diffSentences } from "@/lib/sentence-diff";
+import { AutoTextarea } from "@/components/ielts/mistakes/mistake-ui";
 import type { TranslationKey } from "@/lib/i18n";
 
-const PARAGRAPH_COMMENT_KEYS: {
-  id: keyof WritingFeedbackResult["paragraph_feedback"][number]["comments"];
-  labelKey: TranslationKey;
-}[] = [
-  { id: "task", labelKey: "writingFeedbackCommentTask" },
-  { id: "coherence", labelKey: "writingFeedbackCommentCoherence" },
-  { id: "grammar", labelKey: "writingFeedbackCommentGrammar" },
-  { id: "lexical", labelKey: "writingFeedbackCommentLexical" },
-];
-
-function ParagraphFeedbackCard({
-  data,
-  t,
-}: {
-  data: WritingFeedbackResult["paragraph_feedback"][number];
-  t: (key: TranslationKey) => string;
-}) {
-  const [open, setOpen] = useState(true);
-  return (
-    <div className="rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-800/60">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
-      >
-        <span className="text-xs font-semibold uppercase tracking-wide text-zinc-700 dark:text-zinc-200">
-          {data.label}
-        </span>
-        {open ? (
-          <ChevronUp className="h-4 w-4 shrink-0 text-zinc-400" />
-        ) : (
-          <ChevronDown className="h-4 w-4 shrink-0 text-zinc-400" />
-        )}
-      </button>
-      {open ? (
-        <div className="space-y-3 border-t border-zinc-100 px-4 pb-4 pt-3 dark:border-zinc-800">
-          {data.original ? (
-            <p className="border-l-2 border-zinc-300 pl-3 text-sm italic text-zinc-600 dark:border-zinc-600 dark:text-zinc-400">
-              &ldquo;{data.original}&rdquo;
-            </p>
-          ) : null}
-          <ul className="space-y-1.5 text-sm text-zinc-700 dark:text-zinc-300">
-            {PARAGRAPH_COMMENT_KEYS.map(({ id, labelKey }) =>
-              data.comments[id] ? (
-                <li key={id}>
-                  <span className="font-medium text-zinc-900 dark:text-zinc-100">
-                    {t(labelKey)}:{" "}
-                  </span>
-                  {data.comments[id]}
-                </li>
-              ) : null,
-            )}
-          </ul>
-          {data.rewrite ? (
-            <div className="rounded-lg bg-emerald-50/70 p-3 dark:bg-emerald-950/25">
-              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-400">
-                {t("writingFeedbackParagraphRewrite")}
-              </p>
-              <p className="text-sm leading-relaxed text-zinc-800 dark:text-zinc-200">
-                {data.rewrite}
-              </p>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
-  );
+/** Feedback saved before 2026-12-26 has a longer list of `edits`: its first ones, in the new shape. */
+function fixesOf(feedback: WritingFeedbackResult): WritingFix[] {
+  if (feedback.fixes) return feedback.fixes;
+  return (feedback.edits ?? [])
+    .slice(0, 3)
+    .map((e) => ({ quote: e.quote, wrong: "", correct: e.suggestion, why: e.issue }));
 }
 
-const FOCUS_LABEL: Record<
-  WritingFeedbackResult["edits"][number]["focus"],
-  TranslationKey
-> = {
-  task: "writingFeedbackFocusTask",
-  cohesion: "writingFeedbackFocusCohesion",
-  vocabulary: "writingFeedbackFocusVocabulary",
-  grammar: "writingFeedbackFocusGrammar",
-  naturalness: "writingFeedbackFocusNaturalness",
-};
+/** One mistake: the sentence and the rule first, the correction only after a try. */
+function FixCard({
+  fix,
+  index,
+  compare,
+  t,
+}: {
+  fix: WritingFix;
+  index: number;
+  /** `correct` is the whole sentence, so its new words can be marked. */
+  compare: boolean;
+  t: (key: TranslationKey) => string;
+}) {
+  const [attempt, setAttempt] = useState("");
+  const [shown, setShown] = useState(false);
+  const at = fix.wrong ? fix.quote.indexOf(fix.wrong) : -1;
+  return (
+    <li className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-800/60">
+      <p className="text-base leading-relaxed text-zinc-900 dark:text-zinc-100">
+        <span className="mr-2 font-semibold text-zinc-400">{index + 1}.</span>
+        {at >= 0 ? (
+          <>
+            {fix.quote.slice(0, at)}
+            <mark className="rounded bg-rose-100 px-0.5 text-rose-900 dark:bg-rose-500/25 dark:text-rose-100">
+              {fix.wrong}
+            </mark>
+            {fix.quote.slice(at + fix.wrong.length)}
+          </>
+        ) : (
+          fix.quote
+        )}
+      </p>
+      <p className="mt-1.5 text-sm text-zinc-600 dark:text-zinc-400">{fix.why}</p>
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start">
+        <AutoTextarea
+          value={attempt}
+          onChange={(e) => setAttempt(e.target.value)}
+          placeholder={t("writingFeedbackTryPlaceholder")}
+          aria-label={t("writingFeedbackTryPlaceholder")}
+          maxHeight={2000}
+        />
+        {shown ? null : (
+          <button
+            type="button"
+            onClick={() => setShown(true)}
+            className="shrink-0 rounded-xl border border-zinc-200 px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          >
+            {t("writingFeedbackShowAnswer")}
+          </button>
+        )}
+      </div>
+      {shown ? (
+        <p className="mt-3 rounded-lg bg-emerald-50/70 px-3 py-2 text-base leading-relaxed text-zinc-800 dark:bg-emerald-950/25 dark:text-zinc-200">
+          {compare
+            ? diffSentences(fix.quote, fix.correct).after.map((w, i) => (
+                <span
+                  key={i}
+                  className={w.changed ? "font-semibold text-emerald-700 dark:text-emerald-300" : undefined}
+                >
+                  {i ? " " : ""}
+                  {w.text}
+                </span>
+              ))
+            : fix.correct}
+        </p>
+      ) : null}
+    </li>
+  );
+}
 
 const CRITERION_KEYS: {
   id: keyof WritingFeedbackResult["criteria"];
@@ -135,76 +123,6 @@ function BandPill({ band, large }: { band: number; large?: boolean }) {
     >
       {formatIeltsBand(band)}
     </span>
-  );
-}
-
-function CriterionBlock({
-  title,
-  data,
-  t,
-}: {
-  title: string;
-  data: WritingFeedbackCriterion;
-  t: (key: TranslationKey) => string;
-}) {
-  const [open, setOpen] = useState(true);
-  return (
-    <div className="rounded-xl border border-zinc-200/90 bg-white dark:border-zinc-700 dark:bg-zinc-900/80">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
-      >
-        <span className="min-w-0 flex-1 text-sm font-semibold text-zinc-800 dark:text-zinc-100">
-          {title}
-        </span>
-        <span className="flex shrink-0 items-center gap-2">
-          <BandPill band={data.band} />
-          {open ? (
-            <ChevronUp className="h-4 w-4 text-zinc-400" />
-          ) : (
-            <ChevronDown className="h-4 w-4 text-zinc-400" />
-          )}
-        </span>
-      </button>
-      {open ? (
-        <div className="space-y-3 border-t border-zinc-100 px-4 pb-4 pt-3 dark:border-zinc-800">
-          <p className="text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
-            {data.summary}
-          </p>
-          {data.strengths.length > 0 ? (
-            <div>
-              <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
-                {t("writingFeedbackStrengths")}
-              </p>
-              <ul className="space-y-1 text-sm text-zinc-600 dark:text-zinc-400">
-                {data.strengths.map((s, i) => (
-                  <li key={i} className="flex gap-2">
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                    <span>{s}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {data.to_improve.length > 0 ? (
-            <div>
-              <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-amber-800 dark:text-amber-400">
-                {t("writingFeedbackToImprove")}
-              </p>
-              <ul className="space-y-1 text-sm text-zinc-600 dark:text-zinc-400">
-                {data.to_improve.map((s, i) => (
-                  <li key={i} className="flex gap-2">
-                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
-                    <span>{s}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
   );
 }
 
@@ -282,6 +200,8 @@ export function WritingFeedbackPanel({
   t: (key: TranslationKey) => string;
 }) {
   const previous = history && history.length >= 2 ? history[history.length - 2] : undefined;
+  const [showEssay, setShowEssay] = useState(false);
+  const fixes = fixesOf(feedback);
   return (
     <div
       className="mt-4 space-y-4 rounded-2xl border border-amber-200/80 bg-gradient-to-b from-amber-50/90 to-white p-4 shadow-sm dark:border-amber-900/50 dark:from-amber-950/30 dark:to-zinc-900"
@@ -297,9 +217,6 @@ export function WritingFeedbackPanel({
           <div>
             <p className="text-sm font-semibold text-amber-950 dark:text-amber-100">
               {t("writingFeedbackTitle").replace("{task}", String(task))}
-            </p>
-            <p className="mt-0.5 text-xs leading-relaxed text-amber-900/80 dark:text-amber-200/80">
-              {t("writingFeedbackDisclaimer")}
             </p>
           </div>
         </div>
@@ -335,9 +252,6 @@ export function WritingFeedbackPanel({
             <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
               {t("writingFeedbackOverallBand")} <BandDelta now={feedback.overall_band} before={previous?.overall} />
             </p>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              {t("writingFeedbackOverallBandHint")}
-            </p>
           </div>
         </div>
         <div className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-4">
@@ -359,184 +273,45 @@ export function WritingFeedbackPanel({
         </div>
       </div>
 
-      {history ? <BandTrend history={history} t={t} /> : null}
+      {feedback.main_issue ? (
+        <p className="text-base font-medium leading-relaxed text-zinc-900 dark:text-zinc-100">
+          {feedback.main_issue}
+        </p>
+      ) : null}
 
-      <div className="grid gap-2 sm:grid-cols-2">
-        {CRITERION_KEYS.map((c) => (
-          <CriterionBlock
-            key={c.id}
-            title={t(
-              task === 1 && c.task1Key ? c.task1Key : c.titleKey,
-            )}
-            data={feedback.criteria[c.id]}
-            t={t}
-          />
-        ))}
-      </div>
-
-      {(feedback.paragraph_feedback ?? []).length > 0 ? (
+      {fixes.length > 0 ? (
         <div>
-          <div className="mb-2 flex items-center gap-2">
-            <ListTree className="h-4 w-4 text-zinc-500" />
-            <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">
-              {t("writingFeedbackParagraphTitle")}
-            </h3>
-          </div>
-          <div className="space-y-2">
-            {(feedback.paragraph_feedback ?? []).map((p, i) => (
-              <ParagraphFeedbackCard key={i} data={p} t={t} />
-            ))}
-          </div>
-        </div>
-      ) : null}
-
-      {feedback.structure_guide ? (
-        <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-800/40">
-          <div className="mb-2 flex items-center gap-2">
-            <ListTree className="h-4 w-4 text-zinc-500" />
-            <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">
-              {t("writingFeedbackStructureTitle")}
-            </h3>
-          </div>
-          <p className="mb-3 inline-block rounded-md bg-zinc-100 px-2 py-1 text-xs font-medium text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200">
-            {feedback.structure_guide.task_type}
-          </p>
-          {feedback.structure_guide.key_tips.length > 0 ? (
-            <ul className="mb-3 space-y-1.5 text-sm text-zinc-700 dark:text-zinc-300">
-              {feedback.structure_guide.key_tips.map((tip, i) => (
-                <li key={i} className="flex gap-2">
-                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-zinc-400" />
-                  <span>{tip}</span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {feedback.structure_guide.outline.length > 0 ? (
-            <ol className="space-y-2.5">
-              {feedback.structure_guide.outline.map((step, i) => (
-                <li
-                  key={i}
-                  className="rounded-lg border border-zinc-100 bg-zinc-50 p-3 dark:border-zinc-700 dark:bg-zinc-900/50"
-                >
-                  <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                    {step.section}
-                  </p>
-                  <p className="mt-0.5 text-sm text-zinc-700 dark:text-zinc-300">
-                    {step.guidance}
-                  </p>
-                  {step.sample_sentence ? (
-                    <p className="mt-1.5 border-l-2 border-zinc-300 pl-3 text-sm italic text-zinc-600 dark:border-zinc-600 dark:text-zinc-400">
-                      &ldquo;{step.sample_sentence}&rdquo;
-                    </p>
-                  ) : null}
-                </li>
-              ))}
-            </ol>
-          ) : null}
-        </div>
-      ) : null}
-
-      {(feedback.vocabulary ?? []).length > 0 ? (
-        <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-800/40">
-          <div className="mb-2 flex items-center gap-2">
-            <BookOpenCheck className="h-4 w-4 text-zinc-500" />
-            <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">
-              {t("writingFeedbackVocabTitle")}
-            </h3>
-          </div>
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {(feedback.vocabulary ?? []).map((v, i) => (
-              <li
-                key={i}
-                className="rounded-lg border border-zinc-100 bg-zinc-50 p-3 dark:border-zinc-700 dark:bg-zinc-900/50"
-              >
-                <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                  {v.word}{" "}
-                  <span className="text-xs font-normal italic text-zinc-500 dark:text-zinc-400">
-                    ({v.word_type})
-                  </span>
-                </p>
-                <p className="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">
-                  {v.definition}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      {feedback.edits.length > 0 ? (
-        <div>
-          <div className="mb-2 flex items-center gap-2">
-            <PencilLine className="h-4 w-4 text-zinc-500" />
-            <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">
-              {t("writingFeedbackEditsTitle")}
-            </h3>
-          </div>
-          <ul className="space-y-3">
-            {feedback.edits.map((edit, i) => (
-              <li
-                key={i}
-                className="rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-700 dark:bg-zinc-800/60"
-              >
-                <span className="mb-2 inline-block rounded-md bg-zinc-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300">
-                  {t(FOCUS_LABEL[edit.focus])}
-                </span>
-                {edit.quote ? (
-                  <p className="mb-2 border-l-2 border-zinc-300 pl-3 text-sm italic text-zinc-600 dark:border-zinc-600 dark:text-zinc-400">
-                    &ldquo;{edit.quote}&rdquo;
-                  </p>
-                ) : null}
-                <p className="text-sm text-zinc-700 dark:text-zinc-300">
-                  <span className="font-medium text-zinc-900 dark:text-zinc-100">
-                    {t("writingFeedbackIssue")}:{" "}
-                  </span>
-                  {edit.issue}
-                </p>
-                <p className="mt-1.5 text-sm text-zinc-700 dark:text-zinc-300">
-                  <span className="font-medium text-emerald-800 dark:text-emerald-400">
-                    {t("writingFeedbackSuggestion")}:{" "}
-                  </span>
-                  {edit.suggestion}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      {feedback.next_steps.length > 0 ? (
-        <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-800/40">
-          <div className="mb-2 flex items-center gap-2">
-            <ListChecks className="h-4 w-4 text-zinc-500" />
-            <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">
-              {t("writingFeedbackNextSteps")}
-            </h3>
-          </div>
-          <ol className="list-decimal space-y-1.5 pl-5 text-sm text-zinc-700 dark:text-zinc-300">
-            {feedback.next_steps.map((step, i) => (
-              <li key={i}>{step}</li>
+          <h3 className="mb-2 text-sm font-semibold text-zinc-800 dark:text-zinc-100">
+            {t("writingFeedbackFixesTitle")}
+          </h3>
+          <ol className="space-y-2">
+            {fixes.map((fix, i) => (
+              <FixCard key={`${i}-${fix.quote}`} fix={fix} index={i} compare={Boolean(feedback.fixes)} t={t} />
             ))}
           </ol>
         </div>
       ) : null}
 
       {feedback.improved_answer?.trim() ? (
-        <div className="rounded-xl border border-emerald-200/90 bg-emerald-50/60 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/25">
-          <div className="mb-2 flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
-            <h3 className="text-sm font-semibold text-emerald-950 dark:text-emerald-100">
-              {t("writingFeedbackImprovedAnswer")}
-            </h3>
-          </div>
-          <p className="mb-2 text-xs text-emerald-900/80 dark:text-emerald-200/80">
-            {t("writingFeedbackImprovedAnswerHint")}
-          </p>
-          <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-800 dark:text-zinc-200">
-            {feedback.improved_answer.trim()}
-          </p>
+        <div>
+          <button
+            type="button"
+            onClick={() => setShowEssay((v) => !v)}
+            aria-expanded={showEssay}
+            className="flex items-center gap-1 text-sm font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+          >
+            {t("writingFeedbackImprovedAnswer")}
+            <ChevronDown className={`h-4 w-4 transition ${showEssay ? "rotate-180" : ""}`} />
+          </button>
+          {showEssay ? (
+            <p className="mt-2 whitespace-pre-wrap rounded-xl border border-zinc-200 bg-white p-4 text-base leading-relaxed text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-200">
+              {feedback.improved_answer.trim()}
+            </p>
+          ) : null}
         </div>
       ) : null}
+
+      {history ? <BandTrend history={history} t={t} /> : null}
     </div>
   );
 }
