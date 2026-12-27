@@ -18,6 +18,13 @@ npm run start        # Start production server
 
 No test suite exists in this repo.
 
+## Paid APIs: ask first
+
+- Never call a paid API (OpenAI: scoring, transcription, gpt-audio, model comparisons) to test, benchmark or tune something without asking Ken first. This includes tests that go through the app's own routes or a dev server.
+- Ask with the number of calls and the estimated cost in USD, then wait for a clear yes. A yes covers only that run.
+- Test with a fake OpenAI client or saved replies first.
+- Never raise, bypass or turn off the daily cap (`OPENAI_DAILY_BUDGET_USD`, default $3) without a yes. Ken's own practice uses the same cap.
+
 ## Stack
 
 - **Next.js 16** (App Router, Server Components by default), **React 19**, **TypeScript 5** (strict)
