@@ -117,29 +117,6 @@ export function computeListeningBandFromAnswers(
   };
 }
 
-async function getListeningProgressList(): Promise<ListeningProgressEntry[]> {
-  try {
-    const res = await authFetch("/api/listening/progress");
-    if (!res.ok) return [];
-    const data = await res.json();
-    if (!Array.isArray(data)) return [];
-    return data as ListeningProgressEntry[];
-  } catch {
-    return [];
-  }
-}
-
-export async function getListeningProgressMap(): Promise<
-  Map<string, ListeningProgressEntry>
-> {
-  const list = await getListeningProgressList();
-  const map = new Map<string, ListeningProgressEntry>();
-  for (const row of list) {
-    map.set(`${row.setId}:${row.testId}`, row);
-  }
-  return map;
-}
-
 type UpsertListeningProgressInput = {
   setId: string;
   testId: string;

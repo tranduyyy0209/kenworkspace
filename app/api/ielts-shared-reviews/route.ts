@@ -101,7 +101,8 @@ export async function GET(req: Request) {
     if (error) throw error;
 
     let highlights = parseHighlights(row?.highlights);
-    if (highlights.length === 0) {
+    // Only when nothing was ever saved here (an emptied list stays empty).
+    if (!row) {
       highlights = await migrateLegacyHighlights(
         db,
         examType as ExamType,

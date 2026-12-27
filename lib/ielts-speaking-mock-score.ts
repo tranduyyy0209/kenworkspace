@@ -2,6 +2,7 @@ import {
   formatIeltsBand,
   type SpeakingFeedbackResult,
   type SpeakingPart,
+  type SpeakingRewrite,
   type SpeakingCriteriaBandAverages,
   averageCriteriaBandsFromFeedbacks,
   overallBandFromParts,
@@ -28,6 +29,8 @@ export type MockScoredQuestion = {
   questionText: string;
   transcript: string;
   overall_band?: number;
+  /** From score-mock; `feedback` is this plus the bands of the part. */
+  rewrite?: SpeakingRewrite;
   feedback?: SpeakingFeedbackResult;
   fluency?: SpeakingFluencyMetrics;
   shareId?: string;

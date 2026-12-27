@@ -6,11 +6,10 @@
  *
  * IELTS (2026-12-16), every task a single tick, done when a part is ticked in
  * IELTS → Progress (Mistake log ticks itself when today's share is cleared):
- * - every day: Mistake log (~15–20 min)
+ * - every day: Mistake log, with Speaking and Writing mistakes (~20–25 min)
  * - Mon–Fri: Reading, 1 passage (~20 min); Reading is the weakest skill
  * - Mon/Wed/Fri: Listening, 1 part (~10 min); already the strongest skill
  * - every day: Speaking, 1 part (~5 min; since 2026-12-28, before that Tue/Thu + weekend)
- * - every day: Speaking mistakes said again (~3 min; since 2026-12-28)
  * - weekend: Writing, Sat Task 1, Sun Task 2
  * About 45–50 minutes of IELTS a day. Sunday: Plan week.
  */
@@ -31,8 +30,6 @@ const DAILY_TASK_WEEKDAYS: Record<string, readonly number[]> = {
  */
 const PAST_WEEKDAYS: Record<string, { until: string; days: readonly number[] }> = {
   ielts_speaking_practice: { until: "2026-12-28", days: [2, 4, 6, 0] },
-  // New on that day.
-  ielts_speaking_redo: { until: "2026-12-28", days: [] },
 };
 
 /** Weekday (0 = Sunday) of a `YYYY-MM-DD` calendar date. */

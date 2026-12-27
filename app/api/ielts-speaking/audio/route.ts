@@ -87,6 +87,10 @@ function audioErrorResponse(err: unknown): NextResponse {
       { status: 422 },
     );
   }
+  // Before the /openai/ check below: its message also names OpenAI, and "record again" cannot help.
+  if (isOpenAiBudgetExceededError(err)) {
+    return NextResponse.json(openAiBudgetErrorResponse(err), { status: 429 });
+  }
   if (isTranscriptionError(err) || /openai|api key|rate limit|insufficient_quota/i.test(msg)) {
     return NextResponse.json(
       {
@@ -95,9 +99,6 @@ function audioErrorResponse(err: unknown): NextResponse {
       },
       { status: 422 },
     );
-  }
-  if (isOpenAiBudgetExceededError(err)) {
-    return NextResponse.json(openAiBudgetErrorResponse(err), { status: 429 });
   }
   return NextResponse.json(
     { error: "Could not process audio. Try again.", code: "processing_failed", detail: msg.slice(0, 200) },
@@ -265,14 +266,36 @@ export async function POST(req: Request) {
           { status: 400 },
         );
       }
-      await assertOpenAiBudget(req, estimateWhisperCostUsd(durationSec));
-      const openai = createOpenAI({ apiKey });
-      const whisperFile = whisperFileFromBuffer(buffer, ext, contentType);
-      const transcribed = await transcribeSpeakingAudio(
-        openai,
-        whisperFile,
-        durationSec,
-      );
+      const transcribed = await (async () => {
+        await assertOpenAiBudget(req, estimateWhisperCostUsd(durationSec));
+        const whisperFile = whisperFileFromBuffer(buffer, ext, contentType);
+        return transcribeSpeakingAudio(createOpenAI({ apiKey }), whisperFile, durationSec);
+      })().catch((err: unknown) => {
+        // Nothing (in English) was said: there is no answer to keep.
+        if (!persist || err instanceof SpeakingNoSpeechError || err instanceof SpeakingNonEnglishError) throw err;
+        console.error("ielts-speaking/audio transcription:", err);
+        return { failure: err };
+      });
+      if ("failure" in transcribed) {
+        // The recording is kept: scoring hears it again, nothing has to be said twice.
+        const kept = await tryPersistRecording({
+          questionId,
+          questionText,
+          part,
+          topicName,
+          clipText: "",
+          audioPath: buildAudioStoragePath(questionId, ext),
+          buffer,
+          contentType,
+          durationSec,
+          replacePrevious,
+        });
+        const failed = audioErrorResponse(transcribed.failure);
+        return NextResponse.json(
+          { ...((await failed.json()) as object), audioPath: kept.audioPath, shareId: kept.shareId },
+          { status: failed.status },
+        );
+      }
       clipText = transcribed.text;
       durationSec = transcribed.durationSec;
       speech = transcribed.speech;

@@ -1,16 +1,16 @@
 import type { IeltsHubSkill, IeltsHubViewMode } from "@/lib/ielts-hub-types";
-import type { WritingTask1TypeId, WritingTask2TopicId } from "@/lib/writing-hub-metadata";
-import { WRITING_TASK1_TYPES, WRITING_TASK2_TOPICS } from "@/lib/writing-hub-metadata";
+import type { WritingTask1TypeId, WritingTask2TopicId } from "@/lib/writing-hub-options";
+import { WRITING_TASK1_TYPES, WRITING_TASK2_TOPICS } from "@/lib/writing-hub-options";
 import type {
   SpeakingPart1TopicId,
   SpeakingPart2TypeId,
   SpeakingPart3TopicId,
-} from "@/lib/speaking-hub-metadata";
+} from "@/lib/speaking-hub-options";
 import {
   SPEAKING_PART1_TOPICS,
   SPEAKING_PART2_TYPES,
   SPEAKING_PART3_TOPICS,
-} from "@/lib/speaking-hub-metadata";
+} from "@/lib/speaking-hub-options";
 import { parseReadingQtParam, formatReadingQtParam } from "@/lib/reading-hub-question-groups";
 
 type HubReadingListeningState = {

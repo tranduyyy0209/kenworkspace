@@ -79,6 +79,8 @@ type UploadTarget = { mode: "create" } | { mode: "replace"; doc: KbDocument };
 type SavedDoc = KbDocument & { indexWarning?: string | null };
 
 const HIGHLIGHT_NAME = "kb-source";
+/** Passage cited by the AI answer. Here and not in globals.css: Turbopack cannot read ::highlight(). */
+const HIGHLIGHT_CSS = `::highlight(${HIGHLIGHT_NAME}){background-color:rgb(253 224 71/.7);color:inherit}.dark ::highlight(${HIGHLIGHT_NAME}){background-color:rgb(161 98 7/.7)}`;
 /** `source_note` of documents written by hand in the app (vs converted from a file). */
 const KB_MANUAL_NOTE = "Soạn tay";
 const CHAT_STORAGE_KEY = "kb-ask-chat-v1";
@@ -537,6 +539,7 @@ export function KbPageClient() {
     <div
       className={`mx-auto flex w-full flex-1 gap-0 md:gap-6 md:px-6 md:py-6 ${scriptOpen ? "max-w-[100rem]" : "max-w-7xl"}`}
     >
+      <style>{HIGHLIGHT_CSS}</style>
       {/* Sidebar list */}
       <aside
         className={`${showDetailOnMobile ? "hidden" : "flex"} ${listHidden ? "md:hidden" : "md:flex"} ${scriptOpen ? "lg:order-2" : ""} w-full flex-col gap-3 p-4 md:w-80 md:shrink-0 md:p-0`}

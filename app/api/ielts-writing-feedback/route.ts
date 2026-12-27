@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { logWritingMistakes } from "@/lib/diary-mistakes/server";
+import { getAuthUser } from "@/lib/get-auth-user";
 import { requireOpenAiUser } from "@/lib/require-openai-user";
 import type OpenAI from "openai";
 import { createOpenAI } from "@/lib/openai-client";
@@ -9,10 +11,22 @@ import {
   writingBandsLookUniformlyScored,
   writingFeedbackRequestSchema,
   writingFeedbackWordCount,
+  type WritingFix,
 } from "@/lib/ielts-writing-feedback";
 import { requestWritingFeedback } from "@/lib/ielts-writing-score.server";
 
 export const maxDuration = 60;
+
+/** The mistakes go to the Mistake log. A failure never costs the learner the feedback. */
+async function logMistakes(req: Request, fixes: WritingFix[] | undefined): Promise<number> {
+  try {
+    const learner = await getAuthUser(req);
+    return learner && fixes?.length ? await logWritingMistakes(learner.id, fixes) : 0;
+  } catch (e) {
+    console.error("writing mistakes", e);
+    return 0;
+  }
+}
 
 export async function POST(req: Request) {
   const openAiUser = await requireOpenAiUser(req);
@@ -85,6 +99,7 @@ export async function POST(req: Request) {
       essay,
     );
 
+    const mistakesLogged = await logMistakes(req, feedback.fixes);
     const uniformBands = writingBandsLookUniformlyScored(feedback.criteria);
 
     return NextResponse.json({
@@ -94,6 +109,7 @@ export async function POST(req: Request) {
       usedImage: task === 1 && Boolean(imageUrl),
       uniformBands,
       bandsRescored,
+      mistakesLogged,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -115,6 +131,7 @@ export async function POST(req: Request) {
           feedback,
           usedImage: false,
           imageFallback: true,
+          mistakesLogged: await logMistakes(req, feedback.fixes),
         });
       } catch {
         /* fall through */

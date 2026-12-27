@@ -11,7 +11,6 @@ import {
     type ReactNode,
 } from "react";
 import { authFetch } from "@/lib/auth-context";
-import { WATCH_PROVIDER_PIN_KEY } from "@/lib/route-provider-pins";
 import { MEETS_ROOM_NAME_RE } from "@/lib/meets-recent-rooms";
 
 type WatchPartySession = {
@@ -55,12 +54,6 @@ export function WatchPartyProvider({ children }: { children: ReactNode }) {
         setSession(null);
         setConnecting(false);
         setError(null);
-        try {
-            sessionStorage.removeItem(WATCH_PROVIDER_PIN_KEY);
-            window.dispatchEvent(new Event("watch-provider-unpin"));
-        } catch {
-            /* ignore */
-        }
     }, []);
 
     const requestJoin = useCallback(
@@ -136,12 +129,6 @@ export function WatchPartyProvider({ children }: { children: ReactNode }) {
 
     useEffect(() => {
         if (session?.token && MEETS_ROOM_NAME_RE.test(session.displayName)) {
-            try {
-                sessionStorage.setItem(WATCH_PROVIDER_PIN_KEY, "1");
-                window.dispatchEvent(new Event("watch-provider-pin"));
-            } catch {
-                /* ignore */
-            }
         }
     }, [session]);
 

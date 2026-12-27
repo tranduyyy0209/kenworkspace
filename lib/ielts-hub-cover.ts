@@ -18,24 +18,3 @@ function hashSeed(text: string): number {
 export function ieltsHubCoverGradient(seed: string): string {
   return GRADIENTS[hashSeed(seed) % GRADIENTS.length]!;
 }
-
-export function ieltsHubCoverInitial(title: string): string {
-  const cleaned = title.replace(/^\[[^\]]+\]\s*-\s*/, "").trim();
-  const ch = cleaned.charAt(0).toUpperCase();
-  return ch || "?";
-}
-
-/** Passage/part badge colors — YouPass-style on cover art only. */
-const IELTS_HUB_PART_BADGE_CLASS: Record<number, string> = {
-  1: "bg-orange-500 text-white",
-  2: "bg-sky-600 text-white",
-  3: "bg-violet-600 text-white",
-  4: "bg-emerald-600 text-white",
-};
-
-export function ieltsHubPartBadgeClass(part: number): string {
-  return (
-    IELTS_HUB_PART_BADGE_CLASS[part] ??
-    "bg-zinc-600 text-white"
-  );
-}

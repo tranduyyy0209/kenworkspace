@@ -1,6 +1,7 @@
 /**
- * Diary mistakes: wrong phrases from the user's own diary, retyped in the
- * Mistake log until they are right twice. Types, grading and schedule, shared
+ * Diary mistakes: wrong phrases from the user's own diary, and since 2026-12-27
+ * from scored IELTS Writing essays (`source`), retyped in the Mistake log until
+ * they are right twice. Types, grading and schedule, shared
  * by the API and the UI.
  */
 import { addCalendarDaysYmd, appLocalDateYmd } from "@/lib/app-timezone";
@@ -10,10 +11,11 @@ export type DiaryMistakeKind = (typeof DIARY_MISTAKE_KINDS)[number];
 
 export type DiaryMistake = {
   id: string;
+  source: "diary" | "writing";
   wrote: string;
   correct: string;
   alsoAccept: string[];
-  /** The diary sentence; holds `wrote` word for word ("" when unknown). */
+  /** The sentence it was in; holds `wrote` word for word ("" when unknown). */
   sentence: string;
   /** Shown on request before answering: does not give the answer away ("" when there is none). */
   hint: string;
@@ -30,6 +32,7 @@ export type DiaryMistake = {
 
 /** Sentences a day (~30 s each). */
 export const DIARY_MISTAKE_DAILY_LIMIT = 8;
+export const WRITING_MISTAKE_DAILY_LIMIT = 5;
 /** Right this many times in a row = done. */
 export const DIARY_MISTAKE_DONE_STREAK = 2;
 /** Days between the first right answer and the second. */
@@ -199,12 +202,19 @@ export function isDiaryMistakeDue(m: DiaryMistake, now = Date.now()): boolean {
   return !m.masteredAt && Date.parse(m.dueAt) <= now;
 }
 
-/** Today's order: second round first, then what keeps coming back, then the newest. */
-export function compareDueDiaryMistakes(a: DiaryMistake, b: DiaryMistake): number {
-  return (
-    b.streak - a.streak ||
-    b.seenCount - a.seenCount ||
-    (b.diaryDate ?? "").localeCompare(a.diaryDate ?? "") ||
-    a.id.localeCompare(b.id)
-  );
+/**
+ * What is due, in today's order: the ones never practised, the latest diary day first; then the
+ * ones not seen for longest, so nothing comes back day after day.
+ */
+export function orderDueDiaryMistakes(items: DiaryMistake[], now = Date.now()): DiaryMistake[] {
+  return items
+    .filter((m) => isDiaryMistakeDue(m, now))
+    .sort(
+      (a, b) =>
+        Number(Boolean(a.lastAt)) - Number(Boolean(b.lastAt)) ||
+        (a.lastAt ?? "").localeCompare(b.lastAt ?? "") ||
+        (b.diaryDate ?? "").localeCompare(a.diaryDate ?? "") ||
+        b.seenCount - a.seenCount ||
+        a.id.localeCompare(b.id),
+    );
 }

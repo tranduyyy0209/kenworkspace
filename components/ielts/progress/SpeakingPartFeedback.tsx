@@ -11,7 +11,7 @@ import {
   type SpeakingFeedbackResult,
   type SpeakingPart,
 } from "@/lib/ielts-speaking-feedback";
-import { logSpeakingMistakes, recordSpeakingResult } from "@/lib/ielts-speaking-score-job";
+import { isSpeakingAnswerScoring, logSpeakingMistakes, recordSpeakingResult } from "@/lib/ielts-speaking-score-job";
 import type { SpeakingPartQuestionResult, SpeakingPartResult } from "@/lib/speaking-part-result";
 import { btnSecondary } from "@/components/ielts/mistakes/mistake-ui";
 import { useProgressT } from "@/components/ielts/progress/progress-i18n";
@@ -125,7 +125,8 @@ export function SpeakingPartFeedback({
     void load();
   }, [load]);
 
-  const unscored = data?.questions.filter((q) => q.unscored) ?? [];
+  // Answers still being scored after leaving the exam are not offered again.
+  const unscored = data?.questions.filter((q) => q.unscored && !isSpeakingAnswerScoring(q.questionId)) ?? [];
 
   const score = async () => {
     setScoreFailed(false);

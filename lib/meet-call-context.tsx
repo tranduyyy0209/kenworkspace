@@ -12,7 +12,6 @@ import {
 } from "react";
 import { authFetch, getAuthToken } from "@/lib/auth-context";
 import { MEETS_ROOM_NAME_RE, rememberMeetRoom } from "@/lib/meets-recent-rooms";
-import { MEET_PROVIDER_PIN_KEY } from "@/lib/route-provider-pins";
 import { getOrCreateGuestIdentity } from "@/lib/guest-identity";
 
 type MeetSession = {
@@ -76,12 +75,6 @@ export function MeetCallProvider({ children }: { children: ReactNode }) {
         setSession(null);
         setConnecting(false);
         setError(null);
-        try {
-            sessionStorage.removeItem(MEET_PROVIDER_PIN_KEY);
-            window.dispatchEvent(new Event("meet-provider-unpin"));
-        } catch {
-            /* ignore */
-        }
     }, []);
 
     const requestJoin = useCallback(
@@ -173,12 +166,6 @@ export function MeetCallProvider({ children }: { children: ReactNode }) {
     useEffect(() => {
         if (session?.token && MEETS_ROOM_NAME_RE.test(session.displayName)) {
             rememberMeetRoom(session.displayName);
-            try {
-                sessionStorage.setItem(MEET_PROVIDER_PIN_KEY, "1");
-                window.dispatchEvent(new Event("meet-provider-pin"));
-            } catch {
-                /* ignore */
-            }
         }
     }, [session]);
 

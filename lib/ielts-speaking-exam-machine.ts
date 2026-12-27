@@ -1,4 +1,4 @@
-import type { SpeakingFeedbackResult } from "@/lib/ielts-speaking-feedback";
+import { withPartBands, type SpeakingFeedbackResult } from "@/lib/ielts-speaking-feedback";
 import { speakingPartWav } from "@/lib/ielts-speaking-wav";
 import type {
   MockScoreAggregate,
@@ -28,6 +28,7 @@ import {
 import {
   examinerIntroScriptForSegment,
   examinerQuestionScriptForSegment,
+  prefetchExaminerScript,
   shouldSkipExaminerIntros,
   speakExaminerScript,
   stopExaminerSpeech,
@@ -576,6 +577,19 @@ export async function runSpeakingExamMachine(
       void playBeep(440, 60, 0.02);
     }
 
+    // The learner is busy now: get the examiner's next lines ready.
+    const nextSeg = segments[i + 1];
+    if (nextSeg && examinerEnabled) {
+      const nextOpts = {
+        practiceOnly: shouldSkipExaminerIntros(segments, {
+          singleQuestionPractice: practiceOnly,
+          playPartIntro: practicePlayPartIntro,
+        }),
+      };
+      prefetchExaminerScript(examinerIntroScriptForSegment(nextSeg, segments, i + 1, nextOpts), examinerVoice);
+      prefetchExaminerScript(examinerQuestionScriptForSegment(nextSeg, segments, i + 1, nextOpts), examinerVoice);
+    }
+
     let turnEndReason: TurnEndReason = "max_time";
 
     if (seg.recordsAudio) {
@@ -932,14 +946,14 @@ const SCORE_MOCK_PARALLEL_CHUNKS = 4;
 
 /**
  * The bands of each part, judged as a whole from the saved answers and the recordings. When that
- * fails the bands of the single answers stay.
+ * fails its answers have no score: they stay "unscored" in Progress and can be scored again.
  */
 async function applyPartBands(
   questions: MockScoredQuestion[],
   locale: "en" | "vi",
   onPartDone: () => void,
 ): Promise<MockScoredQuestion[]> {
-  const scored = questions.filter((q) => q.feedback);
+  const scored = questions.filter((q) => q.rewrite);
   const parts = [...new Set(scored.map((q) => q.part))];
   const bands = new Map<string, Pick<SpeakingFeedbackResult, "overall_band" | "criteria">>();
   await Promise.all(
@@ -969,8 +983,9 @@ async function applyPartBands(
   );
   return questions.map((q) => {
     const partBands = bands.get(q.part);
-    if (!q.feedback || !partBands) return q;
-    return { ...q, overall_band: partBands.overall_band, feedback: { ...q.feedback, ...partBands } };
+    if (!q.rewrite) return q;
+    if (!partBands) return { ...q, error: "score_failed" };
+    return { ...q, overall_band: partBands.overall_band, feedback: withPartBands(q.rewrite, partBands) };
   });
 }
 
@@ -979,6 +994,8 @@ export async function scoreMockQuestionsWithProgress(
   questions: MockScoreQuestionInput[],
   locale: "en" | "vi",
   onProgress: (done: number, total: number) => void,
+  /** True once this take was thrown away: nothing more is sent to be scored. */
+  cancelled: () => boolean = () => false,
 ): Promise<MockScoreAggregate> {
   // Every answer, then every part as a whole.
   const total = questions.length + new Set(questions.map((q) => q.part)).size;
@@ -1030,7 +1047,7 @@ export async function scoreMockQuestionsWithProgress(
 
   let next = 0;
   const worker = async () => {
-    while (next < chunks.length) {
+    while (next < chunks.length && !cancelled()) {
       const chunk = chunks[next++]!;
       await scoreChunk(chunk);
     }
@@ -1043,6 +1060,7 @@ export async function scoreMockQuestionsWithProgress(
   );
 
   const merged = mergeMockScoreResults(questions, byId);
+  if (cancelled()) return aggregateMockScores(merged);
   return aggregateMockScores(
     await applyPartBands(merged, locale, () => {
       done += 1;

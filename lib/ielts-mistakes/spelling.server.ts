@@ -226,6 +226,7 @@ type Row = {
   wrote: string | null;
   box: number;
   streak: number;
+  last_at: string | null;
 };
 
 /** Up to `limit` words due now, each with the sentence (and its audio) it came from when known. */
@@ -233,16 +234,17 @@ export async function dueSpellingItems(userId: string, limit: number): Promise<{
   const nowIso = new Date().toISOString();
   const { data, error, count } = await db()
     .from("ielts_spelling_words")
-    .select("id,word,source,set_id,test_id,question_number,wrote,box,streak", { count: "exact" })
+    .select("id,word,source,set_id,test_id,question_number,wrote,box,streak,last_at", { count: "exact" })
     .eq("user_id", userId)
     .is("mastered_at", null)
     .lte("due_at", nowIso)
     .order("due_at", { ascending: true })
     .limit(200);
   if (error) throw error;
-  // Words from your own tests first, then the common list.
-  const rank = (s: string) => (s === "listening" ? 0 : s === "mistake" ? 1 : 2);
-  const rows = ((data ?? []) as Row[]).sort((a, b) => rank(a.source) - rank(b.source)).slice(0, limit);
+  // Never practised first (own tests before the common list), so old words cannot fill the day;
+  // then reviews, the longest waiting first.
+  const rank = (r: Row) => (r.last_at ? 3 : r.source === "listening" ? 0 : r.source === "mistake" ? 1 : 2);
+  const rows = ((data ?? []) as Row[]).sort((a, b) => rank(a) - rank(b)).slice(0, limit);
 
   const items = await Promise.all(
     rows.map(async (r): Promise<SpellingItem> => {
@@ -264,14 +266,17 @@ export async function dueSpellingItems(userId: string, limit: number): Promise<{
           tightClip: true,
         });
         if (!built) return base;
+        const escaped = r.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        // Only a sentence that has the word in it.
+        const hasWord = new RegExp(`\\b${escaped}\\b`, "i").test(built.evidence);
+        // Right before: only the word is read out. The same question and clip would be
+        // answered from memory, not by spelling.
+        if (r.streak > 0) return hasWord ? { ...base, sentence: built.evidence.slice(0, 400) } : base;
         const withQuestion = {
           ...base,
           question: built.questionText.replace(/_{2,}/g, " ____ ").replace(/\s+/g, " ").trim(),
           label: `${built.testLabel} · Q${r.question_number}`,
         };
-        // Only a sentence that has the word in it.
-        const escaped = r.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        const hasWord = new RegExp(`\\b${escaped}\\b`, "i").test(built.evidence);
         if (!hasWord) return withQuestion;
         return {
           ...withQuestion,
@@ -286,8 +291,10 @@ export async function dueSpellingItems(userId: string, limit: number): Promise<{
   return { items, due: count ?? rows.length };
 }
 
-/** Spaced review: right → later (3 in a row = learnt); wrong → back tomorrow. */
-const SPELLING_INTERVAL_DAYS = [1, 3, 7, 14] as const;
+/** Spaced review: right → later; wrong → again in two days, never the very next day. */
+const SPELLING_INTERVAL_DAYS = [1, 5, 14] as const;
+const SPELLING_WRONG_DAYS = 2;
+/** Right this many times in a row = learnt; a word never spelt wrong needs one less. */
 const SPELLING_MASTER_STREAK = 3;
 
 export async function recordSpelling(userId: string, id: string, correct: boolean): Promise<void> {
@@ -301,17 +308,19 @@ export async function recordSpelling(userId: string, id: string, correct: boolea
   const now = Date.now();
   const box = correct ? Math.min((row.box ?? 0) + 1, SPELLING_INTERVAL_DAYS.length - 1) : 0;
   const streak = correct ? (row.streak ?? 0) + 1 : 0;
-  const days = correct ? SPELLING_INTERVAL_DAYS[box]! : 1;
+  const days = correct ? SPELLING_INTERVAL_DAYS[box]! : SPELLING_WRONG_DAYS;
+  const lapses = (row.lapses ?? 0) + (correct ? 0 : 1);
+  const learnt = streak >= (lapses === 0 ? SPELLING_MASTER_STREAK - 1 : SPELLING_MASTER_STREAK);
   const { error: upErr } = await db()
     .from("ielts_spelling_words")
     .update({
       box,
       streak,
       attempts: (row.attempts ?? 0) + 1,
-      lapses: (row.lapses ?? 0) + (correct ? 0 : 1),
+      lapses,
       last_at: new Date(now).toISOString(),
       due_at: new Date(now + days * DAY_MS).toISOString(),
-      mastered_at: streak >= SPELLING_MASTER_STREAK ? new Date(now).toISOString() : null,
+      mastered_at: learnt ? new Date(now).toISOString() : null,
     })
     .eq("user_id", userId)
     .eq("id", id);

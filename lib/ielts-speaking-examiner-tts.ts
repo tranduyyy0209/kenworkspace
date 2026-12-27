@@ -9,6 +9,7 @@ import {
   resolveBrowserSpeechVoice,
 } from "@/lib/tts-voice-preference";
 import { kokoroTtsSupported, speakKokoro, stopKokoroSpeech, warmKokoroTts } from "@/lib/kokoro-speak";
+import { fetchKokoroTtsUrl } from "@/lib/kokoro-tts-client";
 import type { ExamSegment } from "@/lib/ielts-speaking-exam-segments";
 import { parsePart2Cue, SPEAKING_EXAM_TIMING } from "@/lib/ielts-speaking-exam-segments";
 import { uniqueMockQuestionsFromSegments } from "@/lib/ielts-speaking-mock-score";
@@ -37,6 +38,24 @@ export const PART_INTRO: Record<PartTransitionKind, string> = {
 };
 
 export type ExaminerVoiceMode = "kokoro" | "browser" | "openai" | "off";
+
+/**
+ * A question as an examiner says it: voices read "/" as "slash".
+ * "secondary/high school near you? [Why/Why not?]" → "secondary or high school near you? Why or why not?"
+ */
+export function examinerSpokenText(raw: string): string {
+  return plainTextForSpeech(raw)
+    .replace(/\(\s*e\.g\.?,?\s*/gi, "(for example, ")
+    .replace(/\[([^\]]*)\]/g, " $1 ")
+    .replace(/(\w)\(s\)/g, "$1s")
+    .replace(/\??\s*\/\s*/g, " or ")
+    .replace(/\.\.\.\s*or\b/g, ", or")
+    .replace(/\bor (Why|To|What|Where|When|How|Who)\b/g, (_, w: string) => `or ${w.toLowerCase()}`)
+    .replace(/\s+/g, " ")
+    .replace(/\s+([,.?!])/g, "$1")
+    .replace(/([.?!])\.(?!\.)/g, "$1")
+    .trim();
+}
 
 let activeExaminerAudio: HTMLAudioElement | null = null;
 /** Resolves the in-flight speakExaminerScript promise when stopExaminerSpeech() runs. */
@@ -230,7 +249,7 @@ export async function speakExaminerScript(
   },
 ): Promise<void> {
   const mode = opts?.voiceMode ?? "browser";
-  const spoken = plainTextForSpeech(script);
+  const spoken = examinerSpokenText(script);
   if (!spoken || mode === "off") return;
 
   const rate = opts?.rate ?? SPEAKING_EXAM_TIMING.examinerSpeechRate;
@@ -245,6 +264,14 @@ export async function speakExaminerScript(
   } else {
     await speakEnglishAndWait(spoken, { ...opts, rate, timeoutMs });
   }
+}
+
+/** Make the voice of a coming script now (~3 s of work), so it plays without a wait. */
+export function prefetchExaminerScript(script: string, voiceMode: ExaminerVoiceMode): void {
+  const spoken = examinerSpokenText(script);
+  if (voiceMode !== "kokoro" || !spoken) return;
+  // speakExaminerScript has its own fallback when this fails.
+  void fetchKokoroTtsUrl(spoken, readTtsVoicePrefs().kokoroVoice).catch(() => {});
 }
 
 /** Kokoro when the browser can run it; else global TTS prefs (OpenAI / browser). */

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { fetchVnexpressLatest, type VnexpressListItem } from "@/lib/vnexpress/source";
 import { translateTitles } from "@/lib/bongda/translate";
+import { createListCache } from "@/lib/list-cache.server";
 
 export const runtime = "nodejs";
 export const maxDuration = 45;
@@ -14,8 +15,6 @@ const LIST_SIZE = 260;
 
 /** Titles already translated, so a refresh only translates new stories. */
 const titleCache = new Map<string, string>();
-
-let last: { at: number; items: VnexpressListItemEn[] } | null = null;
 
 /**
  * Netlify cuts a request off at 30 s (504, which iPhone Safari showed as "The
@@ -42,28 +41,33 @@ function translateInto(todo: VnexpressListItem[]): Promise<void> {
   })();
   return translating;
 }
-const TTL_MS = 5 * 60_000;
-const HEADERS = { "Cache-Control": "public, s-maxage=600, stale-while-revalidate=1200" };
+
+const readList = createListCache<VnexpressListItemEn>("list:vnexpress", 5 * 60_000, async (known) => {
+  for (const i of known) if (!titleCache.has(i.url)) titleCache.set(i.url, i.titleEn);
+  const started = Date.now();
+  const items = (await fetchVnexpressLatest()).slice(0, LIST_SIZE);
+  const todo = items.filter((i) => !titleCache.has(i.url));
+  if (todo.length) {
+    const wait = Math.max(0, REPLY_BY_MS - (Date.now() - started));
+    await Promise.race([translateInto(todo), new Promise((r) => setTimeout(r, wait))]);
+  }
+  return {
+    items: items.map((i) => ({ ...i, titleEn: titleCache.get(i.url) ?? i.titleVi })),
+    // Only keep a fully translated list, so a refused translation is retried.
+    complete: items.every((i) => titleCache.has(i.url)),
+  };
+});
 
 /** GET /api/vnexpress/list — latest vnexpress.net stories with English titles. */
 export async function GET() {
-  if (last && Date.now() - last.at < TTL_MS) return NextResponse.json({ items: last.items }, { headers: HEADERS });
-  const started = Date.now();
   try {
-    const items = (await fetchVnexpressLatest()).slice(0, LIST_SIZE);
-    const todo = items.filter((i) => !titleCache.has(i.url));
-    if (todo.length) {
-      const wait = Math.max(0, REPLY_BY_MS - (Date.now() - started));
-      await Promise.race([translateInto(todo), new Promise((r) => setTimeout(r, wait))]);
-    }
-    const out: VnexpressListItemEn[] = items.map((i) => ({ ...i, titleEn: titleCache.get(i.url) ?? i.titleVi }));
-    // Only keep a fully translated list, so a refused translation is retried.
-    const complete = out.every((i) => titleCache.has(i.url));
-    if (complete) last = { at: Date.now(), items: out };
-    // Never let the CDN keep a list with untranslated titles.
-    return NextResponse.json({ items: out }, { headers: complete ? HEADERS : { "Cache-Control": "no-store" } });
+    const { items, complete, refreshing } = await readList();
+    return NextResponse.json(
+      { items, refreshing },
+      // Never let the CDN keep an old list or one with untranslated titles.
+      { headers: { "Cache-Control": complete ? "public, s-maxage=600, stale-while-revalidate=1200" : "no-store" } },
+    );
   } catch (e) {
-    if (last) return NextResponse.json({ items: last.items }, { headers: HEADERS });
     return NextResponse.json({ error: e instanceof Error ? e.message : "Could not load VnExpress." }, { status: 502 });
   }
 }

@@ -24,7 +24,7 @@ export const engnovateSpeakingContent: Record<string, {
             },
             {
                 "number": 3,
-                "text": "Do you think your weekends are long enough? [Why/Why note?]"
+                "text": "Do you think your weekends are long enough? [Why/Why not?]"
             },
             {
                 "number": 4,
@@ -190,7 +190,7 @@ export const engnovateSpeakingContent: Record<string, {
         "part2": [
             {
                 "number": 5,
-                "text": "Describe something you don't have now but would really like to own in the future.\nYou should say:\nwhat this thing is\nhow long you have wanted to own it\nwhere you first say it\nand explain why you would like to own it"
+                "text": "Describe something you don't have now but would really like to own in the future.\nYou should say:\nwhat this thing is\nhow long you have wanted to own it\nwhere you first saw it\nand explain why you would like to own it"
             }
         ],
         "part3": [
@@ -384,7 +384,7 @@ export const engnovateSpeakingContent: Record<string, {
         "part1": [
             {
                 "number": 1,
-                "text": "How did you parents choose your name(s)?"
+                "text": "How did your parents choose your name(s)?"
             },
             {
                 "number": 2,
@@ -1760,7 +1760,7 @@ export const engnovateSpeakingContent: Record<string, {
         "part3": [
             {
                 "number": 6,
-                "text": "What are the most popular museums and art galleries in ... / where you live?"
+                "text": "What are the most popular museums and art galleries where you live?"
             },
             {
                 "number": 7,

@@ -79,9 +79,18 @@ const nextConfig: NextConfig = {
         "bufferutil",
         "utf-8-validate",
     ],
+    // Dev only: keep pages compiled for an hour. By default they are dropped after a minute and
+    // compiling one again can reload every open tab, which loses a Speaking answer.
+    onDemandEntries: { maxInactiveAge: 60 * 60 * 1000, pagesBufferLength: 50 },
+    // Off: in development it runs every effect twice, so every page asked the server for its data twice.
+    reactStrictMode: false,
     turbopack: {},
     async redirects() {
         return [
+            // Here and not in a page: a page that only redirects still loads the app twice.
+            { source: "/ielts", destination: "/ielts/reading", permanent: false },
+            { source: "/reading/practice", destination: "/ielts/reading?view=type", permanent: false },
+            { source: "/listening/practice", destination: "/ielts/listening?view=type", permanent: false },
             {
                 source: "/cv",
                 destination: "/cv/index.html",
@@ -159,6 +168,13 @@ const nextConfig: NextConfig = {
             {
                 source: "/:path*",
                 headers: [...security, ...devNoCache],
+            },
+            // Files in public/ (images, sounds, chess engine): not asked for again on every visit.
+            {
+                source: "/:dir(audio|avatars|engines|ielts|images|portfolio|pwa|sounds)/:file(.*\\.[a-z0-9]+)",
+                headers: [
+                    { key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" },
+                ],
             },
         ];
     },

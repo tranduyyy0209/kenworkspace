@@ -56,9 +56,12 @@ export function buildCardQuiz(
   const lead = `${text.slice(0, at)}${GAP}${text.slice(at + words.length)}`;
   // Nothing left around the gap: no help.
   if (lead.replace(GAP, "").replace(/[^a-z]/gi, "").length < 8) return null;
-  // The sentence goes on in the answer's letter ("… are more likely to" + B): show that it does.
-  const goesOn = /^[A-Z]$/.test(answers[0] ?? "") && /[a-z]$/i.test(lead);
-  return { lead: goesOn ? `${lead} …` : lead, gap: true, right: front.trim(), wrong: [] };
+  // The sentence goes on in the answer's letter ("… they will often" + D "take risks."): add that
+  // ending, so the whole sentence can be read. Not known, or not an ending: only show that it goes on.
+  const goesOn = /^[A-Z]$/.test(answers[0] ?? "") && /(?:[a-z]|\[…\])$/i.test(lead);
+  const ending = answers.length === 1 ? options.find(([letter]) => letter === answers[0])?.[1] : undefined;
+  const rest = ending && /^[a-z]/.test(ending) ? ending : lead.endsWith(GAP) ? "" : "…";
+  return { lead: goesOn && rest ? `${lead} ${rest}` : lead, gap: true, right: front.trim(), wrong: [] };
 }
 
 /**

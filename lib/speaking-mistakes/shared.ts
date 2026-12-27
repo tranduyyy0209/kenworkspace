@@ -2,12 +2,8 @@
  * Speaking mistakes: wrong phrases from scored IELTS Speaking answers, said again out loud every
  * day until they are right twice. Schedule and text matching are those of the diary mistakes.
  */
-import { appLocalDateYmd } from "@/lib/app-timezone";
+import { addCalendarDaysYmd, appLocalDateYmd } from "@/lib/app-timezone";
 import { locatePhrase, normalizePhrase } from "@/lib/diary-mistakes/shared";
-
-export const SPEAKING_REDO_DAILY_TASK_ID = "ielts_speaking_redo";
-export const SPEAKING_REDO_DAILY_LABEL = "Speaking: say it again";
-export const SPEAKING_REDO_HREF = "/ielts/mistakes?say=1";
 
 export type SpeakingMistake = {
   id: string;
@@ -30,7 +26,7 @@ export type SpeakingMistake = {
 export const NEW_PER_PART = 3;
 const NEW_PER_DAY = 5;
 /** ~20 s each. */
-export const SPEAKING_REDO_DAILY_LIMIT = 8;
+export const SPEAKING_REDO_DAILY_LIMIT = 5;
 /** With this many still to learn, a day only adds its worst mistake: the list never piles up. */
 const OPEN_LIMIT = 14;
 
@@ -39,7 +35,7 @@ export function newMistakeRoom(open: number, addedToday: number): number {
   return Math.max(0, Math.min(NEW_PER_DAY, Math.max(1, OPEN_LIMIT - open)) - addedToday);
 }
 
-/** On a day with fewer due, the next ones come early: there is something to say every day. */
+/** On a day with fewer due, the next ones come early. */
 const DAILY_MINIMUM = 3;
 
 /** Today's share: `queue` is what is left to say, in order. */
@@ -50,12 +46,24 @@ export function speakingRedoShare(
   const today = appLocalDateYmd(new Date(now));
   const isToday = (iso: string | null) => iso != null && appLocalDateYmd(new Date(iso)) === today;
   const done = items.filter((m) => isToday(m.lastAt)).length;
-  const open = items.filter((m) => !m.masteredAt && !isToday(m.lastAt));
+  // Never two days in a row: said yesterday = remembered, not learnt.
+  const yesterday = addCalendarDaysYmd(today, -1);
+  const open = items.filter(
+    (m) => !m.masteredAt && (!m.lastAt || appLocalDateYmd(new Date(m.lastAt)) < yesterday),
+  );
   const isDue = (m: SpeakingMistake) => Date.parse(m.dueAt) <= now;
-  // Second round first, then what keeps coming back, then the longest waiting.
+  // The ones not said yet, the latest day first; then the ones not said for longest.
+  const day = (m: SpeakingMistake) => appLocalDateYmd(new Date(m.createdAt));
   const due = open
     .filter(isDue)
-    .sort((a, b) => b.streak - a.streak || b.seenCount - a.seenCount || a.dueAt.localeCompare(b.dueAt));
+    .sort(
+      (a, b) =>
+        Number(Boolean(a.lastAt)) - Number(Boolean(b.lastAt)) ||
+        (a.lastAt ?? "").localeCompare(b.lastAt ?? "") ||
+        day(b).localeCompare(day(a)) ||
+        b.seenCount - a.seenCount ||
+        a.dueAt.localeCompare(b.dueAt),
+    );
   // Never on the day it was said: that is only repeating the answer just read.
   const early = open
     .filter((m) => !isDue(m) && !isToday(m.createdAt))

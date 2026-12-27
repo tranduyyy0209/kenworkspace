@@ -94,29 +94,6 @@ export function computeBandFromAnswers(
   };
 }
 
-async function getReadingProgressList(): Promise<ReadingProgressEntry[]> {
-  try {
-    const res = await authFetch("/api/reading/progress");
-    if (!res.ok) return [];
-    const data = await res.json();
-    if (!Array.isArray(data)) return [];
-    return data as ReadingProgressEntry[];
-  } catch {
-    return [];
-  }
-}
-
-export async function getReadingProgressMap(): Promise<
-  Map<string, ReadingProgressEntry>
-> {
-  const list = await getReadingProgressList();
-  const map = new Map<string, ReadingProgressEntry>();
-  for (const row of list) {
-    map.set(`${row.setId}:${row.testId}`, row);
-  }
-  return map;
-}
-
 type UpsertReadingProgressInput = {
   setId: string;
   testId: string;

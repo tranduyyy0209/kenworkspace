@@ -20,9 +20,12 @@ type ImportResult = {
 export function ImportButton({
   onDone,
   primary = false,
+  compact = false,
 }: {
   onDone: (r: ImportResult) => void;
   primary?: boolean;
+  /** Icon only, the name in the tooltip. */
+  compact?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -72,13 +75,15 @@ export function ImportButton({
         className={primary ? btnPrimary : btnSecondary}
         onClick={() => inputRef.current?.click()}
         disabled={busy}
+        title={compact ? t("importButton") : undefined}
+        aria-label={compact ? t("importButton") : undefined}
       >
         {busy ? (
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
         ) : (
           <FileSpreadsheet className="h-4 w-4" aria-hidden />
         )}
-        {busy ? t("importing") : t("importButton")}
+        {compact ? null : busy ? t("importing") : t("importButton")}
       </button>
     </>
   );

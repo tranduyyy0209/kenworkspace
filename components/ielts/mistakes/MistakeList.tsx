@@ -80,13 +80,8 @@ export function MistakeList({
   };
 
   return (
-    <section className="rounded-2xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900">
-      <div className="flex flex-col gap-3 border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-50">
-            {t("listTitle")} <span className="font-normal text-zinc-400">({filtered.length}/{mistakes.length})</span>
-          </h2>
-        </div>
+    <div>
+      <div className="border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
         <div className="flex flex-col gap-2 sm:flex-row">
           <select
             className={`${inputClass} sm:w-36`}
@@ -130,7 +125,6 @@ export function MistakeList({
           </div>
         </div>
       </div>
-
       {filtered.length === 0 ? (
         <p className="px-4 py-10 text-center text-sm text-zinc-500">{t("noMatches")}</p>
       ) : (
@@ -199,6 +193,6 @@ export function MistakeList({
           </button>
         </div>
       ) : null}
-    </section>
+    </div>
   );
 }

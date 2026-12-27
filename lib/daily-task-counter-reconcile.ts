@@ -8,10 +8,9 @@ export async function runDailyCounterReconciliation(
   userId: string,
   date: string,
 ): Promise<void> {
-  await Promise.all([
-    reconcileDailyCounterCompletions(db, userId, date).catch(() => {}),
-    reconcileChessPuzzleDailyCounterFromAttempts(userId, date).catch(() => {}),
-  ]);
+  // Chess first: the ticks are read from the counters it may raise.
+  await reconcileChessPuzzleDailyCounterFromAttempts(userId, date).catch(() => {});
+  await reconcileDailyCounterCompletions(db, userId, date).catch(() => {});
 }
 
 export async function readDailyTaskCounters(

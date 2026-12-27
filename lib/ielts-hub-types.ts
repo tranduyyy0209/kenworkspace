@@ -42,10 +42,4 @@ export type IeltsHubData = {
   cards: IeltsHubCard[];
   sectionCards: IeltsHubCard[];
   practiceTypeOptions: Array<{ label: string; count: number }>;
-  libraryStats: {
-    testCount: number;
-    passageCount: number;
-    sectionCount: number;
-    questionTypeCount: number;
-  };
 };

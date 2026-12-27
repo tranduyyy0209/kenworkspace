@@ -9,7 +9,6 @@ import {
   ieltsHubPracticeTypeOptions,
   isIeltsHubSkill,
 } from "@/lib/ielts-hub-catalog";
-import { ieltsHubLibraryStats } from "@/lib/ielts-hub-stats";
 import type { IeltsHubData } from "@/lib/ielts-hub-types";
 import type { IeltsHubSkill } from "@/lib/ielts-hub-types";
 
@@ -26,7 +25,7 @@ const HUB_DESCRIPTIONS: Record<IeltsHubSkill, string> = {
   reading: "Cambridge IELTS Reading — passage cards, full tests, and practice by question type.",
   listening: "Cambridge IELTS Listening — part cards, full tests, and practice by question type.",
   writing: "Cambridge IELTS Writing — Task 1 & 2 cards with chart-type and topic filters.",
-  speaking: "Topic-first Speaking practice — custom decks, mock exams, and recordings.",
+  speaking: "Topic-first Speaking practice — custom decks and Cambridge tests.",
 };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -47,7 +46,6 @@ export default async function IeltsSkillHubPage({ params }: Props) {
     cards: getIeltsHubCards(skill),
     sectionCards: getIeltsHubPracticeSectionCards(skill),
     practiceTypeOptions: ieltsHubPracticeTypeOptions(skill),
-    libraryStats: ieltsHubLibraryStats(skill),
   };
 
   return (

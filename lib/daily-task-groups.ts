@@ -13,7 +13,6 @@ const IELTS_TASK_IDS = [
   "ielts_reading_passage",
   "ielts_listening_part",
   "ielts_speaking_practice",
-  "ielts_speaking_redo",
   "ielts_watch",
 ] as const;
 
@@ -23,7 +22,6 @@ export const ONE_SHOT_DAILY_TASK_IDS = new Set<string>([
   "ielts_listening_part",
   "ielts_watch",
   "ielts_speaking_practice",
-  "ielts_speaking_redo",
 ]);
 
 /** Empty since 2026-12-22: Check words is a part of Mistake log, Word practice is retired. */
@@ -31,7 +29,7 @@ const VOCAB_TASK_IDS = [] as readonly string[];
 
 /**
  * Kept in the database (its counter still counts the day's words) but not listed:
- * Check words is one of Mistake log's four parts since 2026-12-22.
+ * Check words is one of Mistake log's parts since 2026-12-22.
  */
 const MERGED_INTO_MISTAKE_LOG_TASK_IDS = ["vocab_10"] as const;
 const MERGED_TASK_ID_SET = new Set<string>(MERGED_INTO_MISTAKE_LOG_TASK_IDS);
@@ -54,6 +52,8 @@ export const RETIRED_DAILY_TASK_IDS = [
   "read_engoo",
   // Choose-the-meaning quiz; Check words (write a sentence) covers vocabulary, 2026-12-22.
   "vocab_practice_daily",
+  // A part of Mistake log since 2026-12-27.
+  "ielts_speaking_redo",
 ] as const;
 
 const RETIRED_DAILY_TASK_ID_SET = new Set<string>(RETIRED_DAILY_TASK_IDS);

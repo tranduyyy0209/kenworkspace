@@ -2,12 +2,10 @@
 
 import { useI18n } from "@/components/i18n-provider";
 import {
-  examinerConvoText,
   SpeakingExamConversation,
   SpeakingQuestionPeek,
-  type ExamConvoTurn,
 } from "@/components/ielts-speaking/speaking-exam-conversation";
-import { SpeakingGuidePanel } from "@/components/ielts-speaking/SpeakingGuidePanel";
+import { SpeakingWordHints } from "@/components/ielts-speaking/SpeakingWordHints";
 import { SpeakingMockResults } from "@/components/ielts-speaking/speaking-mock-results";
 import { SpeakingParticipantTile } from "@/components/ielts-speaking/speaking-participant-tile";
 import { MeetsMicPrecheck } from "@/components/livekit/MeetsMicPrecheck";
@@ -36,10 +34,7 @@ import {
   type MockScoreQuestionInput,
 } from "@/lib/ielts-speaking-mock-score";
 import {
-  examinerDisplayForSegment,
   examinerQuestionScriptForSegment,
-  PART_INTRO,
-  partTransitionAtIndex,
   resolveExaminerVoiceMode,
   shouldSkipExaminerIntros,
   speakExaminerScript,
@@ -57,10 +52,6 @@ import {
 } from "@/lib/ielts-speaking-score-job";
 import type { TranslationKey } from "@/lib/i18n";
 import {
-  inferPart2TopicType,
-  type Part2TopicType,
-} from "@/lib/speaking-part2-guide";
-import {
   acquireBoostedMicrophoneStream,
   shouldAvoidDefaultMicConsumers,
   type BoostedMicSession,
@@ -74,7 +65,7 @@ import {
   type SpeakingExamTranscriptLog,
 } from "@/lib/ielts-speaking-exam-transcript";
 import { useBrowserSpeechInput } from "@/lib/use-browser-speech-input";
-import { ArrowRight, Lightbulb, Loader2, Play, RotateCcw, Timer, Volume2, X } from "lucide-react";
+import { ArrowRight, Loader2, Play, RotateCcw, Timer, Volume2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const EXAMINER_AVATAR_SRC = "/avatars/ielts-speaking-examiner.jpg";
@@ -137,33 +128,16 @@ export function SpeakingExamRunner({
   variant = "embedded",
   practiceOnly = false,
   practicePlayPartIntro = false,
-  practiceBatch,
 }: {
   exam: GeneratedSpeakingExam;
   onExit: () => void;
   onComplete?: () => void;
   /** embedded = inline card (sidebar stays); fullscreen = legacy overlay */
   variant?: "embedded" | "fullscreen";
-  /** Single Cam question — conversation UI + AI score for this question only. */
+  /** Question on screen, hints, tap-to-start timer; scored in the background after the last answer. */
   practiceOnly?: boolean;
   /** Single-question practice: part welcome on Q1 of each part only. */
   practicePlayPartIntro?: boolean;
-  /**
-   * Single-question practice inside a part: answers pile up across questions and
-   * are scored together ("Score Part 1") instead of one AI call per question.
-   */
-  practiceBatch?: {
-    partLabel: string;
-    /** Answers already given to other questions of this part. */
-    earlierAnswers: MockScoreQuestionInput[];
-    onAnswers: (answers: MockScoreQuestionInput[]) => void;
-    /** Open the next question of the part; absent on the last one. */
-    onNext?: () => void;
-    /** The part was scored: clear its pile. */
-    onScored: () => void;
-    /** Redo: drop these answers from the pile. */
-    onDiscard?: (questionIds: string[]) => void;
-  };
 }) {
   const { t, locale } = useI18n();
   const segments = buildSpeakingExamSegments(exam);
@@ -198,16 +172,8 @@ export function SpeakingExamRunner({
   const [practiceRefining, setPracticeRefining] = useState(false);
   const [scoringTotal, setScoringTotal] = useState(0);
   const [scoringDone, setScoringDone] = useState(0);
-  const [convoTurns, setConvoTurns] = useState<ExamConvoTurn[]>([]);
   const [listening, setListening] = useState(false);
   const [replayingQuestion, setReplayingQuestion] = useState(false);
-  const [part2GuideType, setPart2GuideType] = useState<Part2TopicType>("experience");
-  const [guideQuestionMeta, setGuideQuestionMeta] = useState<{
-    questionId: string;
-    questionText: string;
-    topicId: string;
-    part: SpeakingPart;
-  } | null>(null);
 
   const cancelledRef = useRef(false);
   const prevPhaseRef = useRef<SpeakingExamPhase>("ready");
@@ -273,7 +239,7 @@ export function SpeakingExamRunner({
     };
   }, []);
 
-  /** Hints (framework, sample answers) are hidden until asked for: quick practice first. */
+  /** Hints are hidden until asked for. */
   const [guideOpen, setGuideOpen] = useState(false);
   useEffect(() => {
     try {
@@ -368,26 +334,8 @@ export function SpeakingExamRunner({
     onExit();
   }, [onComplete, onExit]);
 
-  const practiceBatchRef = useRef(practiceBatch);
   /** Bumped on Redo so a late upload of the discarded take is ignored. */
   const practiceTakeRef = useRef(0);
-  useEffect(() => {
-    practiceBatchRef.current = practiceBatch;
-  }, [practiceBatch]);
-
-  /** This answer plus earlier ones from the same part (newest take wins). */
-  const practiceToScore = useMemo(() => {
-    const current = practiceAnswers ?? [];
-    const ids = new Set(current.map((a) => a.questionId));
-    const earlier = (practiceBatch?.earlierAnswers ?? []).filter((a) => !ids.has(a.questionId));
-    return [...earlier, ...current];
-  }, [practiceAnswers, practiceBatch?.earlierAnswers]);
-
-  const withEarlierAnswers = useCallback((current: MockScoreQuestionInput[]) => {
-    const ids = new Set(current.map((a) => a.questionId));
-    const earlier = (practiceBatchRef.current?.earlierAnswers ?? []).filter((a) => !ids.has(a.questionId));
-    return [...earlier, ...current];
-  }, []);
 
   const practiceJobRef = useRef<SpeakingScoreJob | null>(null);
 
@@ -399,7 +347,6 @@ export function SpeakingExamRunner({
     (answers: MockScoreQuestionInput[], refined: Promise<MockScoreQuestionInput[]>) => {
       const job: SpeakingScoreJob = { cancelled: false, left: false };
       practiceJobRef.current = job;
-      const batch = practiceBatchRef.current;
       const here = () => !job.cancelled && !job.left;
       setPracticeScoring(true);
       setPracticeScoreError(null);
@@ -407,10 +354,10 @@ export function SpeakingExamRunner({
       setScoringTotal(0);
       void runSpeakingScoreJob({
         job,
-        answers: refined.then(withEarlierAnswers),
-        fallback: withEarlierAnswers(answers),
+        answers: refined,
+        fallback: answers,
         locale: locale === "vi" ? "vi" : "en",
-        finished: !batch,
+        finished: true,
         onProgress: (done, total) => {
           if (!here()) return;
           setScoringDone(done);
@@ -419,7 +366,6 @@ export function SpeakingExamRunner({
       })
         .then((result) => {
           if (!result) return;
-          batch?.onScored();
           if (here()) setMockResult(result);
         })
         .catch((e) => {
@@ -430,7 +376,7 @@ export function SpeakingExamRunner({
           if (here()) setPracticeScoring(false);
         });
     },
-    [locale, t, withEarlierAnswers],
+    [locale, t],
   );
 
   const refreshExaminerVoice = useCallback(() => {
@@ -468,13 +414,11 @@ export function SpeakingExamRunner({
     setMockResult(null);
     setPracticeAnswers(null);
     setPracticeScoreError(null);
-    setGuideQuestionMeta(null);
     setScoringTotal(0);
     setScoringDone(0);
     transcriptLogRef.current = createSpeakingExamTranscriptLog();
     speechCaptureActiveRef.current = false;
     activeRecordingSegmentKeyRef.current = null;
-    setConvoTurns([]);
     setListening(false);
     setSegmentIndex(0);
     setActiveSegment(null);
@@ -566,16 +510,6 @@ export function SpeakingExamRunner({
       getSegmentTranscript: (segmentKey) =>
         segmentTranscriptText(transcriptLogRef.current, segmentKey),
       handlers: {
-        onConvoTurn: (turn) => {
-          setConvoTurns((prev) => [
-            ...prev,
-            {
-              id: turn.id,
-              role: turn.role,
-              text: turn.text,
-            },
-          ]);
-        },
         onContext: (ctx) => {
           const seg = ctx.segment;
           const recordingNow =
@@ -623,77 +557,6 @@ export function SpeakingExamRunner({
           }
 
           if (
-            practiceOnly &&
-            prevPhaseRef.current === "examiner" &&
-            ctx.phase === "segment" &&
-            seg
-          ) {
-            const isPart2Practice =
-              practiceOnly &&
-              skipExaminerIntros &&
-              (seg.kind === "part2_prep" || seg.kind === "part2_speak");
-            if (!isPart2Practice) {
-              const isPart2Seg =
-                seg.kind === "part2_prep" || seg.kind === "part2_speak";
-              if (practiceOnly) {
-                // Hero shows the question/cue — chat only logs that examiner spoke.
-                if (!isPart2Seg) {
-                  setConvoTurns((prev) => [
-                    ...prev,
-                    {
-                      id: `${seg.segmentKey}:examiner`,
-                      role: "examiner",
-                      text: t("speakingExamRunnerConvoQuestionHeard"),
-                      audioOnly: true,
-                    },
-                  ]);
-                }
-              } else {
-                const { text, peekText, audioOnly } = examinerConvoText(
-                  seg,
-                  segments,
-                  ctx.segmentIndex,
-                  t,
-                  examinerOpts,
-                );
-                setConvoTurns((prev) => [
-                  ...prev,
-                  {
-                    id: `${seg.segmentKey}:examiner`,
-                    role: "examiner",
-                    text,
-                    audioOnly,
-                    peekText,
-                  },
-                ]);
-              }
-            }
-          }
-
-          if (
-            practiceOnly &&
-            prevPhaseRef.current === "segment" &&
-            ctx.phase !== "segment" &&
-            seg?.recordsAudio
-          ) {
-            const answer =
-              segmentTranscriptText(transcriptLogRef.current, seg.segmentKey) ||
-              "…";
-            setConvoTurns((prev) => {
-              const id = `${seg.segmentKey}:candidate`;
-              if (prev.some((t) => t.id === id)) return prev;
-              return [
-                ...prev,
-                {
-                  id,
-                  role: "candidate" as const,
-                  text: answer,
-                },
-              ];
-            });
-          }
-
-          if (
             ctx.phase === "upload" ||
             ctx.phase === "scoring" ||
             ctx.phase === "results" ||
@@ -725,17 +588,6 @@ export function SpeakingExamRunner({
         onPracticeAnswersReady: practiceOnly
           ? (answers, refined) => {
               const take = practiceTakeRef.current;
-              const batch = practiceBatchRef.current;
-              batch?.onAnswers(answers);
-              // Mid-part: go straight to the next question; this answer keeps
-              // saving in the background and joins the part pile when done.
-              if (batch?.onNext && answers.length > 0) {
-                void refined.then((better) => batch.onAnswers(better));
-                stopExaminerSpeech();
-                releaseMic();
-                batch.onNext();
-                return;
-              }
               setPracticeAnswers(answers);
               setPracticeRefining(true);
               if (answers.length > 0) startPracticeScoring(answers, refined);
@@ -744,7 +596,6 @@ export function SpeakingExamRunner({
                   // Redo / exit meanwhile: this take was thrown away.
                   if (cancelledRef.current || take !== practiceTakeRef.current) return;
                   setPracticeAnswers((cur) => (cur === answers ? better : cur));
-                  practiceBatchRef.current?.onAnswers(better);
                 })
                 .finally(() => setPracticeRefining(false));
             }
@@ -770,28 +621,23 @@ export function SpeakingExamRunner({
     syncLiveTranscript,
     practiceOnly,
     practicePlayPartIntro,
-    skipExaminerIntros,
-    segments,
-    examinerOpts,
     startPracticeScoring,
     t,
   ]);
 
-  const practiceAutoStartedRef = useRef(false);
+  const autoStartedRef = useRef(false);
 
-  /** Throw this take away (also from the part pile) and answer the question again. */
+  /** Throw this take away and answer the question again. */
   const redoPractice = useCallback(() => {
-    const ids = (practiceAnswers ?? []).map((a) => a.questionId);
     practiceTakeRef.current += 1;
     if (practiceJobRef.current) practiceJobRef.current.cancelled = true;
     setPracticeScoring(false);
-    if (ids.length) practiceBatchRef.current?.onDiscard?.(ids);
     stopExaminerSpeech();
     releaseMic();
     setPracticeAnswers(null);
     setPracticeRefining(false);
     void runExam();
-  }, [practiceAnswers, releaseMic, runExam]);
+  }, [releaseMic, runExam]);
 
   const handleMicReady = useCallback(() => {
     markPracticeMicOk();
@@ -800,8 +646,8 @@ export function SpeakingExamRunner({
 
   useEffect(() => {
     if (!practiceOnly || !micPrecheckDone || phase !== "ready" || starting) return;
-    if (practiceAutoStartedRef.current) return;
-    practiceAutoStartedRef.current = true;
+    if (autoStartedRef.current) return;
+    autoStartedRef.current = true;
     void runExam();
   }, [practiceOnly, micPrecheckDone, phase, starting, runExam]);
 
@@ -814,10 +660,6 @@ export function SpeakingExamRunner({
     phase === "examiner" ||
     phase === "segment" ||
     phase === "transition";
-
-  const examinerDisplay = segment
-    ? examinerDisplayForSegment(segment, segments, segmentIndex, examinerOpts)
-    : null;
 
   const isRecording =
     Boolean(segment?.recordsAudio) &&
@@ -837,7 +679,6 @@ export function SpeakingExamRunner({
     (segment.kind === "part2_prep" || segment.kind === "part2_speak") &&
     part2CueCardText;
 
-  const fullMockMinimalPanel = !practiceOnly;
   const examHasPart2 = segments.some(
     (s) => s.kind === "part2_prep" || s.kind === "part2_speak",
   );
@@ -850,35 +691,8 @@ export function SpeakingExamRunner({
       : segment?.question.text ?? null;
 
   const guidePart = partFromSegmentKind(segment?.kind);
-  const activeGuideMeta =
-    guideQuestionMeta ??
-    (practiceOnly && segment && guidePart
-      ? {
-          questionId: segment.question.id,
-          questionText: segment.question.text,
-          topicId: segment.question.topicId,
-          part: guidePart,
-        }
-      : null);
-  const guideAvailable = practiceOnly && activeGuideMeta != null;
+  const guideAvailable = practiceOnly && guidePart != null;
   const showPracticeGuide = guideAvailable && guideOpen;
-
-  useEffect(() => {
-    if (!practiceOnly || !segment || !guidePart) return;
-    const questionText =
-      segment.kind === "part2_prep" || segment.kind === "part2_speak"
-        ? segment.question.text
-        : segment.question.text;
-    setGuideQuestionMeta({
-      questionId: segment.question.id,
-      questionText,
-      topicId: segment.question.topicId,
-      part: guidePart,
-    });
-    if (guidePart === "2") {
-      setPart2GuideType(inferPart2TopicType(questionText));
-    }
-  }, [practiceOnly, segment, guidePart]);
 
   useEffect(() => {
     setLiveTranscript("");
@@ -910,20 +724,6 @@ export function SpeakingExamRunner({
     }
   };
 
-  const liveExaminerText =
-    !fullMockMinimalPanel &&
-    phase === "examiner" &&
-    segment &&
-    examinerDisplay &&
-    !showPersistentPart2Cue
-      ? examinerDisplay.showCueCard && part2Cue
-        ? part2CueCardText
-        : examinerDisplay.text ??
-          (segment.kind === "part1" || segment.kind === "part3"
-            ? t("speakingExamRunnerConvoQuestionHeard")
-            : null)
-      : null;
-
   const partKey = segment ? speakingPartFromSegmentKind(segment.kind) : "1";
   const partLabel =
     partKey === "1"
@@ -932,19 +732,6 @@ export function SpeakingExamRunner({
         ? t("speakingPart2CueCard")
         : t("speakingPart3");
   const accent = speakingPartAccent(partKey);
-
-  const upcomingPartTransition =
-    phase === "transition"
-      ? partTransitionAtIndex(segments, segmentIndex + 1, examinerOpts)
-      : null;
-  const transitionPauseHint =
-    phase === "transition" && !fullMockMinimalPanel
-      ? upcomingPartTransition
-        ? upcomingPartTransition === "welcome_part1"
-          ? `${PART_INTRO.welcome_mock} ${PART_INTRO.welcome_part1}`
-          : PART_INTRO[upcomingPartTransition]
-        : t("speakingExamRunnerConvoPause")
-      : null;
 
   const embeddedShell =
     "flex flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-md ring-1 ring-zinc-200/60 dark:border-zinc-800 dark:bg-zinc-900 dark:ring-zinc-700/50";
@@ -959,7 +746,7 @@ export function SpeakingExamRunner({
       : practiceOnly
         ? micPrecheckActive
           ? `${embeddedShell} mx-auto w-full max-w-[1000px] h-auto min-h-0`
-          : `${embeddedShell} mx-auto w-full max-w-[1000px] h-[min(calc(100dvh-9rem),860px)] min-h-[620px]`
+          : `${embeddedShell} mx-auto w-full max-w-[1000px] max-h-[max(calc(100dvh-10.5rem),480px)]`
         : micPrecheckActive
           ? `${embeddedShell} h-auto min-h-[360px]`
           : `${embeddedShell} h-[min(72vh,640px)] min-h-[480px]`;
@@ -984,7 +771,7 @@ export function SpeakingExamRunner({
         <>
           <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-zinc-200 px-4 dark:border-zinc-700 sm:px-6">
             <div className="flex min-w-0 items-center gap-2">
-              {!(practiceOnly && inExam && showPracticeGuide) ? (
+              {!(practiceOnly && inExam) ? (
                 <span
                   className={`inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                     phase === "ready"
@@ -1131,7 +918,7 @@ export function SpeakingExamRunner({
 
             {inExam && segment ? (
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                {showPracticeGuide ? (
+                {practiceOnly ? (
                   <SpeakingPracticeQuestionHero
                     partLabel={partLabel}
                     partBadgeClass={accent.badge}
@@ -1144,95 +931,42 @@ export function SpeakingExamRunner({
                   />
                 ) : null}
 
-                <div
-                  className={
-                    showPracticeGuide
-                      ? "grid min-h-0 flex-1 grid-rows-[auto_1fr] gap-0 overflow-hidden lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:grid-rows-1 lg:gap-5"
-                      : "flex min-h-0 flex-1 flex-col gap-3"
-                  }
-                >
-                  {showPracticeGuide && activeGuideMeta ? (
-                    <div className="flex min-h-0 flex-col overflow-hidden border-b border-zinc-200/90 pb-4 dark:border-zinc-700/80 lg:max-h-none lg:border-b-0 lg:border-r lg:border-zinc-200/90 lg:pr-5 lg:pb-0 dark:lg:border-zinc-700/80">
-                      <SpeakingGuidePanel
-                        part={activeGuideMeta.part}
-                        questionId={activeGuideMeta.questionId}
-                        questionText={activeGuideMeta.questionText}
-                        topicId={activeGuideMeta.topicId}
-                        locale={locale}
-                        t={t}
-                        mode="prep"
-                        part2Type={part2GuideType}
-                        onPart2TypeChange={setPart2GuideType}
-                        hideQuestion
-                        practiceLayout
-                      />
-                    </div>
+                <div className="flex min-h-0 flex-1 flex-col gap-3 pt-3">
+                  {showPracticeGuide && guidePart ? (
+                    <SpeakingWordHints
+                      part={guidePart}
+                      questionId={segment.question.id}
+                      questionText={segment.question.text}
+                      locale={locale}
+                      t={t}
+                    />
                   ) : null}
 
                   <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                    {guideAvailable ? (
-                      <div className="flex shrink-0 justify-end pb-2">
-                        <button
-                          type="button"
-                          onClick={toggleGuide}
-                          aria-pressed={guideOpen}
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
-                            guideOpen
-                              ? "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
-                              : "border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                          }`}
-                        >
-                          <Lightbulb className="h-3.5 w-3.5" aria-hidden />
-                          {guideOpen ? "Hide hints" : "Hints"}
-                        </button>
+                    {practiceOnly ? (
+                      <div className="min-h-24 flex-1 overflow-y-auto overscroll-contain px-1 py-2">
+                        {isRecording ? (
+                          <p
+                            className={`whitespace-pre-wrap text-[15px] leading-relaxed ${
+                              liveTranscript.trim()
+                                ? "text-zinc-800 dark:text-zinc-100"
+                                : "text-zinc-400 dark:text-zinc-500"
+                            }`}
+                          >
+                            {liveTranscript.trim() || t("speakingExamRunnerListening")}
+                          </p>
+                        ) : null}
                       </div>
-                    ) : null}
-                    <SpeakingExamConversation
-                      turns={convoTurns}
-                      showHistory={practiceOnly}
-                      variant={practiceOnly ? "practiceChat" : "default"}
-                      countdownSec={
-                        !practiceOnly &&
-                        phase === "segment" &&
-                        secondsLeft > 0
-                          ? secondsLeft
-                          : undefined
-                      }
-                      countdownMode={
-                        !practiceOnly &&
-                        phase === "segment" &&
-                        secondsLeft > 0
-                          ? isPrep
-                            ? "prep"
-                            : "speak"
-                          : undefined
-                      }
-                      contentMode={
-                        fullMockMinimalPanel ? "cueCardOnly" : "conversation"
-                      }
-                      liveExaminerActive={phase === "examiner"}
-                      liveExaminerText={liveExaminerText}
-                      persistentCueCardText={
-                        showPersistentPart2Cue ? part2CueCardText : null
-                      }
-                      liveCandidateActive={
-                        phase === "segment" &&
-                        !awaitingManualStart &&
-                        (isRecording || isPrep)
-                      }
-                      liveCandidateText={
-                        practiceOnly ? liveTranscript : ""
-                      }
-                      liveCandidateEmptyHint={
-                        isPrep
-                          ? t("speakingExamRunnerPrep")
-                          : t("speakingPracticeWaitingAnswer")
-                      }
-                      pauseHint={transitionPauseHint}
-                      examinerImageSrc={EXAMINER_AVATAR_SRC}
-                      examinerLabel={t("speakingExamRunnerExaminerLabel")}
-                      candidateLabel={t("speakingExamRunnerCandidateLabel")}
-                    />
+                    ) : (
+                      <SpeakingExamConversation
+                        cueCardText={showPersistentPart2Cue ? part2CueCardText : null}
+                        examinerActive={phase === "examiner"}
+                        candidateActive={isRecording || (isPrep && !awaitingManualStart)}
+                        examinerImageSrc={EXAMINER_AVATAR_SRC}
+                        examinerLabel={t("speakingExamRunnerExaminerLabel")}
+                        candidateLabel={t("speakingExamRunnerCandidateLabel")}
+                      />
+                    )}
 
                     {practiceOnly ? (
                       <SpeakingPracticeActionBar
@@ -1243,6 +977,8 @@ export function SpeakingExamRunner({
                         listening={listening}
                         replayingQuestion={replayingQuestion}
                         examinerVoiceOff={examinerVoice === "off"}
+                        hintsOpen={guideOpen}
+                        onToggleHints={guideAvailable ? toggleGuide : undefined}
                         onStartAnswer={skipExaminer}
                         onStartTimer={startSegmentTimer}
                         onFinishAnswer={finishAnswer}
@@ -1437,7 +1173,7 @@ export function SpeakingExamRunner({
               />
             ) : practiceAnswers ? (
               <div className="mx-auto flex max-w-2xl flex-col gap-4">
-                {(practiceBatch ? practiceToScore : practiceAnswers).map((a) => (
+                {practiceAnswers.map((a) => (
                   <div
                     key={a.questionId}
                     className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-4 dark:border-zinc-700 dark:bg-zinc-800/40"
@@ -1447,8 +1183,7 @@ export function SpeakingExamRunner({
                     </p>
                     <p className="mt-2 whitespace-pre-wrap text-[15px] leading-relaxed text-zinc-800 dark:text-zinc-100">
                       {a.transcript?.trim() ||
-                        (practiceRefining ||
-                        !(practiceAnswers ?? []).some((c) => c.questionId === a.questionId)
+                        (practiceRefining
                           ? "Transcribing your answer…"
                           : "(nothing heard)")}
                     </p>
@@ -1482,38 +1217,14 @@ export function SpeakingExamRunner({
                       Score again
                     </button>
                   ) : null}
-                  {practiceBatch?.onNext ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={finishResults}
-                        className="rounded-lg px-3 py-2 text-sm font-medium text-zinc-600 hover:bg-zinc-100 disabled:opacity-60 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                      >
-                        Done
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          stopExaminerSpeech();
-                          releaseMic();
-                          practiceBatch.onNext?.();
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
-                      >
-                        Next question
-                        <ArrowRight className="h-4 w-4" aria-hidden />
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={finishResults}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
-                    >
-                      Done
-                      <ArrowRight className="h-4 w-4" aria-hidden />
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={finishResults}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+                  >
+                    Done
+                    <ArrowRight className="h-4 w-4" aria-hidden />
+                  </button>
                 </div>
               </div>
             ) : (

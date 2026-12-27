@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { notFound, useParams } from "next/navigation";
 import { BookText, ChevronLeft, Link2 } from "lucide-react";
-import { WritingFeedbackPanel } from "@/components/ielts";
+import { WritingFeedbackPanel } from "@/components/ielts/WritingFeedbackPanel";
 import { SpeakingCamReviewLayer } from "@/components/ielts-speaking/speaking-cam-review-layer";
 import { WritingSharedEssayNotes } from "@/components/ielts-writing/WritingSharedEssayNotes";
 import { getWritingTest } from "@/lib/writing-data";

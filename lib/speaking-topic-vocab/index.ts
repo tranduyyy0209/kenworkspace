@@ -2,7 +2,7 @@ import type { SpeakingPart } from "@/lib/ielts-speaking-feedback";
 import type { LocalizedText } from "@/lib/speaking-part2-guide";
 import { pickLocalized } from "@/lib/speaking-part2-guide";
 
-export type ReferenceVocabWord = {
+type ReferenceVocabWord = {
   word: string;
   note?: LocalizedText;
 };
@@ -12,10 +12,7 @@ type SpeakingTopicCategory = {
   label: LocalizedText;
   /** Lowercase substrings matched against normalized question text. */
   keywords: string[];
-  /** Legacy flat list — used when ideas/reasons omitted. */
   words: ReferenceVocabWord[];
-  ideas?: ReferenceVocabWord[];
-  reasons?: ReferenceVocabWord[];
 };
 
 const SPEAKING_TOPIC_CATEGORIES: SpeakingTopicCategory[] = [
@@ -174,15 +171,7 @@ const SPEAKING_TOPIC_CATEGORIES: SpeakingTopicCategory[] = [
       "watermelon",
       "banana",
     ],
-    words: [],
-    ideas: [
-      { word: "mango" },
-      { word: "watermelon" },
-      { word: "banana" },
-      { word: "orange" },
-      { word: "grapes" },
-    ],
-    reasons: [
+    words: [
       { word: "sweet", note: { en: "tastes good", vi: "ngọt" } },
       { word: "juicy", note: { en: "full of juice", vi: "mọng nước" } },
       { word: "refreshing", note: { en: "cool and fresh", vi: "sảng khoái" } },
@@ -357,31 +346,6 @@ const SPEAKING_TOPIC_CATEGORIES: SpeakingTopicCategory[] = [
   },
 ];
 
-export type InferredTopicVocab = {
-  categoryId: string;
-  topicLabel: string;
-  ideas: ReferenceVocabWord[];
-  reasons: ReferenceVocabWord[];
-  confidence: number;
-};
-
-function categoryIdeasReasons(category: SpeakingTopicCategory): {
-  ideas: ReferenceVocabWord[];
-  reasons: ReferenceVocabWord[];
-} {
-  if (category.ideas?.length || category.reasons?.length) {
-    return {
-      ideas: category.ideas ?? [],
-      reasons: category.reasons ?? [],
-    };
-  }
-  const mid = Math.max(1, Math.ceil(category.words.length / 2));
-  return {
-    ideas: category.words.slice(0, mid),
-    reasons: category.words.slice(mid),
-  };
-}
-
 function normalizeQuestionText(text: string): string {
   return text
     .toLowerCase()
@@ -400,7 +364,7 @@ export function inferSpeakingTopicVocab(
   questionText: string,
   part: SpeakingPart,
   locale: "en" | "vi",
-): InferredTopicVocab {
+): { topicLabel: string; words: ReferenceVocabWord[] } {
   const focus =
     part === "2" ? normalizeQuestionText(part2TopicLine(questionText)) : normalizeQuestionText(questionText);
 
@@ -419,67 +383,5 @@ export function inferSpeakingTopicVocab(
     }
   }
 
-  const confidence = bestScore > 0 ? Math.min(1, bestScore / 6) : 0.15;
-  const { ideas, reasons } = categoryIdeasReasons(best);
-
-  return {
-    categoryId: best.id,
-    topicLabel: pickLocalized(best.label, locale),
-    ideas,
-    reasons,
-    confidence,
-  };
-}
-
-export function isCustomSpeakingTopicId(topicId: string | undefined): boolean {
-  if (!topicId) return false;
-  return !topicId.startsWith("cam:");
-}
-
-const TOPIC_VOCAB_CACHE_PREFIX = "ielts-speaking-answer-ideas:v2:";
-
-function normalizeCachedTopicVocab(raw: unknown): InferredTopicVocab | null {
-  if (!raw || typeof raw !== "object") return null;
-  const row = raw as Record<string, unknown>;
-  if (!Array.isArray(row.ideas) || !Array.isArray(row.reasons)) {
-    if (Array.isArray(row.words) && row.words.length > 0) {
-      const words = row.words as ReferenceVocabWord[];
-      const mid = Math.max(1, Math.ceil(words.length / 2));
-      return {
-        categoryId: String(row.categoryId ?? "legacy"),
-        topicLabel: String(row.topicLabel ?? ""),
-        ideas: words.slice(0, mid),
-        reasons: words.slice(mid),
-        confidence: Number(row.confidence ?? 0.5),
-      };
-    }
-    return null;
-  }
-  return row as InferredTopicVocab;
-}
-
-export function readCachedTopicVocab(questionId: string): InferredTopicVocab | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = sessionStorage.getItem(`${TOPIC_VOCAB_CACHE_PREFIX}${questionId}`);
-    if (!raw) return null;
-    return normalizeCachedTopicVocab(JSON.parse(raw));
-  } catch {
-    return null;
-  }
-}
-
-export function writeCachedTopicVocab(
-  questionId: string,
-  vocab: InferredTopicVocab,
-): void {
-  if (typeof window === "undefined") return;
-  try {
-    sessionStorage.setItem(
-      `${TOPIC_VOCAB_CACHE_PREFIX}${questionId}`,
-      JSON.stringify(vocab),
-    );
-  } catch {
-    /* ignore */
-  }
+  return { topicLabel: pickLocalized(best.label, locale), words: best.words };
 }

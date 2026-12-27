@@ -88,85 +88,62 @@ export async function POST(
     // puzzles; everything else is a Lichess library id.
     const isGamePuzzle = puzzleId.startsWith("gp_");
     let level: string;
+    // Game puzzles always count for the daily task — give-up counts as
+    // "I reviewed this position". Library puzzles only count when truly solved.
+    let countDailySolve = true;
+    let countLevel: () => Promise<{ n: string | number } | null>;
     if (isGamePuzzle) {
-      const exists = await pgOne<{ id: string }>(
-        `SELECT id FROM public.chess_game_puzzles
-          WHERE id = $1 AND user_id = $2`,
-        [puzzleId, user.id],
-      );
-      if (!exists) {
+      // Any completion (solve or give-up) removes the puzzle from the queue.
+      if (!(await deleteGamePuzzle(user.id, puzzleId))) {
         return NextResponse.json({ error: "Puzzle not found", puzzleId }, { status: 404 });
       }
       // Game puzzles aren't bucketed by Lichess difficulty levels — return
       // a synthetic value so the FE can still display a counter.
       level = "from-my-games";
+      countLevel = () =>
+        pgOne(`SELECT COUNT(*) AS n FROM public.chess_game_puzzles WHERE user_id = $1`, [user.id]);
     } else {
-      const row = await pgOne<{ level: string }>(
-        `SELECT level FROM public.chess_lib_puzzles WHERE puzzle_id = $1`,
-        [puzzleId],
-      );
+      const [row, firstToday] = await Promise.all([
+        pgOne<{ level: string }>(
+          `SELECT level FROM public.chess_lib_puzzles WHERE puzzle_id = $1`,
+          [puzzleId],
+        ),
+        solved
+          ? shouldCountLibraryPuzzleSolveToday(user.id, puzzleId, counterDate, counterTimezone)
+          : false,
+      ]);
       if (!row) {
         return NextResponse.json({ error: "Puzzle not found", puzzleId }, { status: 404 });
       }
       level = row.level;
-    }
-
-    // Game puzzles always count for the daily task — give-up counts as
-    // "I reviewed this position". Library puzzles only count when truly solved.
-    const countDailySolve =
-      isGamePuzzle ||
-      (solved &&
-        (await shouldCountLibraryPuzzleSolveToday(
-          user.id,
-          puzzleId,
-          counterDate,
-          counterTimezone,
-        )));
-
-    if (isGamePuzzle) {
-      // Any completion (solve or give-up) removes the puzzle from the queue.
-      await deleteGamePuzzle(user.id, puzzleId);
-    } else {
+      countDailySolve = firstToday;
       await pgOne(
         `INSERT INTO public.chess_attempts
            (user_id, lib_puzzle_id, game_puzzle_id, solved, hints_used, duration_ms)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [
-          user.id,
-          isGamePuzzle ? null : puzzleId,
-          isGamePuzzle ? puzzleId : null,
-          solved,
-          hintsUsed,
-          durationMs,
-        ],
+         VALUES ($1, $2, NULL, $3, $4, $5)`,
+        [user.id, puzzleId, solved, hintsUsed, durationMs],
       );
+      countLevel = () =>
+        pgOne(
+          `SELECT COUNT(DISTINCT a.lib_puzzle_id) AS n
+             FROM public.chess_attempts a
+             JOIN public.chess_lib_puzzles p ON p.puzzle_id = a.lib_puzzle_id
+            WHERE a.user_id = $1 AND a.solved = TRUE AND p.level = $2`,
+          [user.id, level],
+        );
     }
 
-    let levelSolvedCount: number;
-    if (isGamePuzzle) {
-      const r = await pgOne<{ n: string | number }>(
-        `SELECT COUNT(*) AS n FROM public.chess_game_puzzles WHERE user_id = $1`,
-        [user.id],
-      );
-      levelSolvedCount = Number(r?.n ?? 0);
-    } else {
-      const r = await pgOne<{ n: string | number }>(
-        `SELECT COUNT(DISTINCT a.lib_puzzle_id) AS n
-           FROM public.chess_attempts a
-           JOIN public.chess_lib_puzzles p ON p.puzzle_id = a.lib_puzzle_id
-          WHERE a.user_id = $1 AND a.solved = TRUE AND p.level = $2`,
-        [user.id, level],
-      );
-      levelSolvedCount = Number(r?.n ?? 0);
-    }
-
-    const dailyChess = await maybeIncrementChessPuzzleDailyCounter(user.id, {
-      puzzleId,
-      isGamePuzzle,
-      solved,
-      countThisSolve: countDailySolve,
-      counterDate,
-    });
+    const [levelCount, dailyChess] = await Promise.all([
+      countLevel(),
+      maybeIncrementChessPuzzleDailyCounter(user.id, {
+        puzzleId,
+        isGamePuzzle,
+        solved,
+        countThisSolve: countDailySolve,
+        counterDate,
+      }),
+    ]);
+    const levelSolvedCount = Number(levelCount?.n ?? 0);
 
     console.log(
       `[chess/puzzles/:puzzleId/attempt] ok user=${user.id} puzzle=${puzzleId} solved=${solved} hints=${hintsUsed} ms=${durationMs}`,

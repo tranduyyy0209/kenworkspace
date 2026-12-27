@@ -163,7 +163,19 @@ async function loadFromSupabase(): Promise<WordRow[]> {
     const rows = (data ?? []).map((r) => rowFromDb(r as Record<string, unknown>));
     return applyHistoryLimit(rows);
 }
-async function loadFromWordsAPI(): Promise<WordRow[]> {
+/** History and saved words are two views of one list: asked for together, it is loaded once. */
+let wordsLoading: Promise<WordRow[]> | null = null;
+function loadFromWordsAPI(): Promise<WordRow[]> {
+    if (!wordsLoading) {
+        wordsLoading = fetchWords();
+        // Only for calls made at the same moment: a later one may follow a change.
+        setTimeout(() => {
+            wordsLoading = null;
+        }, 0);
+    }
+    return wordsLoading;
+}
+async function fetchWords(): Promise<WordRow[]> {
     const res = await authFetch(WORDS_API);
     if (!res.ok) {
         markSupabaseUnavailable();

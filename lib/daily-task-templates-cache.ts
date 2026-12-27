@@ -50,12 +50,14 @@ export function clearDailyTemplatesCache(): void {
   }
 }
 
-const TEMPLATES_MIGRATE_PREFIX = "ken_daily_templates_migrated_v1_";
+const TEMPLATES_MIGRATE_PREFIX = "ken_daily_templates_migrated_v3_";
+const today = () => new Date().toISOString().slice(0, 10);
 
+/** Once a day per browser: it takes over a second and nearly always changes nothing. */
 export function wasTemplatesMigrated(userId: string): boolean {
   if (typeof window === "undefined") return false;
   try {
-    return sessionStorage.getItem(`${TEMPLATES_MIGRATE_PREFIX}${userId}`) === "1";
+    return localStorage.getItem(`${TEMPLATES_MIGRATE_PREFIX}${userId}`) === today();
   } catch {
     return false;
   }
@@ -64,7 +66,7 @@ export function wasTemplatesMigrated(userId: string): boolean {
 export function markTemplatesMigrated(userId: string): void {
   if (typeof window === "undefined") return;
   try {
-    sessionStorage.setItem(`${TEMPLATES_MIGRATE_PREFIX}${userId}`, "1");
+    localStorage.setItem(`${TEMPLATES_MIGRATE_PREFIX}${userId}`, today());
   } catch {
     /* ignore */
   }

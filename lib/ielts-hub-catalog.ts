@@ -21,8 +21,7 @@ import {
   formatCambridgeTestTag,
   uniqueOrderedLabels,
 } from "@/lib/ielts-hub-question-labels";
-import { ieltsHubCoverUrl } from "@/lib/ielts-hub-cover-images";
-import { ieltsHubCoverFromPool } from "@/lib/ielts-hub-cover-pool";
+import { ieltsHubCoverUrl, sectionCovers } from "@/lib/ielts-hub-cover-images";
 import {
   LISTENING_PRACTICE_TYPES,
   getListeningPracticeSections,
@@ -525,13 +524,7 @@ function enrichWritingCard(
 ): IeltsHubCard {
   const content = getWritingContent(setId, testId);
   const meta = getWritingHubTestMeta(setId, testId);
-  const task1Image = content?.task1.imageUrl?.trim();
-  const coverUrl =
-    card.part === 1 && task1Image ? task1Image : card.coverUrl;
-
-  if (!meta) {
-    return coverUrl ? { ...card, coverUrl } : card;
-  }
+  if (!meta) return card;
 
   const extra = [
     meta.task1TypeLabel,
@@ -543,7 +536,6 @@ function enrichWritingCard(
   ];
   return {
     ...card,
-    coverUrl,
     writingTask1Type: meta.task1Type,
     writingTask2Topic: meta.task2Topic,
     writingTask1TypeLabel: meta.task1TypeLabel,
@@ -891,13 +883,22 @@ const sectionCatalogs: Partial<Record<IeltsHubSkill, IeltsHubCard[]>> = {
   speaking: buildSpeakingSectionCards(),
 };
 
+/** "reading-section|set|test|p1|…" → "reading-passage|set|test|p1" */
+function passageIdOf(sectionId: string): string {
+  return sectionId.replace("-section|", "-passage|").split("|").slice(0, 4).join("|");
+}
+
 export function getIeltsHubPracticeSectionCards(
   skill: IeltsHubSkill,
 ): IeltsHubCard[] {
-  return (sectionCatalogs[skill] ?? []).map((card) => {
-    const coverUrl = resolveIeltsHubCoverUrl(card);
-    return coverUrl ? { ...card, coverUrl } : card;
-  });
+  const cards = sectionCatalogs[skill] ?? [];
+  if (skill === "writing" || skill === "speaking") {
+    return cards.map((card) => ({ ...card, coverUrl: ieltsHubCoverUrl(card.id) }));
+  }
+  const covers = sectionCovers(
+    cards.map((card) => ({ id: card.id, passageId: passageIdOf(card.id) })),
+  );
+  return cards.map((card) => ({ ...card, coverUrl: covers.get(card.id) }));
 }
 
 export function ieltsHubPracticeTypeOptions(
@@ -930,45 +931,7 @@ export function getIeltsHubCards(skill: IeltsHubSkill): IeltsHubCard[] {
   });
 }
 
-function sectionCoverAvoidUrls(card: IeltsHubCard): string[] {
-  const avoid: string[] = [];
-  if (card.skill === "reading" || card.skill === "listening") {
-    const m = card.id.match(
-      /^(?:reading|listening)-section\|(cambridge-\d+)\|(test-\d+)\|p(\d+)/,
-    );
-    if (m) {
-      const [, setId, testId, part] = m;
-      const passageCover = ieltsHubCoverUrl(
-        `${card.skill}-passage|${setId}|${testId}|p${part}`,
-      );
-      if (passageCover) avoid.push(passageCover);
-    }
-  }
-  if (card.skill === "writing") {
-    const m = card.id.match(/^writing-section\|(cambridge-\d+)\|(test-\d+)/);
-    if (m) {
-      const [, setId, testId] = m;
-      const fullCover = ieltsHubCoverUrl(`writing-full|${setId}|${testId}`);
-      if (fullCover) avoid.push(fullCover);
-    }
-  }
-  if (card.skill === "speaking") {
-    const m = card.id.match(/^speaking-section\|(cambridge-\d+)\|(test-\d+)/);
-    if (m) {
-      const [, setId, testId] = m;
-      const fullCover = ieltsHubCoverUrl(`speaking-full|${setId}|${testId}`);
-      if (fullCover) avoid.push(fullCover);
-    }
-  }
-  return avoid;
-}
-
 function resolveIeltsHubCoverUrl(card: IeltsHubCard): string | undefined {
-  if (card.kind === "section") {
-    const direct = ieltsHubCoverUrl(card.id);
-    if (direct) return direct;
-    return ieltsHubCoverFromPool(card.id, sectionCoverAvoidUrls(card));
-  }
   if (card.kind === "full" && (card.skill === "reading" || card.skill === "listening")) {
     const parts = card.id.split("|");
     const setId = parts[1];
@@ -982,17 +945,6 @@ function resolveIeltsHubCoverUrl(card: IeltsHubCard): string | undefined {
   }
   return ieltsHubCoverUrl(card.id);
 }
-
-
-
-
-
-
-
-
-
-
-
 
 export function isIeltsHubSkill(value: string): value is IeltsHubSkill {
   return (

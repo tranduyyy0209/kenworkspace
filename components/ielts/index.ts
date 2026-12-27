@@ -1,9 +1,6 @@
 export { AddFlashcardModal, } from "./AddFlashcardModal";
 export { HighlightableSegment, HighlightsContext, useHighlights, type Highlight } from "./HighlightContext";
-export {
-  WritingFeedbackPanel,
-  WritingReviewButton,
-} from "./WritingFeedbackPanel";
+// WritingFeedbackPanel is imported directly: from here it went into every page that uses this file.
 export { IeltsExamLookupStack, type IeltsExamToolbarState, } from "./IeltsExamLookupStack";
 export { getSelectionHighlightInfo } from "./getSelectionHighlightInfo";
 export { useFullscreen } from "./useFullscreen";

@@ -1,5 +1,4 @@
 import type { SpeakingRecordingClip } from "@/lib/ielts-speaking-recordings";
-import { notifyIeltsHubProgressChanged } from "@/lib/ielts-hub-progress-events";
 
 const API = "/api/ielts";
 
@@ -164,58 +163,6 @@ export async function updateTopic(
 }
 export async function deleteTopic(id: string): Promise<void> {
     await deleteReq(`${API}/topics/${id}`);
-}
-export async function getAllQuestionsByPart(): Promise<{
-    part1: SpeakingQuestionWithTopic[];
-    part2: SpeakingQuestionWithTopic[];
-    part3: SpeakingQuestionWithTopic[];
-}> {
-    const data = await getJson<{
-        part1: {
-            id: string;
-            topicId: string;
-            topicName: string;
-            text: string;
-            part: string;
-            createdAt: string;
-        }[];
-        part2: {
-            id: string;
-            topicId: string;
-            topicName: string;
-            text: string;
-            part: string;
-            createdAt: string;
-        }[];
-        part3: {
-            id: string;
-            topicId: string;
-            topicName: string;
-            text: string;
-            part: string;
-            createdAt: string;
-        }[];
-    }>(`${API}/exam-questions`);
-    const map = (r: {
-        id: string;
-        topicId: string;
-        topicName: string;
-        text: string;
-        part: string;
-        createdAt: string;
-    }) => ({
-        id: r.id,
-        topicId: r.topicId,
-        topicName: r.topicName ?? "",
-        text: r.text,
-        part: r.part as SpeakingPart,
-        createdAt: r.createdAt,
-    });
-    return {
-        part1: (data.part1 ?? []).map(map),
-        part2: (data.part2 ?? []).map(map),
-        part3: (data.part3 ?? []).map(map),
-    };
 }
 export async function addQuestion(topicId: string, part: SpeakingPart, text: string): Promise<SpeakingQuestion> {
     const trimmed = text.trim();
@@ -457,7 +404,6 @@ export async function saveSpeakingSelection(input: {
         "/api/ielts-speaking/save-selection",
         input,
     );
-    notifyIeltsHubProgressChanged();
     return { shareId: data.shareId };
 }
 

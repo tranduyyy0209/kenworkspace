@@ -13,14 +13,8 @@ import { saveWritingExamProgress } from "@/lib/ielts-exam-save";
 import { useIeltsExamAuthor } from "@/lib/use-ielts-exam-author";
 import { useIeltsSharedReviewSync } from "@/lib/use-ielts-shared-review-sync";
 import { IeltsPracticePageShell } from "@/components/ielts/IeltsPracticePageShell";
-import {
-    AddFlashcardModal,
-    HighlightableSegment,
-    HighlightsContext,
-    WritingFeedbackPanel,
-    WritingReviewButton,
-    getSelectionHighlightInfo,
-} from "@/components/ielts";
+import { AddFlashcardModal, HighlightableSegment, HighlightsContext, getSelectionHighlightInfo } from "@/components/ielts";
+import { WritingFeedbackPanel, WritingReviewButton } from "@/components/ielts/WritingFeedbackPanel";
 import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
 import {
     InlineReviewPopup,

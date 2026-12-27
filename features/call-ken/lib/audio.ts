@@ -138,6 +138,6 @@ export function isAudioSupported(): boolean {
     return typeof window !== "undefined" && typeof Audio !== "undefined";
 }
 export const sounds = {
-    dialing: "/audio/dialing.wav",
-    connected: "/audio/connected.wav",
+    dialing: "/audio/dialing.mp3",
+    connected: "/audio/connected.mp3",
 } as const;

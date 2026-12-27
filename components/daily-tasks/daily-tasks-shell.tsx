@@ -12,7 +12,7 @@ function readDailySectionOpen(): boolean {
   return window.localStorage.getItem("dailyTasksSectionOpen") === "true";
 }
 
-/** Mount DailyTasksProvider for signed-in users so vocab gate popups and daily counters work app-wide. */
+/** Daily tasks for signed-in users, so vocab gate popups and daily counters work app-wide. */
 export function DailyTasksShell({ children }: { children: ReactNode }) {
   const { user, isLoading } = useAuth();
   const [active, setActive] = useState(false);
@@ -33,15 +33,12 @@ export function DailyTasksShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(DAILY_TASKS_ACTIVATE_EVENT, onActivate);
   }, []);
 
-  if (!active) {
-    return <>{children}</>;
-  }
-
+  // Always around the page: adding it later would load the whole page a second time.
   return (
-    <DailyTasksProvider>
-      <DailyTasksReconcileOnRoute />
+    <DailyTasksProvider enabled={active}>
+      {active ? <DailyTasksReconcileOnRoute /> : null}
       {children}
-      {user ? <VocabPushGateLauncher /> : null}
+      {active && user ? <VocabPushGateLauncher /> : null}
     </DailyTasksProvider>
   );
 }

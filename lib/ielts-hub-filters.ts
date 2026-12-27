@@ -8,13 +8,13 @@ import {
   SpeakingPart1TopicId,
   SpeakingPart2TypeId,
   SpeakingPart3TopicId,
-} from "@/lib/speaking-hub-metadata";
+} from "@/lib/speaking-hub-options";
 import {
   WRITING_TASK1_TYPES,
   WRITING_TASK2_TOPICS,
   WritingTask1TypeId,
   WritingTask2TopicId,
-} from "@/lib/writing-hub-metadata";
+} from "@/lib/writing-hub-options";
 
 export function filterIeltsHubCards(
   cards: IeltsHubCard[],

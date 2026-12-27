@@ -29,6 +29,10 @@ async function resolveThreshold(
   return null;
 }
 
+/** Built-in tasks always have a target: no need to read it before counting. */
+const hasDefaultTarget = (taskKey: string) =>
+  Boolean(DEFAULT_DAILY_TASK_TEMPLATES.find((t) => t.id === taskKey)?.target_count);
+
 /** Server-side +1 for daily task counters (flashcard save, etc.). */
 export async function incrementDailyTaskCounterServer(
   db: SupabaseClient,
@@ -37,14 +41,18 @@ export async function incrementDailyTaskCounterServer(
   taskKey: string,
   date = todayIso(),
 ): Promise<{ value: number; completed: boolean; threshold: number } | null> {
-  const threshold = await resolveThreshold(db, userId, taskKey);
-  if (!threshold) return null;
+  const target = resolveThreshold(db, userId, taskKey);
+  if (!hasDefaultTarget(taskKey) && !(await target)) return null;
 
-  const { data, error } = await db.rpc("increment_daily_task_counter", {
-    p_user_id: userId,
-    p_date: date,
-    p_key: counterKey,
-  });
+  const [threshold, { data, error }] = await Promise.all([
+    target,
+    db.rpc("increment_daily_task_counter", {
+      p_user_id: userId,
+      p_date: date,
+      p_key: counterKey,
+    }),
+  ]);
+  if (!threshold) return null;
 
   if (error) {
     console.error("incrementDailyTaskCounterServer", error.message);

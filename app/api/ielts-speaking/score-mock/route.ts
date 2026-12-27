@@ -3,10 +3,7 @@ import { requireOpenAiUser } from "@/lib/require-openai-user";
 import { createOpenAI } from "@/lib/openai-client";
 import { z } from "zod";
 import type { MockScoredQuestion } from "@/lib/ielts-speaking-mock-score";
-import {
-  aggregateMockScores,
-  type MockScoreQuestionInput,
-} from "@/lib/ielts-speaking-mock-score";
+import type { MockScoreQuestionInput } from "@/lib/ielts-speaking-mock-score";
 import { getPracticeMeta } from "@/lib/ielts-speaking-public-share";
 import { scoreSpeakingAnswer } from "@/lib/ielts-speaking-score-answer";
 import { SpeakingNoSpeechError } from "@/lib/ielts-speaking-transcribe";
@@ -56,6 +53,7 @@ async function runPool<T, R>(
   return results;
 }
 
+/** POST — the mistakes and a better version of each answer. Bands: score-part, for the whole part. */
 export async function POST(req: Request) {
   const openAiUser = await requireOpenAiUser(req);
   if (openAiUser instanceof NextResponse) return openAiUser;
@@ -127,11 +125,11 @@ export async function POST(req: Request) {
         audioPath: audioPath || undefined,
         locale,
         persist: true,
+        bands: false,
       });
 
       row.transcript = result.transcript;
-      row.overall_band = result.feedback.overall_band;
-      row.feedback = result.feedback;
+      row.rewrite = result.rewrite;
       row.fluency = result.fluency;
       row.shareId = result.shareId;
       row.audioPath = result.audioPath;
@@ -146,11 +144,5 @@ export async function POST(req: Request) {
     return row;
   });
 
-  const aggregate = aggregateMockScores(scored);
-
-  return NextResponse.json({
-    ...aggregate,
-    scoredCount: scored.filter((s) => s.overall_band != null).length,
-    totalCount: scored.length,
-  });
+  return NextResponse.json({ questions: scored });
 }

@@ -79,6 +79,8 @@ export function DiaryMistakeSession({
   const inputRef = useRef<HTMLDivElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const item = queue[index] ?? null;
+  const writing = queue[0]?.source === "writing";
+  const title = t(writing ? "writingTitle" : "diaryTitle");
 
   useEffect(() => {
     if (step === "right" || step === "retyped") nextRef.current?.focus();
@@ -87,7 +89,7 @@ export function DiaryMistakeSession({
 
   if (!item) {
     return (
-      <ModalShell title={t("diaryTitle")} onClose={onClose}>
+      <ModalShell title={title} onClose={onClose}>
         <div className="py-6 text-center">
           <p className="text-lg font-bold text-zinc-900 dark:text-zinc-50">{t("doneToday")}</p>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">
@@ -108,7 +110,7 @@ export function DiaryMistakeSession({
             </div>
           ) : null}
           <p className="mx-auto mt-3 max-w-sm text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-            {t("diaryDoneHint")}
+            {t(writing ? "writingDoneHint" : "diaryDoneHint")}
           </p>
           <button type="button" className={`${btnPrimary} mt-5`} onClick={onClose}>
             {t("close")}
@@ -204,7 +206,7 @@ export function DiaryMistakeSession({
   const showAnswer = step !== "ask";
 
   return (
-    <ModalShell title={`${t("diaryTitle")} · ${doneBefore + index + 1}/${doneBefore + queue.length}`} onClose={onClose}>
+    <ModalShell title={`${title} · ${doneBefore + index + 1}/${doneBefore + queue.length}`} onClose={onClose}>
       <div className="space-y-4">
         <div className="h-1 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
           <div
@@ -219,7 +221,7 @@ export function DiaryMistakeSession({
           </p>
           <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
             <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-              {t(`diaryKind_${item.kind}`)}
+              {writing ? t("writingSource") : t(`diaryKind_${item.kind}`)}
             </span>
             {item.seenCount > 1 ? (
               <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">

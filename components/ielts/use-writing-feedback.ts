@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { toast } from "react-toastify";
 import { authFetch } from "@/lib/auth-context";
 import type { WritingFeedbackResult } from "@/lib/ielts-writing-feedback";
 import {
@@ -83,6 +84,7 @@ export function useWritingFeedback(
           feedback?: WritingFeedbackResult;
           imageFallback?: boolean;
           uniformBands?: boolean;
+          mistakesLogged?: number;
         };
 
         if (!res.ok) {
@@ -109,6 +111,8 @@ export function useWritingFeedback(
         if (task === 1) setTask1(state);
         else setTask2(state);
         onScored?.(task, data.feedback.overall_band);
+        const n = data.mistakesLogged ?? 0;
+        if (n > 0) toast.info(`${n} Writing ${n === 1 ? "mistake" : "mistakes"} to fix in Mistake log tomorrow`);
       } catch {
         setErrorTask({ task, message: "network" });
       } finally {

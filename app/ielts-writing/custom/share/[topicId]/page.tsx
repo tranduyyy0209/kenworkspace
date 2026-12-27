@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useI18n } from "@/components/i18n-provider";
 import { IeltsPracticePageShell } from "@/components/ielts/IeltsPracticePageShell";
-import { WritingFeedbackPanel } from "@/components/ielts";
+import { WritingFeedbackPanel } from "@/components/ielts/WritingFeedbackPanel";
 import { parseStoredWritingFeedback } from "@/lib/ielts-writing-feedback-parse";
 import { writingCustomPracticePath } from "@/lib/custom-writing-ids";
 

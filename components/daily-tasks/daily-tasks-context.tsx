@@ -119,7 +119,8 @@ const COUNTERS_DEBOUNCE_MS = 2_000;
 const IDLE_RESYNC_MS = 10 * 60_000;
 const DATE_CHECK_MS = 60_000;
 
-export function DailyTasksProvider({ children }: { children: React.ReactNode }) {
+/** `enabled` false: nothing is loaded yet (signed out, or the login is still being read). */
+export function DailyTasksProvider({ enabled, children }: { enabled: boolean; children: React.ReactNode }) {
   const { user, isLoading: authLoading } = useAuth();
   // Stored username until /api/auth/me answers: keeps the first bootstrap (sent
   // with the stored token anyway) from being thrown away and fetched again.
@@ -238,7 +239,7 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
 
   // Load via single bootstrap request (+ background template migrate once).
   useEffect(() => {
-    if (typeof window === "undefined") { setLoading(false); return; }
+    if (!enabled) return;
     if (bootstrapUserRef.current === userId) return;
     bootstrapUserRef.current = userId;
 
@@ -270,7 +271,7 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
       await fetchBootstrap();
       void maybeMigrateTemplates();
     })();
-  }, [userId, fetchBootstrap, maybeMigrateTemplates]);
+  }, [enabled, userId, fetchBootstrap, maybeMigrateTemplates]);
 
   // Keep the snapshot current (bootstrap results and local ticks alike).
   useEffect(() => {
@@ -291,6 +292,7 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
 
   // Midnight rollover + idle resync only — no counter polling.
   useEffect(() => {
+    if (!enabled) return;
     const onDateChange = () => {
       const date = localDate();
       if (date === dateRef.current) return;
@@ -326,7 +328,7 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
       clearInterval(id);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [fetchBootstrap, softResync]);
+  }, [enabled, fetchBootstrap, softResync]);
 
   // Auto-detection events
   useEffect(() => {
@@ -686,7 +688,7 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
   return (
     <Ctx.Provider value={value}>
       {children}
-      <DailyShutdownModal />
+      {enabled ? <DailyShutdownModal /> : null}
     </Ctx.Provider>
   );
 }

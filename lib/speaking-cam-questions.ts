@@ -70,17 +70,6 @@ export function camQuestionsFromContent(
   return out;
 }
 
-/** True when this Cam question is the first in its part (plays part intro in practice). */
-export function camIsFirstQuestionInPart(
-  content: SpeakingPartContent,
-  part: "1" | "2" | "3",
-  number: number,
-): boolean {
-  const list =
-    part === "1" ? content.part1 : part === "2" ? content.part2 : content.part3;
-  return list[0]?.number === number;
-}
-
 export function camExamFromContent(
   setId: string,
   testId: string,
@@ -93,8 +82,4 @@ export function camExamFromContent(
     part2: all.filter((q) => q.part === "2"),
     part3: all.filter((q) => q.part === "3"),
   };
-}
-
-export function camTutorSharePath(setId: string, testId: string): string {
-  return `/ielts-speaking/cam/${encodeURIComponent(setId)}/${encodeURIComponent(testId)}`;
 }

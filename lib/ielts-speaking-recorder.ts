@@ -330,6 +330,10 @@ export async function uploadSpeakingClip(input: {
     clearTimeout(uploadTimeout);
   }
   const data = await res.json();
+  // Not written down this time, but the recording is saved: it is heard again when scored.
+  if (!res.ok && input.replacePrevious && typeof data?.audioPath === "string") {
+    return { text: "", transcript: "", audioPath: data.audioPath, shareId: data.shareId };
+  }
   if (!res.ok || !data?.text) {
     throw new Error(data?.error || "upload_failed");
   }

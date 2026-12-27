@@ -161,6 +161,17 @@ export async function ensureVocabGateForUser(
       };
     }
 
+    // Keep the place itself, not a running total: with a total, adding one word to the list
+    // moved the place and brought back words just done.
+    if (cursor >= queue.length) {
+      const { error } = await db
+        .from("vocab_push_cursor")
+        .update({ word_offset: cursor % queue.length })
+        .eq("user_id", userId)
+        .eq("word_offset", cursor);
+      if (error) console.error("vocab cursor", error);
+    }
+
     await insertVocabPushGate(db, vocabItemToGateInsert(userId, item));
     const challenge = {
       wordKey: normalizeWordKey(item.word),

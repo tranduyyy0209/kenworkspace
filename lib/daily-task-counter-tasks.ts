@@ -58,7 +58,11 @@ export async function resolveCounterTaskThreshold(
     .eq("id", taskKey)
     .maybeSingle();
 
-  const fromDb = tmpl?.target_count;
+  return thresholdFrom(taskKey, tmpl?.target_count, fallback);
+}
+
+/** The template's own target, else the fallback, else the default one. */
+function thresholdFrom(taskKey: string, fromDb: unknown, fallback?: number | null): number | null {
   if (typeof fromDb === "number" && fromDb > 0) return fromDb;
 
   if (typeof fallback === "number" && Number.isFinite(fallback) && fallback > 0) {
@@ -102,32 +106,26 @@ export async function reconcileDailyCounterCompletions(
   userId: string,
   date: string,
 ): Promise<void> {
-  for (const [taskKey, { counterKey }] of Object.entries(DAILY_COUNTER_TASKS)) {
-    const threshold = await resolveCounterTaskThreshold(db, userId, taskKey, null, date);
-    if (!threshold) continue;
-
-    const { data: row } = await db
-      .from("daily_task_counters")
-      .select("value")
-      .eq("user_id", userId)
-      .eq("counter_date", date)
-      .eq("counter_key", counterKey)
-      .maybeSingle();
-
-    const value =
-      typeof row?.value === "number" && Number.isFinite(row.value)
-        ? row.value
-        : 0;
-
-    await syncCounterTaskCompletion(
-      db,
-      userId,
-      date,
-      taskKey,
-      value,
-      threshold,
-    );
-  }
+  const [templates, counters, ticks] = await Promise.all([
+    db.from("daily_task_templates").select("id,target_count").eq("user_id", userId),
+    db.from("daily_task_counters").select("counter_key,value").eq("user_id", userId).eq("counter_date", date),
+    db.from("daily_tasks").select("task_key,completed_at").eq("user_id", userId).eq("task_date", date),
+  ]);
+  // Unknown state: change nothing.
+  if (templates.error || counters.error || ticks.error) return;
+  const target = new Map(templates.data.map((r) => [r.id as string, r.target_count]));
+  const count = new Map(counters.data.map((r) => [r.counter_key as string, Number(r.value) || 0]));
+  const tick = new Map(ticks.data.map((r) => [r.task_key as string, Boolean(r.completed_at)]));
+  await Promise.all(
+    Object.entries(DAILY_COUNTER_TASKS).map(async ([taskKey, { counterKey }]) => {
+      const threshold = dailyTaskWeekdayTargetOn(taskKey, date) || thresholdFrom(taskKey, target.get(taskKey));
+      if (!threshold) return;
+      const value = count.get(counterKey) ?? 0;
+      // Already right: done and ticked, or not done and no row.
+      if (value >= threshold ? tick.get(taskKey) : !tick.has(taskKey)) return;
+      await syncCounterTaskCompletion(db, userId, date, taskKey, value, threshold);
+    }),
+  );
 }
 
 /** User-made task with a daily target (e.g. "GTA5 0/3") — progress is set by hand. */

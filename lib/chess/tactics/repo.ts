@@ -149,19 +149,6 @@ export async function listTactics(
   const params: unknown[] = [userId];
   const base = filterSql(q, params);
 
-  // Per-label counts ignore the label filter itself, like a facet sidebar.
-  const facetRows = await pgRows<{ t: string; n: string | number }>(
-    `SELECT t, COUNT(*) AS n
-       FROM public.chess_game_tactics, unnest(string_to_array(themes, ' ')) AS t
-      WHERE ${base.join(" AND ")}
-      GROUP BY t`,
-    params,
-  );
-  const allRow = await pgOne<{ n: string | number }>(
-    `SELECT COUNT(*) AS n FROM public.chess_game_tactics WHERE ${base.join(" AND ")}`,
-    params,
-  );
-
   const where = [...base];
   const listParams = [...params];
   for (const t of q.themes) {
@@ -169,32 +156,44 @@ export async function listTactics(
     where.push(`(' ' || themes || ' ') LIKE $${listParams.length}`);
   }
   const whereSql = where.join(" AND ");
-  const totalRow = await pgOne<{ n: string | number }>(
-    `SELECT COUNT(*) AS n FROM public.chess_game_tactics WHERE ${whereSql}`,
-    listParams,
-  );
+  const totalParams = [...listParams];
   const orderBy =
     q.sort === "random" ? "random()" : q.sort === "hardest" ? "est_rating DESC NULLS LAST, id" : "created_at DESC, ply DESC";
   listParams.push(q.limit, q.offset);
-  const rows = await pgRows<TacticRow>(
-    `SELECT ${COLS} FROM public.chess_game_tactics WHERE ${whereSql}
-      ORDER BY ${orderBy} LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
-    listParams,
-  );
-
   const progParams: unknown[] = [userId];
   const progWhere = filterSql({ owner: q.owner, status: "all", minRating: q.minRating }, progParams);
-  const prog = await pgOne<{ total: string | number; solved: string | number }>(
-    `SELECT COUNT(*) AS total, COUNT(solved_at) AS solved
-       FROM public.chess_game_tactics WHERE ${progWhere.join(" AND ")}`,
-    progParams,
-  );
+  type Count = { n: string | number };
+  const countSql = (cond: string) => `SELECT COUNT(*) AS n FROM public.chess_game_tactics WHERE ${cond}`;
+
+  const [rows, facetRows, prog, allRow, totalRow] = await Promise.all([
+    pgRows<TacticRow>(
+      `SELECT ${COLS} FROM public.chess_game_tactics WHERE ${whereSql}
+        ORDER BY ${orderBy} LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
+      listParams,
+    ),
+    // Per-label counts ignore the label filter itself, like a facet sidebar.
+    pgRows<{ t: string; n: string | number }>(
+      `SELECT t, COUNT(*) AS n
+         FROM public.chess_game_tactics, unnest(string_to_array(themes, ' ')) AS t
+        WHERE ${base.join(" AND ")}
+        GROUP BY t`,
+      params,
+    ),
+    pgOne<{ total: string | number; solved: string | number }>(
+      `SELECT COUNT(*) AS total, COUNT(solved_at) AS solved
+         FROM public.chess_game_tactics WHERE ${progWhere.join(" AND ")}`,
+      progParams,
+    ),
+    pgOne<Count>(countSql(base.join(" AND ")), params),
+    q.themes.length ? pgOne<Count>(countSql(whereSql), totalParams) : null,
+  ]);
 
   const counts: Record<string, number> = {};
   for (const r of facetRows) if (r.t) counts[r.t] = Number(r.n);
   return {
     items: rows.map(rowToPuzzle),
-    total: Number(totalRow?.n ?? 0),
+    // No label chosen: the same count as `all`.
+    total: Number((q.themes.length ? totalRow : allRow)?.n ?? 0),
     counts,
     all: Number(allRow?.n ?? 0),
     progress: { solved: Number(prog?.solved ?? 0), total: Number(prog?.total ?? 0) },

@@ -16,10 +16,9 @@ export default function SpeakingCamTestPage() {
   const searchParams = useSearchParams();
   const setId = params.setId ?? "";
   const testId = params.testId ?? "";
-  const initialPart = (() => {
-    const part = searchParams.get("part");
-    return part === "1" || part === "2" || part === "3" ? part : undefined;
-  })();
+  const partParam = searchParams.get("part");
+  const part =
+    partParam === "1" || partParam === "2" || partParam === "3" ? partParam : undefined;
   const data = useMemo(() => getSpeakingCamTest(setId, testId), [setId, testId]);
   const content = useMemo(() => getSpeakingCamContent(setId, testId), [setId, testId]);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -94,9 +93,7 @@ export default function SpeakingCamTestPage() {
             testId={testId}
             content={content}
             topicName={topicName}
-            examLabel={data.set.examLabel}
-            testLabel={data.label}
-            initialPart={initialPart}
+            part={part}
           />
         </div>
       ) : (

@@ -7,16 +7,11 @@ import { authFetch, useAuthModal } from "@/lib/auth-context";
 import { SPELLING_DAILY_LIMIT } from "@/lib/ielts-mistakes/spelling";
 import {
   DIARY_MISTAKE_DAILY_LIMIT,
-  compareDueDiaryMistakes,
-  isDiaryMistakeDue,
+  WRITING_MISTAKE_DAILY_LIMIT,
+  orderDueDiaryMistakes,
   type DiaryMistake,
 } from "@/lib/diary-mistakes/shared";
-import {
-  SPEAKING_REDO_DAILY_TASK_ID,
-  speakingRedoShare,
-  type SpeakingMistake,
-} from "@/lib/speaking-mistakes/shared";
-import { markDailyTask } from "@/components/daily-tasks/daily-tasks-auto-detect";
+import { speakingRedoShare, type SpeakingMistake } from "@/lib/speaking-mistakes/shared";
 import { REDO_DAILY_LIMIT, CARD_DAILY_LIMIT, REDO_DONE_STAGE } from "@/lib/ielts-mistakes/schedule";
 import type { IeltsMistake } from "@/lib/ielts-mistakes/types";
 import { isParaphraseCard, useIeltsMistakes } from "@/components/ielts/mistakes/use-ielts-mistakes";
@@ -51,18 +46,20 @@ type Session =
   | { kind: "edit"; mistake: IeltsMistake }
   | null;
 
+type ListTab = "diary" | "all" | "rules" | "cards";
+
+/** One thing to practise today. The whole tile is the button; green and locked once today's share is done. */
 function TodayTile({
   icon,
   title,
   done,
   target,
   unit,
-  extra,
-  action,
   onStart,
   tone,
   busy = false,
-  complete,
+  failed = false,
+  complete: shareDone,
 }: {
   icon: ReactNode;
   title: string;
@@ -70,66 +67,64 @@ function TodayTile({
   done: number | null;
   target: number | null;
   unit: string;
-  /** Next to the count (e.g. the Part 1 drill chip). */
-  extra?: ReactNode;
-  action: string;
   onStart: () => void;
   tone: string;
-  /** Shown instead of the action while the tile is not ready yet. */
+  /** Shown instead of the count while the tile is not ready yet. */
   busy?: string | false;
-  /** Today's share is done: green, and the button is locked until tomorrow. */
+  /** Shown instead of the count when it could not be loaded. */
+  failed?: string | false;
   complete: boolean;
 }) {
   const { t } = useMistakesT();
   const loading = done == null || target == null;
-  const pct = loading || target === 0 ? (complete ? 100 : 0) : Math.min(100, (done / target) * 100);
+  // Nothing due is not something done: no tick.
+  const nothing = target === 0;
+  const complete = shareDone && !nothing;
+  const pct = loading || target === 0 ? 0 : Math.min(100, (done / target) * 100);
   return (
-    <div
-      className={`flex flex-col rounded-2xl border p-4 transition-colors ${
+    <button
+      type="button"
+      onClick={onStart}
+      disabled={shareDone || nothing || loading || Boolean(busy) || Boolean(failed)}
+      title={failed || title}
+      className={`relative flex min-w-0 cursor-pointer items-center gap-2.5 overflow-hidden rounded-xl border p-3 text-left transition disabled:cursor-default ${
         complete
-          ? "border-emerald-300 bg-emerald-50/60 dark:border-emerald-500/40 dark:bg-emerald-500/5"
-          : "border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900"
+          ? "border-transparent bg-zinc-100/70 dark:bg-zinc-800/40"
+          : "border-zinc-200 bg-white enabled:hover:border-rose-300 enabled:hover:shadow-sm dark:border-zinc-700 dark:bg-zinc-900 dark:enabled:hover:border-rose-500/50"
       }`}
     >
-      <div className="flex items-center gap-2">
-        <span
-          className={`flex h-8 w-8 items-center justify-center rounded-lg ${
-            complete ? "bg-emerald-500 text-white" : tone
-          }`}
-        >
-          {complete ? <Check className="h-4 w-4" strokeWidth={3} aria-hidden /> : icon}
-        </span>
-        <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">{title}</h3>
-      </div>
-      <div className="mt-3 flex items-baseline gap-1.5">
-        <p
-          className={`flex items-center gap-1 text-2xl font-bold tabular-nums ${
-            complete ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-900 dark:text-zinc-50"
-          }`}
-        >
-          {loading ? "–" : `${Math.min(done, target)}/${target}`}
-        </p>
-        <span className="text-sm font-medium text-zinc-500">{unit}</span>
-        {extra ? <span className="ml-auto">{extra}</span> : null}
-      </div>
-      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
-        <div
-          className={`h-full rounded-full transition-all ${complete ? "bg-emerald-500" : "bg-rose-500"}`}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-      <button
-        type="button"
-        className={`${complete ? btnSecondary : btnPrimary} mt-4`}
-        onClick={onStart}
-        disabled={complete || loading || Boolean(busy)}
+      <span
+        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+          complete ? "bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400" : tone
+        }`}
       >
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-        {complete ? <Check className="h-4 w-4 text-emerald-600" aria-hidden /> : null}
-        {busy || (complete ? t("tileDone") : action)}
-      </button>
-    </div>
+        {complete ? <Check className="h-4 w-4" strokeWidth={3} aria-hidden /> : icon}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span
+          className={`block truncate text-sm font-semibold ${
+            complete || nothing ? "text-zinc-500 dark:text-zinc-400" : "text-zinc-800 dark:text-zinc-100"
+          }`}
+        >
+          {title}
+        </span>
+        <span className="block truncate text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+          {failed ||
+            busy ||
+            (nothing ? t("tileEmpty") : complete ? t("tileDone") : loading ? "–" : `${Math.min(done, target)}/${target} ${unit}`)}
+        </span>
+      </span>
+      {pct > 0 && !complete ? (
+        <span className="absolute inset-x-0 bottom-0 h-0.5 bg-rose-500" style={{ width: `${pct}%` }} aria-hidden />
+      ) : null}
+    </button>
   );
+}
+
+/** Today's share: what is due now plus what was already done today, up to the daily limit. */
+function shareOf(doneToday: number, dueNow: number, limit: number) {
+  const target = Math.min(limit, doneToday + dueNow);
+  return { done: Math.min(doneToday, target), target, left: Math.max(0, target - doneToday) };
 }
 
 export function IeltsMistakesView() {
@@ -164,6 +159,7 @@ export function IeltsMistakesView() {
   }, [readyToPrepare, prepareCards]);
   const { openAuthModal } = useAuthModal();
   const [session, setSession] = useState<Session>(null);
+  const [tab, setTab] = useState<ListTab | null>(null);
   const [filter, setFilter] = useState<MistakeFilter>({ skill: "all", category: "all", query: "" });
 
   // Spelling words due today (seeded from the log, Listening near-misses and the common list).
@@ -198,27 +194,36 @@ export function IeltsMistakesView() {
   // Today's share of each tile: what is due now plus what was already done
   // today, up to the daily limit. Done = that share answered; nothing more today.
   // Check words (write a sentence with the day's words) counts on the daily-task counter.
-  const dueDiary = useMemo(
-    () => diary.items.filter((m) => isDiaryMistakeDue(m, api.now)).sort(compareDueDiaryMistakes),
-    [diary.items, api.now],
+  // The same list holds the Writing mistakes, which have a row of their own.
+  const diaryItems = useMemo(() => diary.items.filter((m) => m.source === "diary"), [diary.items]);
+  const writingItems = useMemo(() => diary.items.filter((m) => m.source === "writing"), [diary.items]);
+  const [dueDiary, dueWriting] = useMemo(
+    () =>
+      [diaryItems, writingItems].map((list) => orderDueDiaryMistakes(list, api.now)),
+    [diaryItems, writingItems, api.now],
   );
+  const writing = useMemo(() => {
+    const day = dailyTaskLocalDate(new Date(api.now));
+    const doneToday = writingItems.filter((m) => m.lastAt && dailyTaskLocalDate(new Date(m.lastAt)) === day).length;
+    return shareOf(doneToday, dueWriting.length, WRITING_MISTAKE_DAILY_LIMIT);
+  }, [writingItems, dueWriting, api.now]);
   const daily = useDailyTasks();
   const dailyLoaded = !daily.loading;
   const checkWordsCount = daily.counters[VOCAB_AI_COUNTER_KEY] ?? 0;
+  const say = useMemo(() => speakingRedoShare(speaking.items, api.now), [speaking.items, api.now]);
+  const sayDone = speaking.state === "ready" && say.queue.length === 0;
+  const writingDone = diary.state === "ready" && writing.left === 0;
   const today = useMemo(() => {
     const day = dailyTaskLocalDate(new Date(api.now));
     const isToday = (iso: string | null) => Boolean(iso) && dailyTaskLocalDate(new Date(iso!)) === day;
-    const share = (doneToday: number, dueNow: number, limit: number) => {
-      const target = Math.min(limit, doneToday + dueNow);
-      return { done: Math.min(doneToday, target), target, left: Math.max(0, target - doneToday) };
-    };
+    const share = shareOf;
     const redo = share(api.mistakes.filter((m) => isToday(m.redoLastAt)).length, api.dueRedo.length, REDO_DAILY_LIMIT);
     const cards = share(api.cards.filter((c) => isToday(c.lastReviewedAt)).length, api.dueCards.length, CARD_DAILY_LIMIT);
     const words = spelling ? share(spelling.doneToday, spelling.due, SPELLING_DAILY_LIMIT) : null;
     // Null until the diary has been read; if that fails the tile stays open, the others still count.
     const diarySentences =
       diary.state === "ready"
-        ? share(diary.items.filter((m) => isToday(m.lastAt)).length, dueDiary.length, DIARY_MISTAKE_DAILY_LIMIT)
+        ? share(diaryItems.filter((m) => isToday(m.lastAt)).length, dueDiary.length, DIARY_MISTAKE_DAILY_LIMIT)
         : null;
     const diaryDone = diarySentences != null && diarySentences.left === 0;
     const redoDone = redo.left === 0;
@@ -228,6 +233,19 @@ export function IeltsMistakesView() {
     const spellingDone = words != null && words.left === 0 && (!drillDay || drillDone);
     const checkWords = { done: Math.min(checkWordsCount, VOCAB_AI_DAILY_TARGET), target: VOCAB_AI_DAILY_TARGET };
     const checkWordsDone = checkWords.done >= checkWords.target;
+    // A part with nothing due is not counted as done, but it does not hold back a finished day.
+    const parts: [done: boolean, nothing: boolean][] = [
+      [sayDone, say.target === 0],
+      [writingDone, writing.target === 0],
+      [checkWordsDone, false],
+      [redoDone, redo.target === 0],
+      [cardsDone, cards.target === 0],
+      [spellingDone, false],
+      [diaryDone, diarySentences?.target === 0],
+    ];
+    const count = parts.every(([done]) => done)
+      ? IELTS_MISTAKE_LOG_DAILY_TARGET
+      : parts.filter(([done, nothing]) => done && !nothing).length;
     return {
       checkWords,
       checkWordsDone,
@@ -240,33 +258,16 @@ export function IeltsMistakesView() {
       drillDay,
       diarySentences,
       diaryDone,
-      count:
-        Number(checkWordsDone) + Number(redoDone) + Number(cardsDone) + Number(spellingDone) + Number(diaryDone),
+      count,
     };
-  }, [api.now, api.mistakes, api.cards, api.dueRedo, api.dueCards, spelling, drillDone, checkWordsCount, diary.state, diary.items, dueDiary]);
+  }, [api.now, api.mistakes, api.cards, api.dueRedo, api.dueCards, spelling, drillDone, checkWordsCount, diary.state, diaryItems, dueDiary, say.target, sayDone, writing.target, writingDone]);
   const todayCleared = api.state === "ready" && today.count === IELTS_MISTAKE_LOG_DAILY_TARGET;
 
-  // Daily task "Mistake log" counts the tiles done: 0/5 → 5/5.
-  const tilesReady = api.state === "ready" && spelling != null && dailyLoaded && diary.state !== "loading";
+  // Daily task "Mistake log" counts the tiles done: 0/7 → 7/7.
+  const tilesReady = api.state === "ready" && spelling != null && dailyLoaded && diary.state !== "loading" && speaking.state !== "loading";
   useEffect(() => {
     if (tilesReady && today.count > 0) syncMistakeLogDailyTask(today.count);
   }, [tilesReady, today.count]);
-
-  // "Speaking: say it again" is a daily task of its own, ticked when today's share is said.
-  const say = useMemo(() => speakingRedoShare(speaking.items, api.now), [speaking.items, api.now]);
-  const sayDone = speaking.state === "ready" && say.queue.length === 0;
-  useEffect(() => {
-    if (sayDone) markDailyTask(SPEAKING_REDO_DAILY_TASK_ID);
-  }, [sayDone]);
-  // Opened from that task (?say=1): straight to the first sentence, once.
-  const sayOpenedRef = useRef(false);
-  useEffect(() => {
-    if (sayOpenedRef.current || speaking.state !== "ready") return;
-    sayOpenedRef.current = true;
-    if (say.queue.length && new URLSearchParams(window.location.search).get("say") === "1") {
-      setSession({ kind: "speaking", items: say.queue, doneBefore: say.done });
-    }
-  }, [speaking.state, say]);
 
   const closeSession = () => {
     setSession(null);
@@ -327,6 +328,16 @@ export function IeltsMistakesView() {
 
   const empty = api.mistakes.length === 0 && api.cards.length === 0 && diary.items.length === 0 && speaking.items.length === 0;
 
+  const paraphraseCards = api.cards.filter(isParaphraseCard);
+  const tabs: { id: ListTab; label: string; n?: number }[] = [
+    ...(diary.items.length ? [{ id: "diary" as const, label: t("diaryListTitle"), n: diary.items.length }] : []),
+    { id: "all", label: t("listTitle"), n: api.mistakes.length },
+    { id: "rules", label: t("rulesTitle") },
+    { id: "cards", label: t("cardsTitle"), n: paraphraseCards.length },
+  ];
+  // Until a tab is picked: the diary list, once it is known whether there is one.
+  const activeTab = tabs.some((x) => x.id === tab) ? tab : diary.state === "loading" ? "diary" : tabs[0].id;
+
   return (
     <div className="space-y-4">
       {/* Header */}
@@ -359,7 +370,7 @@ export function IeltsMistakesView() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {!empty ? <ImportButton onDone={() => void api.reload()} /> : null}
+          {!empty ? <ImportButton compact onDone={() => void api.reload()} /> : null}
           <button type="button" className={btnPrimary} onClick={() => setSession({ kind: "add" })}>
             <Plus className="h-4 w-4" aria-hidden /> {t("logMistake")}
           </button>
@@ -378,55 +389,39 @@ export function IeltsMistakesView() {
         </div>
       ) : (
         <>
-          <section
-            className={`flex flex-wrap items-center gap-3 rounded-2xl border p-4 ${
-              sayDone
-                ? "border-emerald-300 bg-emerald-50/60 dark:border-emerald-500/40 dark:bg-emerald-500/5"
-                : "border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900"
-            }`}
-          >
-            <span
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                sayDone ? "bg-emerald-500 text-white" : "bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300"
-              }`}
-            >
-              {sayDone ? <Check className="h-4 w-4" strokeWidth={3} aria-hidden /> : <Mic className="h-4 w-4" aria-hidden />}
-            </span>
-            <div className="min-w-0 flex-1">
-              <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">
-                {t("sayTitle")}
-                {say.target > 0 ? (
-                  <span className="ml-2 font-bold tabular-nums">
-                    {say.done}/{say.target} <span className="font-medium text-zinc-500">{t("sayUnit")}</span>
-                  </span>
-                ) : null}
-              </h3>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                {t(speaking.state === "failed" ? "sayLoadFailed" : sayDone && say.target === 0 ? "sayNothing" : "sayBody")}
-              </p>
-            </div>
-            <button
-              type="button"
-              className={sayDone ? btnSecondary : btnPrimary}
-              disabled={say.queue.length === 0}
-              onClick={() => setSession({ kind: "speaking", items: say.queue, doneBefore: say.done })}
-            >
-              {speaking.state === "loading" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-              {sayDone ? t("tileDone") : t("practise")}
-            </button>
-          </section>
-
           {/* Today */}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4 2xl:grid-cols-7">
+            <TodayTile
+              icon={<Mic className="h-4 w-4" aria-hidden />}
+              tone="bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300"
+              title="Speaking"
+              done={speaking.state === "ready" ? say.done : null}
+              target={speaking.state === "ready" ? say.target : null}
+              unit={t("tileDiaryUnit")}
+              complete={sayDone}
+              failed={speaking.state === "failed" ? t("sayLoadFailed") : false}
+              onStart={() => setSession({ kind: "speaking", items: say.queue, doneBefore: say.done })}
+            />
             <TodayTile
               icon={<PenLine className="h-4 w-4" aria-hidden />}
+              tone="bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300"
+              title={t("writingSource")}
+              done={diary.state === "ready" ? writing.done : null}
+              target={diary.state === "ready" ? writing.target : null}
+              unit={t("tileDiaryUnit")}
+              complete={writingDone}
+              onStart={() =>
+                setSession({ kind: "diary", items: dueWriting.slice(0, writing.left), doneBefore: writing.done })
+              }
+            />
+            <TodayTile
+              icon={<BookOpenCheck className="h-4 w-4" aria-hidden />}
               tone="bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300"
               title={t("tileCheckWordsTitle")}
               done={dailyLoaded ? today.checkWords.done : null}
               target={today.checkWords.target}
               unit={t("tileCheckWordsUnit")}
               complete={today.checkWordsDone}
-              action={t("start")}
               onStart={requestOpenVocabGatePopup}
             />
             <TodayTile
@@ -437,7 +432,6 @@ export function IeltsMistakesView() {
               target={today.redo.target}
               unit={t("tileRedoUnit")}
               complete={today.redoDone}
-              action={t("start")}
               onStart={() => setSession({ kind: "redo", items: api.dueRedo.slice(0, today.redo.left) })}
             />
             <TodayTile
@@ -448,7 +442,6 @@ export function IeltsMistakesView() {
               target={today.cards.target}
               unit={t("tileCardsUnit")}
               complete={today.cardsDone}
-              action={t("reviewNow")}
               busy={refining ? t("tidyingCards") : false}
               onStart={() => setSession({ kind: "cards" })}
             />
@@ -460,7 +453,6 @@ export function IeltsMistakesView() {
               target={today.drillDay ? 1 : (today.words?.target ?? null)}
               unit={today.drillDay ? t("spellingModeDrill") : t("tileSpellingUnit")}
               complete={today.spellingDone}
-              action={today.drillDay ? t("spellingModeDrill") : t("practise")}
               onStart={() => setSession({ kind: "spelling" })}
             />
             <TodayTile
@@ -471,7 +463,6 @@ export function IeltsMistakesView() {
               target={today.diarySentences?.target ?? null}
               unit={t("tileDiaryUnit")}
               complete={today.diaryDone}
-              action={t("practise")}
               busy={diary.state === "loading" ? t("tileDiaryScanning") : false}
               onStart={() =>
                 setSession({
@@ -483,44 +474,60 @@ export function IeltsMistakesView() {
             />
           </div>
 
-          <DiaryMistakeList items={diary.items} now={api.now} onDismiss={diary.dismiss} />
-
-          <MistakeRules
-            mistakes={api.mistakes}
-            now={api.now}
-            onPickRule={(id) => {
-              setFilter({ skill: "all", category: id, query: "" });
-              document.getElementById("mistake-list")?.scrollIntoView({ behavior: "smooth", block: "start" });
-            }}
-          />
-
-          <div id="mistake-list" className="scroll-mt-4">
-            <MistakeList
-              mistakes={api.mistakes}
-              now={api.now}
-              filter={filter}
-              onFilterChange={setFilter}
-              onEdit={(m) => setSession({ kind: "edit", mistake: m })}
-              onDelete={async (m) => {
-                await api.remove(m.id);
-                toast.success(t("deleted"));
-              }}
-              onRedo={(m) => setSession({ kind: "redo", items: [m] })}
-            />
-          </div>
-
-          <CardList
-            cards={api.cards.filter(isParaphraseCard)}
-            now={api.now}
-            onAdd={(v) => api.addCard({ ...v, context: t("ownCardContext") })}
-            onEdit={(id, v) => api.patchCard(id, v)}
-            onDelete={(id) => api.removeCard(id)}
-          />
-
-          <p className="flex items-start gap-1.5 px-1 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-            <BookOpenCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-            {t("reviewHint")}
-          </p>
+          <section className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900">
+            <div role="tablist" className="flex gap-1 overflow-x-auto border-b border-zinc-100 px-2 dark:border-zinc-800">
+              {tabs.map((x) => (
+                <button
+                  key={x.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === x.id}
+                  onClick={() => setTab(x.id)}
+                  className={`-mb-px shrink-0 cursor-pointer border-b-2 px-3 py-3 text-sm font-semibold transition ${
+                    activeTab === x.id
+                      ? "border-rose-500 text-zinc-900 dark:text-zinc-50"
+                      : "border-transparent text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+                  }`}
+                >
+                  {x.label}
+                  {x.n != null ? <span className="ml-1.5 font-normal tabular-nums text-zinc-400">{x.n}</span> : null}
+                </button>
+              ))}
+            </div>
+            {activeTab === "diary" ? (
+              <DiaryMistakeList items={diary.items} now={api.now} onDismiss={diary.dismiss} />
+            ) : activeTab === "all" ? (
+              <MistakeList
+                mistakes={api.mistakes}
+                now={api.now}
+                filter={filter}
+                onFilterChange={setFilter}
+                onEdit={(m) => setSession({ kind: "edit", mistake: m })}
+                onDelete={async (m) => {
+                  await api.remove(m.id);
+                  toast.success(t("deleted"));
+                }}
+                onRedo={(m) => setSession({ kind: "redo", items: [m] })}
+              />
+            ) : activeTab === "rules" ? (
+              <MistakeRules
+                mistakes={api.mistakes}
+                now={api.now}
+                onPickRule={(id) => {
+                  setFilter({ skill: "all", category: id, query: "" });
+                  setTab("all");
+                }}
+              />
+            ) : (
+              <CardList
+                cards={paraphraseCards}
+                now={api.now}
+                onAdd={(v) => api.addCard({ ...v, context: t("ownCardContext") })}
+                onEdit={(id, v) => api.patchCard(id, v)}
+                onDelete={(id) => api.removeCard(id)}
+              />
+            )}
+          </section>
         </>
       )}
 

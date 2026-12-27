@@ -260,6 +260,25 @@ function notesBlockFor(root: unknown, q: number): string | null {
   return found.some((l) => l.includes(`{{${q}}}`)) ? decodeEntities(found.join("\n")) : null;
 }
 
+/** Matching questions (sentence endings, people): their shared list as "A. …" lines, "" when q is not one. */
+function matchListFor(root: unknown, q: number): string {
+  let found = "";
+  const walk = (node: unknown): void => {
+    if (found || !node || typeof node !== "object") return;
+    const obj = asObject(node);
+    if (obj && Array.isArray(obj.people) && Array.isArray(obj.items) && obj.items.some((it) => Number(asObject(it)?.qNum) === q)) {
+      found = obj.people
+        .map(asObject)
+        .flatMap((o) => (o?.letter && o.name ? [`${String(o.letter)}. ${String(o.name)}`] : []))
+        .join("\n");
+      return;
+    }
+    Object.values(node).forEach(walk);
+  };
+  walk(root);
+  return found;
+}
+
 /** "Question\nA. x\nB. y" with the same options listed separately → "Question". */
 function withoutOptions(questionText: string, options: string): string {
   const firstOption = options.split("\n")[0]?.trim();
@@ -431,7 +450,9 @@ export async function buildRedoQuestion(
     });
     const part = ctx.part ?? 1;
     const passage = content?.passages?.find((p) => p.part === part);
-    const options = decodeEntities(ctx.options ?? "");
+    const options = decodeEntities(
+      ctx.options || matchListFor(content?.parts?.[part as 1 | 2 | 3]?.blocks, q),
+    );
     const ev = (engnovateReadingEvidence as Record<string, Record<number, { evidenceText?: string }>>)[
       `${setId}|${testId}`
     ]?.[q];

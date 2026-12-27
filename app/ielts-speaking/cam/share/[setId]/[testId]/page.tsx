@@ -92,7 +92,6 @@ export default function SpeakingCamSharePage() {
   }
 
   const recorded = data.items.filter((i) => i.audioUrl || i.transcript);
-  const testPagePath = `/ielts-speaking/cam/${encodeURIComponent(setId)}/${encodeURIComponent(testId)}`;
   const hasMock =
     data.mockSession &&
     (data.mockSession.conversation.length > 0 || data.mockSession.audioUrl);
@@ -113,13 +112,6 @@ export default function SpeakingCamSharePage() {
           )}
         </p>
       ) : null}
-      <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
-        Shared review notes appear on the{" "}
-        <Link href={testPagePath} className="font-medium text-violet-700 hover:underline dark:text-violet-300">
-          interactive test page
-        </Link>
-        . Select text there (or below) to view or add notes — no login required.
-      </p>
 
       {hasMock && data.mockSession ? (
         <SpeakingCamMockReview

@@ -9,7 +9,7 @@ Ken Workspace — a full-stack English learning platform with news reading, AI d
 ## Commands
 
 ```bash
-npm run dev          # Dev server at http://127.0.0.1:3000 (webpack mode)
+npm run dev          # Dev server at http://127.0.0.1:3000 (Turbopack; the build uses webpack)
 npm run build        # Production build (webpack)
 npm run build:clean  # Clean .next/ then build
 npm run lint         # ESLint (flat config, ESLint 9)

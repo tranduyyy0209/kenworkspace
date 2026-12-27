@@ -11,7 +11,7 @@ export type SpellingItem = {
   source: SpellingSource;
   /** What the user wrote in the test, when known. */
   wrote: string;
-  /** Right answers in a row so far (3 = learnt). */
+  /** Right answers in a row so far (3 = learnt, 2 if never wrong). */
   streak: number;
   /** The test sentence the word came from ("" when none). */
   sentence: string;

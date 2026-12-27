@@ -137,7 +137,11 @@ export function getDisplayName(user: AuthUser | null): string {
 export function AuthProvider({ children }: {
     children: ReactNode;
 }) {
-    const [user, setUser] = useState<AuthUser | null>(null);
+    const [user, setUserState] = useState<AuthUser | null>(null);
+    // Unchanged profile: keep the same object, or every page reloads its data for nothing.
+    const setUser = useCallback((next: AuthUser | null) => {
+        setUserState((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    }, []);
     const [isLoading, setIsLoading] = useState(true);
     const [authModalOpen, setAuthModalOpen] = useState(false);
     const [authModalStartMode, setAuthModalStartMode] = useState<AuthModalStartMode>("login");
@@ -187,7 +191,7 @@ export function AuthProvider({ children }: {
             window.localStorage.removeItem(AUTH_USER_KEY);
             setUser(null);
         }
-    }, [fetchMe]);
+    }, [fetchMe, setUser]);
     useEffect(() => {
         const { token, user: storedUser } = getStored();
         if (!token) {
@@ -229,7 +233,7 @@ export function AuthProvider({ children }: {
         }
         const t = window.setTimeout(run, 50);
         return () => window.clearTimeout(t);
-    }, [fetchMe]);
+    }, [fetchMe, setUser]);
     const signIn = useCallback(async (login: string, password: string) => {
         const res = await fetch("/api/auth/signin", {
             method: "POST",
@@ -251,7 +255,7 @@ export function AuthProvider({ children }: {
         }
         setUser(user);
         return { error: null, user };
-    }, []);
+    }, [setUser]);
     const signUp = useCallback(async (username: string, email: string, password: string, confirmPassword: string) => {
         const res = await fetch("/api/auth/signup", {
             method: "POST",
@@ -275,7 +279,7 @@ export function AuthProvider({ children }: {
         }
         setUser(user);
         return { error: null };
-    }, []);
+    }, [setUser]);
     const signOut = useCallback(() => {
         setUser(null);
         bustShellInit();
@@ -286,7 +290,7 @@ export function AuthProvider({ children }: {
             window.localStorage.removeItem(AUTH_TOKEN_KEY);
             window.localStorage.removeItem(AUTH_USER_KEY);
         }
-    }, []);
+    }, [setUser]);
     const openAuthModal = useCallback((options?: { blocking?: boolean }) => {
         setForgotPasswordPrefillEmail(null);
         setAuthModalStartMode("login");
@@ -314,7 +318,7 @@ export function AuthProvider({ children }: {
         setAuthModalStartMode("login");
         setAuthModalBlocking(false);
         setAuthModalOpen(true);
-    }, []);
+    }, [setUser]);
     useEffect(() => {
         setSessionExpiredHandler(handleSessionExpired);
         return () => setSessionExpiredHandler(null);

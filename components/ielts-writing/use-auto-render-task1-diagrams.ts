@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { authFetch } from "@/lib/auth-context";
-import { classifyTask1RenderableChartType } from "@/lib/writing-hub-metadata";
+import { classifyTask1RenderableChartType } from "@/lib/writing-hub-options";
 import {
   updateWritingPrompt,
   type WritingPrompt,

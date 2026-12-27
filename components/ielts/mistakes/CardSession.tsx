@@ -424,7 +424,7 @@ export function CardSession({ cards, allCards, onReview, onEdit, onDelete, onCar
           </div>
 
           <p className="mt-4 text-sm font-semibold text-zinc-800 dark:text-zinc-100">
-            {t(!quiz ? "quizQuestion" : quiz.gap ? "quizQuestionGap" : "quizQuestionTest")}
+            {t(sentence && (!audio || showText) ? "quizQuestionYellow" : !quiz ? "quizQuestion" : quiz.gap ? "quizQuestionGap" : "quizQuestionTest")}
           </p>
           {quiz ? (
             <>

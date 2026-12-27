@@ -11,7 +11,6 @@ import { SpeakingExamRunner } from "@/components/ielts-speaking/exam-runner";
 import { SpeakingTopicReviewLayer } from "@/components/ielts-speaking/speaking-topic-review-layer";
 import { SpeakingTopicVocabSection } from "@/components/ielts-speaking/SpeakingTopicVocabSection";
 import { SpeakingTopicGenerateQuestions } from "@/components/ielts-speaking/SpeakingTopicGenerateQuestions";
-import dynamic from "next/dynamic";
 import type { CamPracticeHistoryQuestion } from "@/lib/speaking-cam-practice-history";
 import { speakingPartAccent } from "@/components/ielts-speaking/speaking-part-accent";
 import {
@@ -38,14 +37,6 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
-
-const SpeakingSampleAnswersPanel = dynamic(
-  () =>
-    import("@/components/ielts-speaking/SpeakingSampleAnswersPanel").then(
-      (m) => ({ default: m.SpeakingSampleAnswersPanel }),
-    ),
-  { ssr: false },
-);
 
 type ProgressMap = Record<
   string,
@@ -515,13 +506,6 @@ export function SpeakingTopicTestView({
                   })()}
                 </div>
 
-                <SpeakingSampleAnswersPanel
-                  part={currentQuestion.part}
-                  questionId={currentQuestion.questionId}
-                  questionText={currentQuestion.text}
-                  locale={locale === "vi" ? "vi" : "en"}
-                  t={t}
-                />
 
                 {totalQuestions > 1 ? (
                   <div className="flex items-center justify-between gap-3">

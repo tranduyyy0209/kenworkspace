@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BookDown, Check, Loader2, Newspaper, RefreshCw, Search } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import { KindleBasketCheckbox, useNewsKindleBasket } from "@/components/news-kindle-basket-provider";
@@ -51,6 +51,7 @@ export function VnexpressDailyNewsPanel() {
   const kindle = useNewsKindleBasket();
   const [readUrls, setReadUrls] = useState<Set<string>>(new Set());
   const [reload, setReload] = useState(0);
+  const lateTries = useRef(0);
   /** A list request is running (the cached list may be on screen meanwhile). */
   const [refreshing, setRefreshing] = useState(false);
 
@@ -63,6 +64,8 @@ export function VnexpressDailyNewsPanel() {
 
   useEffect(() => {
     let alive = true;
+    let waiting = false;
+    let again: ReturnType<typeof setTimeout> | undefined;
     setError(null);
     setRefreshing(true);
     fetch("/api/vnexpress/list", { cache: "no-store" })
@@ -70,18 +73,24 @@ export function VnexpressDailyNewsPanel() {
         // A timeout returns an HTML page, not JSON: say so plainly.
         const d = (await r.json().catch(() => ({
           error: `The news server took too long (HTTP ${r.status}). Press refresh to try again.`,
-        }))) as { items?: VnexpressListItemEn[]; error?: string };
+        }))) as { items?: VnexpressListItemEn[]; error?: string; refreshing?: boolean };
         if (!alive) return;
         if (!r.ok || d.error) setError(d.error ?? `HTTP ${r.status}`);
         else {
           setItems(d.items ?? []);
           vnexpressClient.writeCachedList(d.items ?? []);
+          // An older list came at once; the new one is being made on the server.
+          if (d.refreshing && lateTries.current++ < 4) {
+            waiting = true;
+            again = setTimeout(() => setReload((n) => n + 1), 6_000);
+          } else lateTries.current = 0;
         }
       })
       .catch((e) => alive && setError(e instanceof Error ? e.message : String(e)))
-      .finally(() => alive && setRefreshing(false));
+      .finally(() => alive && setRefreshing(waiting));
     return () => {
       alive = false;
+      clearTimeout(again);
     };
   }, [reload]);
 

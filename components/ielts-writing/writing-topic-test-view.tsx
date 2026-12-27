@@ -11,11 +11,8 @@ import {
   Loader2,
   Trash2,
 } from "lucide-react";
-import {
-  HighlightableSegment,
-  WritingFeedbackPanel,
-  WritingReviewButton,
-} from "@/components/ielts";
+import { HighlightableSegment } from "@/components/ielts";
+import { WritingFeedbackPanel, WritingReviewButton } from "@/components/ielts/WritingFeedbackPanel";
 import { useWritingFeedback } from "@/components/ielts/use-writing-feedback";
 import { WritingTask1SplitLayout } from "@/components/ielts-writing/WritingTask1SplitLayout";
 import { WritingIdeasPanel } from "@/components/ielts-writing/WritingIdeasPanel";

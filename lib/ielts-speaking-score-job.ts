@@ -83,6 +83,10 @@ export type SpeakingScoreJob = {
 };
 
 let running = 0;
+/** Answers being scored in the background right now. */
+const scoringIds = new Set<string>();
+export const isSpeakingAnswerScoring = (questionId: string) => scoringIds.has(questionId);
+
 const warnBeforeClose = (e: BeforeUnloadEvent) => e.preventDefault();
 const release = () => {
   if (--running === 0) window.removeEventListener("beforeunload", warnBeforeClose);
@@ -104,6 +108,8 @@ export async function runSpeakingScoreJob(input: {
   onProgress: (done: number, total: number) => void;
 }): Promise<MockScoreAggregate | null> {
   const { job } = input;
+  const ids = input.fallback.map((a) => a.questionId);
+  ids.forEach((id) => scoringIds.add(id));
   if (running++ === 0) window.addEventListener("beforeunload", warnBeforeClose);
   try {
     const answers = await Promise.race([
@@ -113,7 +119,12 @@ export async function runSpeakingScoreJob(input: {
     if (job.cancelled) return null;
     const scorable = answers.filter((a) => a.transcript?.trim() || a.audioPath?.trim());
     if (scorable.length === 0) throw new Error("no_answer");
-    const result = await scoreMockQuestionsWithProgress(scorable, input.locale, input.onProgress);
+    const result = await scoreMockQuestionsWithProgress(
+      scorable,
+      input.locale,
+      input.onProgress,
+      () => job.cancelled,
+    );
     if (job.cancelled) return null;
     if (result.questions.every((q) => q.overall_band == null)) throw new Error("score_failed");
     const entries = await recordSpeakingResult(result, { finished: input.finished, daily: true });
@@ -130,6 +141,7 @@ export async function runSpeakingScoreJob(input: {
     }
     throw e;
   } finally {
+    ids.forEach((id) => scoringIds.delete(id));
     release();
   }
 }

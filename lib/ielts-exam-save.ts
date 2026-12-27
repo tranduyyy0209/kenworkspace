@@ -12,7 +12,6 @@ import {
 } from "@/lib/writing-progress";
 import type { ReadingAnswer } from "@/lib/reading-data";
 import type { StoredReadingExplanationEntry } from "@/lib/reading-progress-review";
-import { notifyIeltsHubProgressChanged } from "@/lib/ielts-hub-progress-events";
 import { authFetch } from "@/lib/auth-context";
 
 function formatIeltsLabel(id: string): string {
@@ -119,7 +118,6 @@ export async function saveReadingExamProgress(
   if (input.user) {
     const ok = await upsertReadingProgress(payload);
     if (ok) {
-      notifyIeltsHubProgressChanged();
       if (input.submitted && typeof input.correctCount === "number" && typeof input.totalCount === "number") {
         void postReadingHistory(input.setId, input.testId, input.correctCount, input.totalCount, input.band);
       }
@@ -130,7 +128,6 @@ export async function saveReadingExamProgress(
     username: input.username,
     ...payload,
   });
-  if (ok) notifyIeltsHubProgressChanged();
   return ok;
 }
 
@@ -163,7 +160,6 @@ export async function saveListeningExamProgress(input: {
   if (input.user) {
     const ok = await upsertListeningProgress(payload);
     if (ok) {
-      notifyIeltsHubProgressChanged();
       if (input.submitted && typeof input.correctCount === "number" && typeof input.totalCount === "number") {
         void postListeningHistory(
           input.setId, input.testId,
@@ -179,7 +175,6 @@ export async function saveListeningExamProgress(input: {
     username: input.username,
     ...payload,
   });
-  if (ok) notifyIeltsHubProgressChanged();
   return ok;
 }
 
@@ -200,7 +195,6 @@ export async function saveWritingExamProgress(input: {
       task2Html: input.task2Html,
       ...(input.feedback ? { feedback: input.feedback } : {}),
     });
-    if (result.ok) notifyIeltsHubProgressChanged();
     return result;
   }
   const result = await upsertPublicWriting({
@@ -210,7 +204,6 @@ export async function saveWritingExamProgress(input: {
     task1Html: input.task1Html,
     task2Html: input.task2Html,
   });
-  if (result.ok) notifyIeltsHubProgressChanged();
   return {
     ok: result.ok,
     dailyWritingWords: result.dailyWritingWords ?? null,

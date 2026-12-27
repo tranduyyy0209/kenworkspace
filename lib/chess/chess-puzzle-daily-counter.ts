@@ -38,20 +38,17 @@ async function readChessDailyCounterSnapshot(
   date: string,
   db: SupabaseClient = supabaseForUserData(),
 ): Promise<ChessDailyCounterSnapshot | null> {
-  const threshold = await resolveCounterTaskThreshold(
-    db,
-    userId,
-    CHESS_PUZZLES_DAILY_TASK_KEY,
-  );
+  const [threshold, { data: row }] = await Promise.all([
+    resolveCounterTaskThreshold(db, userId, CHESS_PUZZLES_DAILY_TASK_KEY),
+    db
+      .from("daily_task_counters")
+      .select("value")
+      .eq("user_id", userId)
+      .eq("counter_date", date)
+      .eq("counter_key", CHESS_PUZZLES_DAILY_COUNTER_KEY)
+      .maybeSingle(),
+  ]);
   if (!threshold) return null;
-
-  const { data: row } = await db
-    .from("daily_task_counters")
-    .select("value")
-    .eq("user_id", userId)
-    .eq("counter_date", date)
-    .eq("counter_key", CHESS_PUZZLES_DAILY_COUNTER_KEY)
-    .maybeSingle();
 
   const value =
     typeof row?.value === "number" && Number.isFinite(row.value) ? row.value : 0;

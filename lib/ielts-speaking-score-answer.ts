@@ -11,8 +11,11 @@ import {
   buildSpeakingFeedbackUserText,
   parseSpeakingFeedbackJson,
   speakingEditSchema,
+  speakingRewriteFromAttempt,
   type SpeakingFeedbackResult,
   type SpeakingPart,
+  type SpeakingRewrite,
+  withPartBands,
 } from "@/lib/ielts-speaking-feedback";
 import {
   getPracticeMeta,
@@ -21,6 +24,7 @@ import {
 } from "@/lib/ielts-speaking-public-share";
 import type { SpeakingFluencyMetrics, SpeechMetrics } from "@/lib/ielts-speaking-fluency";
 import { loadSpeechMetrics, saveSpeechMetrics } from "@/lib/ielts-speaking-speech-store";
+import { shareInFlight } from "@/lib/share-in-flight.server";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import { judgeSpeaking } from "@/lib/ielts-speaking-judge.server";
 import { cleanSpeakingTranscript } from "@/lib/ielts-speaking-junk";
@@ -273,39 +277,39 @@ async function requestSpeakingRewrite(
   };
 }
 
-/** One spoken answer: bands from the examiner, mistakes and a better version beside it. */
-async function scoreSpokenAnswer(
-  openai: OpenAI,
-  input: {
-    part: SpeakingPart;
-    question: string;
-    transcript: string;
-    fluency: SpeakingFluencyMetrics;
-    locale: "en" | "vi";
-  },
-): Promise<SpeakingFeedbackResult> {
+type SpokenAnswerInput = {
+  part: SpeakingPart;
+  question: string;
+  transcript: string;
+  fluency: SpeakingFluencyMetrics;
+  locale: "en" | "vi";
+};
+
+/** The mistakes and a better version; never fails, so the answer can still get its bands. */
+async function rewriteSpokenAnswer(openai: OpenAI, input: SpokenAnswerInput): Promise<SpeakingRewrite> {
+  const rewrite = await requestSpeakingRewrite(openai, input).catch((e) => {
+    console.warn("speaking feedback: mistakes / better answer failed", e);
+    return { edits: [], improved_answer: "" };
+  });
+  return {
+    edits: rewrite.edits as SpeakingRewrite["edits"],
+    improved_answer:
+      rewrite.improved_answer.trim().length >= 20
+        ? rewrite.improved_answer.trim()
+        : input.locale === "vi"
+          ? "(Lần này chưa tạo được bài nói mẫu. Bấm chấm lại để xem.)"
+          : "(The model answer could not be made this time. Score again to see it.)",
+  };
+}
+
+/** One spoken answer on its own: bands from the examiner, mistakes and a better version beside it. */
+async function scoreSpokenAnswer(openai: OpenAI, input: SpokenAnswerInput): Promise<SpeakingFeedbackResult> {
   const { part, question, transcript, fluency, locale } = input;
   const [bands, rewrite] = await Promise.all([
     judgeSpeaking(openai, { part, answers: [{ question, answer: transcript, fluency }], wavBase64: null, locale }),
-    requestSpeakingRewrite(openai, input).catch((e) => {
-      console.warn("speaking feedback: mistakes / better answer failed", e);
-      return { edits: [], improved_answer: "" };
-    }),
+    rewriteSpokenAnswer(openai, input),
   ]);
-  const { criteria } = bands;
-  return parseSpeakingFeedbackJson(
-    JSON.stringify({
-      criteria,
-      edits: rewrite.edits,
-      next_steps: Object.values(criteria).flatMap((c) => c.to_improve.slice(0, 1)),
-      improved_answer:
-        rewrite.improved_answer.trim().length >= 20
-          ? rewrite.improved_answer
-          : locale === "vi"
-            ? "(Lần này chưa tạo được bài nói mẫu. Bấm chấm lại để xem.)"
-            : "(The model answer could not be made this time. Score again to see it.)",
-    }),
-  );
+  return parseSpeakingFeedbackJson(JSON.stringify(withPartBands(rewrite, bands)));
 }
 
 type ScoreSpeakingAnswerInput = {
@@ -323,17 +327,63 @@ type ScoreSpeakingAnswerInput = {
   extraSystemPrompt?: string;
   /** Label user answer as written diary text in the scoring prompt. */
   writtenDiary?: boolean;
+  /**
+   * False: only the mistakes and the better version (`rewrite`). The bands then come from
+   * score-part, which judges the whole part; judging each answer too was paid for twice.
+   */
+  bands?: boolean;
 };
 
 type ScoreSpeakingAnswerResult = {
-  feedback: SpeakingFeedbackResult;
+  /** Null with `bands: false`. */
+  feedback: SpeakingFeedbackResult | null;
+  rewrite: SpeakingRewrite;
   transcript: string;
   fluency: SpeakingFluencyMetrics;
   shareId?: string;
   audioPath?: string;
 };
 
+/** The saved result when the newest take is this very answer: never pay for it twice. */
+async function savedRewrite(input: ScoreSpeakingAnswerInput): Promise<ScoreSpeakingAnswerResult | null> {
+  const { data } = await supabaseForUserData()
+    .from("ielts_practice")
+    .select("history")
+    .eq("question_id", input.questionId)
+    .maybeSingle();
+  const last = (Array.isArray(data?.history) ? data.history[0] : null) as {
+    answer?: string;
+    audioPath?: string;
+    fluency?: SpeakingFluencyMetrics;
+    shareId?: string;
+  } | null;
+  const rewrite = speakingRewriteFromAttempt(last);
+  // "(…could not be made this time…)" is a failed one: that may be tried again.
+  if (!last?.answer || !last.fluency || !rewrite || rewrite.improved_answer.startsWith("(")) return null;
+  const transcript = cleanSpeakingTranscript(input.transcript?.trim() ?? "");
+  const audioPath = input.audioPath?.trim() ?? "";
+  if ((last.audioPath ?? "") !== audioPath) return null;
+  if (transcript ? transcript !== last.answer : !audioPath) return null;
+  return {
+    feedback: null,
+    rewrite: { edits: rewrite.edits, improved_answer: rewrite.improved_answer },
+    transcript: last.answer,
+    fluency: last.fluency,
+    shareId: last.shareId,
+    audioPath: last.audioPath,
+  };
+}
+
 export async function scoreSpeakingAnswer(
+  openai: OpenAI,
+  input: ScoreSpeakingAnswerInput,
+): Promise<ScoreSpeakingAnswerResult> {
+  if (input.bands !== false || input.persist === false) return scoreAnswerNow(openai, input);
+  const key = ["answer", input.questionId, input.audioPath?.trim(), input.transcript?.trim()].join("|");
+  return shareInFlight(key, async () => (await savedRewrite(input)) ?? scoreAnswerNow(openai, input));
+}
+
+async function scoreAnswerNow(
   openai: OpenAI,
   input: ScoreSpeakingAnswerInput,
 ): Promise<ScoreSpeakingAnswerResult> {
@@ -424,16 +474,14 @@ export async function scoreSpeakingAnswer(
     { writtenDiary },
   );
 
+  const spoken = { part: input.part, question: input.question, transcript, fluency, locale };
   const feedback =
-    writtenDiary || extraSystem || feedbackAudioModel()
+    input.bands === false
+      ? null
+      : writtenDiary || extraSystem || feedbackAudioModel()
       ? await requestSpeakingFeedbackSafe(openai, input.part, locale, userParts, textOnlyUserText, extraSystem)
-      : await scoreSpokenAnswer(openai, {
-          part: input.part,
-          question: input.question,
-          transcript,
-          fluency,
-          locale,
-        });
+      : await scoreSpokenAnswer(openai, spoken);
+  const rewrite: SpeakingRewrite = feedback ?? (await rewriteSpokenAnswer(openai, spoken));
 
   let shareId: string | undefined;
   if (input.persist !== false) {
@@ -448,7 +496,8 @@ export async function scoreSpeakingAnswer(
         transcript,
         audioPath: resolvedAudioPath || "",
         durationSec: fluency.durationSec,
-        feedback,
+        // No bands yet: {} so that an older take's feedback does not stay beside this answer.
+        feedback: feedback ?? {},
         fluency,
         existingShareId: meta.shareId,
       });
@@ -472,9 +521,9 @@ export async function scoreSpeakingAnswer(
           : {};
       const attempt = {
         answer: transcript,
-        overall_band: feedback.overall_band,
-        score: feedback.overall_band,
-        feedbackDetail: feedback,
+        ...(feedback
+          ? { overall_band: feedback.overall_band, score: feedback.overall_band, feedbackDetail: feedback }
+          : { rewrite }),
         shareId,
         audioPath: resolvedAudioPath || undefined,
         fluency,
@@ -501,6 +550,7 @@ export async function scoreSpeakingAnswer(
 
   return {
     feedback,
+    rewrite,
     transcript,
     fluency,
     shareId,

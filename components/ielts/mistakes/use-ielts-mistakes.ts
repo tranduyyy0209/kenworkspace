@@ -57,6 +57,9 @@ export async function createMistake(
   return data;
 }
 
+/** Logged while practising (not from the old Excel file) and not redone yet. */
+const isNewRedo = (m: IeltsMistake) => m.source !== "import" && m.redoAttempts === 0;
+
 export function useIeltsMistakes() {
   const { user, isLoading: authLoading } = useAuth();
   const [state, setState] = useState<MistakesLoadState>("loading");
@@ -242,10 +245,24 @@ export function useIeltsMistakes() {
     const today = new Date(now).toLocaleDateString("en-CA");
     const dueRedo = mistakes
       .filter((m) => m.redoStage < REDO_DONE_STAGE && isDue(m.redoDueAt, now))
-      .sort((a, b) => dueDay(a.redoDueAt!) - dueDay(b.redoDueAt!) || mixOfDay(a.id, today) - mixOfDay(b.id, today));
+      .sort(
+        (a, b) =>
+          // My own new mistakes first, the latest first; the big old import waits behind them.
+          Number(isNewRedo(b)) - Number(isNewRedo(a)) ||
+          (isNewRedo(a) ? Date.parse(b.createdAt) - Date.parse(a.createdAt) : 0) ||
+          dueDay(a.redoDueAt!) - dueDay(b.redoDueAt!) ||
+          mixOfDay(a.id, today) - mixOfDay(b.id, today),
+      );
     const dueCards = cards
       .filter((c) => isParaphraseCard(c) && isDue(c.dueAt, now))
-      .sort((a, b) => a.box - b.box || Date.parse(a.dueAt) - Date.parse(b.dueAt));
+      // Never reviewed first, the latest first; then the ones not seen for longest, so a card
+      // only comes back after the others have had their turn.
+      .sort((a, b) =>
+        a.lastReviewedAt && b.lastReviewedAt
+          ? Date.parse(a.lastReviewedAt) - Date.parse(b.lastReviewedAt)
+          : Number(Boolean(a.lastReviewedAt)) - Number(Boolean(b.lastReviewedAt)) ||
+            Date.parse(b.createdAt) - Date.parse(a.createdAt),
+      );
     return { dueRedo, dueCards };
   }, [mistakes, cards, now]);
 

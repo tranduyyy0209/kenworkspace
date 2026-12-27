@@ -203,26 +203,6 @@ export async function getWritingProgress(
   }
 }
 
-export async function getWritingProgressMap(): Promise<
-  Map<string, WritingProgressEntry>
-> {
-  try {
-    const res = await authFetch("/api/writing/progress");
-    if (!res.ok) return new Map();
-    const data = await res.json();
-    if (!Array.isArray(data)) return new Map();
-    const map = new Map<string, WritingProgressEntry>();
-    for (const row of data) {
-      if (!row || typeof row !== "object") continue;
-      const entry = mapRow(row as Record<string, unknown>);
-      map.set(`${entry.setId}:${entry.testId}`, entry);
-    }
-    return map;
-  } catch {
-    return new Map();
-  }
-}
-
 type UpsertWritingProgressResult = {
   ok: boolean;
   dailyWritingWords: number | null;

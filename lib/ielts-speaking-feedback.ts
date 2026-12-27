@@ -94,6 +94,32 @@ export type SpeakingFeedbackResult = {
   improved_answer: string;
 };
 
+/** The mistakes and better version of one answer; its bands come from the whole part. */
+export type SpeakingRewrite = Pick<SpeakingFeedbackResult, "edits" | "improved_answer">;
+
+export function withPartBands(
+  rewrite: SpeakingRewrite,
+  bands: Pick<SpeakingFeedbackResult, "overall_band" | "criteria">,
+): SpeakingFeedbackResult {
+  return {
+    overall_band: bands.overall_band,
+    criteria: bands.criteria,
+    edits: rewrite.edits,
+    next_steps: Object.values(bands.criteria).flatMap((c) => c.to_improve.slice(0, 1)),
+    improved_answer: rewrite.improved_answer,
+  };
+}
+
+/** The rewrite of a saved attempt, whether or not its part has bands yet. */
+export function speakingRewriteFromAttempt(attempt: unknown): SpeakingRewrite | null {
+  const scored = speakingFeedbackFromAttempt(attempt);
+  if (scored) return scored;
+  const r = (attempt as { rewrite?: Partial<SpeakingRewrite> } | null | undefined)?.rewrite;
+  return r && Array.isArray(r.edits) && typeof r.improved_answer === "string"
+    ? { edits: r.edits, improved_answer: r.improved_answer }
+    : null;
+}
+
 function listSpeakingCriterionBands(
   criteria: SpeakingFeedbackResult["criteria"],
 ): number[] {

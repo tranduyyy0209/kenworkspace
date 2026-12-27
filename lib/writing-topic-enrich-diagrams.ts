@@ -1,5 +1,5 @@
 import OpenAI from "openai";
-import { classifyTask1RenderableChartType } from "@/lib/writing-hub-metadata";
+import { classifyTask1RenderableChartType } from "@/lib/writing-hub-options";
 import { generateTask1ChartImageUrl } from "@/lib/writing-task1-chart/generate-visual";
 import type { Task1RenderableChartType } from "@/lib/writing-task1-chart/types";
 import type { GeneratedWritingPrompt } from "@/lib/writing-topic-generate-api";

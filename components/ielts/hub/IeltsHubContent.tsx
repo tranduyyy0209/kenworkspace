@@ -1,14 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { IeltsHubData, IeltsHubSkill, IeltsHubViewMode } from "@/lib/ielts-hub-types";
-import type { WritingTask1TypeId, WritingTask2TopicId } from "@/lib/writing-hub-metadata";
+import {
+  writingTask1TypeShortLabel,
+  type WritingTask1TypeId,
+  type WritingTask2TopicId,
+} from "@/lib/writing-hub-options";
 import type {
   SpeakingPart1TopicId,
   SpeakingPart2TypeId,
   SpeakingPart3TopicId,
-} from "@/lib/speaking-hub-metadata";
+} from "@/lib/speaking-hub-options";
 import {
   filterIeltsHubCards,
   filterSpeakingHubCards,
@@ -20,7 +24,14 @@ import {
   writingTask1TypeCounts,
   writingTask2TopicCounts,
 } from "@/lib/ielts-hub-filters";
-import { readingQuestionGroupCounts } from "@/lib/reading-hub-question-groups";
+import {
+  groupAllSubtypesSelected,
+  groupSomeSubtypesSelected,
+  labelsWithContentInGroup,
+  readingQuestionGroupCounts,
+  type ReadingQuestionGroupId,
+} from "@/lib/reading-hub-question-groups";
+import { ieltsHubTypeShortLabel } from "@/lib/ielts-hub-type-short-label";
 import {
   parseHubReadingListeningState,
   parseHubSpeakingState,
@@ -29,18 +40,14 @@ import {
   serializeHubSpeakingState,
   serializeHubWritingState,
 } from "@/lib/ielts-hub-url-state";
-import { IeltsHubToolbar } from "@/components/ielts/hub/IeltsHubToolbar";
-import { IeltsReadingHubToolbar } from "@/components/ielts/hub/IeltsReadingHubToolbar";
-import { IeltsWritingHubToolbar } from "@/components/ielts/hub/IeltsWritingHubToolbar";
-import { IeltsSpeakingHubToolbar } from "@/components/ielts/hub/IeltsSpeakingHubToolbar";
 import { SpeakingHubHeroSection } from "@/components/ielts/hub/SpeakingHubHeroSection";
 import { IeltsHubCardView } from "@/components/ielts/hub/IeltsHubCard";
-import { IeltsHubSkillIntro } from "@/components/ielts/hub/IeltsHubSkillIntro";
+import {
+  IeltsHubFilterBar,
+  type HubChip,
+  type HubTab,
+} from "@/components/ielts/hub/IeltsHubFilterBar";
 import { IeltsHubEmptyState } from "@/components/ielts/hub/IeltsHubEmptyState";
-import { IeltsCardHistoryPopup } from "@/components/ielts/hub/IeltsCardHistoryPopup";
-import type { IeltsHubCard } from "@/lib/ielts-hub-types";
-import { useIeltsHubProgress } from "@/hooks/use-ielts-hub-progress";
-import { useSpeakingHubProgress } from "@/hooks/use-speaking-hub-progress";
 import { useI18n } from "@/components/i18n-provider";
 import dynamic from "next/dynamic";
 
@@ -52,7 +59,35 @@ const WritingCustomListSection = dynamic(
   { ssr: false },
 );
 
-type ProgressFilter = "all" | "todo" | "done";
+const READING_GROUP_LABEL = {
+  gap_filling: "readingHubGroupGapFilling",
+  true_false: "readingHubGroupTrueFalse",
+  matching: "readingHubGroupMatching",
+  multiple_choice: "readingHubGroupMultipleChoice",
+  map_diagram: "readingHubGroupMapDiagram",
+  other: "readingHubGroupOther",
+} as const satisfies Record<ReadingQuestionGroupId, string>;
+
+function toggled<T>(list: T[], item: T): T[] {
+  return list.includes(item) ? list.filter((v) => v !== item) : [...list, item];
+}
+
+/** Chips for a filter whose options are ids with a label and a count. */
+function idChips<T extends string>(
+  options: Array<{ id: T; label: string; count: number }>,
+  selected: T[],
+  onChange: (next: T[]) => void,
+  shortLabel?: (id: T) => string,
+): HubChip[] {
+  return options.map(({ id, label, count }) => ({
+    key: id,
+    label: shortLabel?.(id) ?? label,
+    title: label,
+    count,
+    active: selected.includes(id),
+    onToggle: () => onChange(toggled(selected, id)),
+  }));
+}
 
 export function IeltsHubContent({
   skill,
@@ -65,14 +100,6 @@ export function IeltsHubContent({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { getProgress, getWritingProgress } = useIeltsHubProgress(skill);
-  const { getProgress: getSpeakingProgress } = useSpeakingHubProgress();
-  const showDoneTracking = skill === "writing" || skill === "speaking";
-  const [progressFilter, setProgressFilter] = useState<ProgressFilter>("todo");
-  const [, startTransition] = useTransition();
-  const [historyCard, setHistoryCard] = useState<IeltsHubCard | null>(null);
-  const handleSelectCard = useCallback((card: IeltsHubCard) => setHistoryCard(card), []);
-
   const passageFullCards = data.cards;
   const sectionCards = data.sectionCards;
   const passageCounts = useMemo(
@@ -84,7 +111,6 @@ export function IeltsHubContent({
     [passageFullCards],
   );
   const practiceTypeOptions = data.practiceTypeOptions;
-  const libraryStats = data.libraryStats;
 
   const initialRl =
     skill === "reading" || skill === "listening"
@@ -212,6 +238,13 @@ export function IeltsHubContent({
     pathname,
     router,
   ]);
+
+  const handleSpeakingPartChange = (part: 0 | 1 | 2 | 3) => {
+    setSpeakingPartFilter(part);
+    setSpeakingPart1Topics([]);
+    setSpeakingPart2Types([]);
+    setSpeakingPart3Topics([]);
+  };
 
   const handleWritingTaskChange = (task: 0 | 1 | 2) => {
     setWritingTaskFilter(task);
@@ -349,245 +382,134 @@ export function IeltsHubContent({
     [readingPassageCards],
   );
 
-  const gridIsSection =
-    skill === "writing"
-      ? writingUsesSections
-      : skill === "speaking"
-        ? speakingUsesSections
-        : readingPracticeByType
-          ? false
-          : effectiveViewMode === "type";
-
-  const toolbarViewMode =
-    skill === "reading"
-      ? viewMode
-      : skill === "listening"
-        ? effectiveViewMode
-        : viewMode;
-
-  const gridClassName = gridIsSection
-    ? "grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3"
-    : "grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
-
-  // Progress is computed once per filtered/maps change — NOT per render.
-  // This keeps the prop references stable so React.memo on IeltsHubCardView fires correctly.
-  const cardsWithProgress = useMemo(() => {
-    return filtered.map((card) => ({
-      card,
-      progress:
-        skill === "speaking"
-          ? getSpeakingProgress(card)
-          : skill === "reading" || skill === "listening"
-            ? undefined
-            : getProgress(card),
-      writingProgress: skill === "writing" ? getWritingProgress(card) : undefined,
-    }));
-  }, [filtered, skill, getProgress, getSpeakingProgress, getWritingProgress]);
-
-  const todoCards = useMemo(
-    () => cardsWithProgress.filter((p) => {
-      const s = p.progress?.status ?? p.writingProgress?.status;
-      return s !== "done_strong" && s !== "done_mid" && s !== "done_weak";
-    }),
-    [cardsWithProgress],
-  );
-  const doneCards = useMemo(
-    () => cardsWithProgress.filter((p) => {
-      const s = p.progress?.status ?? p.writingProgress?.status;
-      return s === "done_strong" || s === "done_mid" || s === "done_weak";
-    }),
-    [cardsWithProgress],
-  );
-  const visibleCards = useMemo(
-    () =>
-      !showDoneTracking ? cardsWithProgress
-      : progressFilter === "todo" ? todoCards
-      : progressFilter === "done" ? doneCards
-      : cardsWithProgress,
-    [showDoneTracking, progressFilter, todoCards, doneCards, cardsWithProgress],
-  );
-
-  const filterToggle = showDoneTracking ? (
-    <div className="flex flex-wrap items-center gap-3">
-      <div className="flex shrink-0 items-center gap-1 rounded-xl border border-zinc-200 bg-zinc-50 p-0.5 dark:border-zinc-700 dark:bg-zinc-800/80">
-        {(["todo", "done"] as const).map((pf) => (
-          <button
-            key={pf}
-            type="button"
-            onClick={() => startTransition(() => setProgressFilter(pf))}
-            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-              progressFilter === pf
-                ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-100"
-                : "text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
-            }`}
-          >
-            {pf === "todo"
-              ? `Not done${todoCards.length ? ` (${todoCards.length})` : ""}`
-              : `Done${doneCards.length ? ` (${doneCards.length})` : ""}`}
-          </button>
-        ))}
-      </div>
-    </div>
-  ) : null;
-
-  function renderCardGrid() {
-    return (
-      <div className="space-y-3">
-        {filterToggle}
-        {visibleCards.length === 0 ? (
-          <IeltsHubEmptyState message={t("ieltsHubEmpty")} />
-        ) : (
-          <ul className={gridClassName}>
-            {visibleCards.map(({ card, progress, writingProgress }) => {
-              const s = progress?.status ?? writingProgress?.status;
-              const done =
-                showDoneTracking &&
-                (s === "done_strong" || s === "done_mid" || s === "done_weak");
-              return (
-                <li key={card.id} className="min-w-0">
-                  <IeltsHubCardView
-                    card={card}
-                    progress={progress}
-                    writingProgress={writingProgress}
-                    onSelect={done ? handleSelectCard : undefined}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {showDoneTracking && historyCard && (
-          <IeltsCardHistoryPopup
-            card={historyCard}
-            skill={skill}
-            onClose={() => setHistoryCard(null)}
-          />
-        )}
-      </div>
-    );
-  }
+  let tabs: HubTab[];
+  let chips: HubChip[] = [];
 
   if (skill === "speaking") {
-    return (
-      <div className="min-w-0 space-y-5">
-        <SpeakingHubHeroSection />
-
-        <div className="space-y-4">
-          <IeltsSpeakingHubToolbar
-            stats={libraryStats}
-            partFilter={speakingPartFilter}
-            part1Options={speakingPart1Options}
-            part2Options={speakingPart2Options}
-            part3Options={speakingPart3Options}
-            selectedPart1Topics={speakingPart1Topics}
-            selectedPart2Types={speakingPart2Types}
-            selectedPart3Topics={speakingPart3Topics}
-            query={query}
-            filteredCount={filtered.length}
-            fullCount={fullCount}
-            onPartFilterChange={setSpeakingPartFilter}
-            onPart1TopicsChange={setSpeakingPart1Topics}
-            onPart2TypesChange={setSpeakingPart2Types}
-            onPart3TopicsChange={setSpeakingPart3Topics}
-            onQueryChange={setQuery}
-          />
-
-          {renderCardGrid()}
-        </div>
-      </div>
+    tabs = ([0, 1, 2, 3] as const).map((part) => ({
+      key: String(part),
+      label:
+        part === 0
+          ? t("ieltsHubFullTest")
+          : t("ieltsHubPartLabel").replace("{n}", String(part)),
+      count: part === 0 ? fullCount : undefined,
+      active: speakingPartFilter === part,
+      onSelect: () => handleSpeakingPartChange(part),
+    }));
+    if (speakingPartFilter === 1) {
+      chips = idChips(speakingPart1Options, speakingPart1Topics, setSpeakingPart1Topics);
+    } else if (speakingPartFilter === 2) {
+      chips = idChips(speakingPart2Options, speakingPart2Types, setSpeakingPart2Types);
+    } else if (speakingPartFilter === 3) {
+      chips = idChips(speakingPart3Options, speakingPart3Topics, setSpeakingPart3Topics);
+    }
+  } else if (skill === "writing") {
+    tabs = ([0, 1, 2] as const).map((task) => ({
+      key: String(task),
+      label: t(
+        task === 0 ? "ieltsHubFullTest" : task === 1 ? "writingTask1" : "writingTask2",
+      ),
+      count: task === 0 ? fullCount : undefined,
+      active: writingTaskFilter === task,
+      onSelect: () => handleWritingTaskChange(task),
+    }));
+    if (writingTaskFilter === 1) {
+      chips = idChips(
+        writingTask1Options,
+        writingTask1Types,
+        setWritingTask1Types,
+        writingTask1TypeShortLabel,
+      );
+    } else if (writingTaskFilter === 2) {
+      chips = idChips(writingTask2Options, writingTask2Topics, setWritingTask2Topics);
+    }
+  } else {
+    const partLabel =
+      skill === "listening" ? t("ieltsHubPartLabel") : t("ieltsHubPassageLabel");
+    const parts = (skill === "listening" ? [1, 2, 3, 4] : [1, 2, 3]).filter(
+      (part) => (passageCounts[part] ?? 0) > 0,
     );
-  }
-
-  if (skill === "writing") {
-    return (
-      <div className="min-w-0 space-y-5">
-        <IeltsHubSkillIntro
-          skill="writing"
-          title={t("ieltsWriting")}
-          description={t("ieltsWritingIntro")}
-        />
-
-        <WritingCustomListSection />
-
-        <div className="space-y-4">
-          <IeltsWritingHubToolbar
-            stats={libraryStats}
-            taskFilter={writingTaskFilter}
-            task1TypeOptions={writingTask1Options}
-            task2TopicOptions={writingTask2Options}
-            selectedTask1Types={writingTask1Types}
-            selectedTask2Topics={writingTask2Topics}
-            query={query}
-            filteredCount={filtered.length}
-            fullCount={fullCount}
-            onTaskFilterChange={handleWritingTaskChange}
-            onTask1TypesChange={setWritingTask1Types}
-            onTask2TopicsChange={setWritingTask2Topics}
-            onQueryChange={setQuery}
-          />
-
-          {renderCardGrid()}
-        </div>
-      </div>
-    );
-  }
-
-  const introKey =
-    skill === "reading"
-      ? { title: "ieltsReading" as const, description: "ieltsReadingIntro" as const }
-      : {
-          title: "ieltsListening" as const,
-          description: "ieltsListeningIntro" as const,
+    tabs = [
+      {
+        key: "full",
+        label: t("ieltsHubFullTest"),
+        count: fullCount,
+        active: viewMode === "full",
+        onSelect: () => handleViewModeChange("full"),
+      },
+      ...parts.map((part) => ({
+        key: String(part),
+        label: partLabel.replace("{n}", String(part)),
+        active: viewMode === "passage" && partFilter === part,
+        onSelect: () => {
+          handleViewModeChange("passage");
+          setPartFilter(part);
+        },
+      })),
+      {
+        key: "type",
+        label: t("ieltsHubByQuestionType"),
+        active: viewMode === "type",
+        onSelect: () => handleViewModeChange("type"),
+      },
+    ];
+    if (viewMode === "type" && skill === "reading") {
+      chips = readingGroupOptions.map((group) => {
+        const labels = labelsWithContentInGroup(group);
+        const allOn = groupAllSubtypesSelected(group, selectedQuestionTypes);
+        return {
+          key: group.id,
+          label: t(READING_GROUP_LABEL[group.id]),
+          title: group.count === 0 ? t("readingHubGroupEmpty") : undefined,
+          count: group.count,
+          disabled: group.count === 0,
+          active: allOn || groupSomeSubtypesSelected(group, selectedQuestionTypes),
+          onToggle: () =>
+            handleQuestionTypesChange(
+              allOn
+                ? selectedQuestionTypes.filter((label) => !labels.includes(label))
+                : [...new Set([...selectedQuestionTypes, ...labels])],
+            ),
         };
+      });
+    } else if (viewMode === "type") {
+      chips = practiceTypeOptions.map(({ label, count }) => ({
+        key: label,
+        label: ieltsHubTypeShortLabel(label),
+        title: label,
+        count,
+        active: selectedQuestionTypes.includes(label),
+        onToggle: () =>
+          handleQuestionTypesChange(toggled(selectedQuestionTypes, label)),
+      }));
+    }
+  }
 
   return (
-    <div className="min-w-0 space-y-5">
-      <IeltsHubSkillIntro
+    <div className="min-w-0 space-y-4">
+      {skill === "speaking" ? <SpeakingHubHeroSection /> : null}
+      {skill === "writing" ? <WritingCustomListSection /> : null}
+
+      <IeltsHubFilterBar
+        key={`${skill}-${tabs.find((tab) => tab.active)?.key}`}
         skill={skill}
-        title={t(introKey.title)}
-        description={t(introKey.description)}
+        tabs={tabs}
+        chips={chips}
+        query={query}
+        onQueryChange={setQuery}
       />
 
-      <div className="space-y-4">
-      {skill === "reading" ? (
-        <IeltsReadingHubToolbar
-          stats={libraryStats}
-          viewMode={toolbarViewMode}
-          partFilter={partFilter}
-          passageCounts={passageCounts}
-          fullCount={fullCount}
-          typeSectionCount={readingPassageCards.length}
-          groupOptions={readingGroupOptions}
-          selectedQuestionTypes={selectedQuestionTypes}
-          query={query}
-          filteredCount={filtered.length}
-          onViewModeChange={handleViewModeChange}
-          onPartFilterChange={setPartFilter}
-          onQuestionTypesChange={handleQuestionTypesChange}
-          onQueryChange={setQuery}
-        />
+      {filtered.length === 0 ? (
+        <IeltsHubEmptyState message={t("ieltsHubEmpty")} />
       ) : (
-        <IeltsHubToolbar
-          skill={skill}
-          stats={libraryStats}
-          viewMode={toolbarViewMode}
-          partFilter={partFilter}
-          passageCounts={passageCounts}
-          fullCount={fullCount}
-          typeSectionCount={sectionCards.length}
-          questionTypeOptions={practiceTypeOptions}
-          selectedQuestionTypes={selectedQuestionTypes}
-          query={query}
-          filteredCount={filtered.length}
-          onViewModeChange={handleViewModeChange}
-          onPartFilterChange={setPartFilter}
-          onQuestionTypesChange={handleQuestionTypesChange}
-          onQueryChange={setQuery}
-        />
+        <ul className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-4">
+          {filtered.map((card) => (
+            <li key={card.id} className="min-w-0">
+              <IeltsHubCardView card={card} />
+            </li>
+          ))}
+        </ul>
       )}
-
-      {renderCardGrid()}
-      </div>
     </div>
   );
 }

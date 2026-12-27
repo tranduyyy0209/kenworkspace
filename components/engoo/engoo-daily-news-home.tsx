@@ -618,7 +618,12 @@ export function EngooDailyNewsHomeInner({
         { signal: ctrl.signal },
       );
       const parsed = await parseResponseJson<EngooListApiResponse>(res);
-      if (!parsed.ok || ctrl.signal.aborted) return;
+      if (ctrl.signal.aborted) return;
+      if (!parsed.ok) {
+        // Stop here: the effect below would ask again and again.
+        setNextCursor(null);
+        return;
+      }
       const batch = parsed.data.items ?? [];
       if (ctrl.signal.aborted) return;
       setAllItems((prev) => {
@@ -629,7 +634,8 @@ export function EngooDailyNewsHomeInner({
       });
       setNextCursor(parsed.data.nextCursor ?? null);
     } catch {
-      /* abort or network error — keep showing loaded items */
+      // Network error: keep the loaded items, and do not retry in a loop.
+      if (!ctrl.signal.aborted) setNextCursor(null);
     } finally {
       if (!ctrl.signal.aborted) setLoadingMore(false);
     }
