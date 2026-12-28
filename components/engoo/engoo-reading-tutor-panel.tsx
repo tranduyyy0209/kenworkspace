@@ -58,7 +58,7 @@ export function EngooReadingTutorPanel({
         onClick={onClose}
       />
       <aside
-        className="fixed bottom-5 right-5 z-[90] flex items-center gap-1 rounded-full border border-zinc-200/90 bg-white/95 py-1 pl-1 pr-0.5 shadow-lg ring-1 ring-black/[0.04] backdrop-blur-sm dark:border-zinc-600 dark:bg-zinc-900/95 dark:ring-white/[0.06]"
+        className="fixed bottom-24 right-5 z-[90] flex items-center gap-1 rounded-full border border-zinc-200/90 bg-white/95 py-1 pl-1 pr-0.5 shadow-lg ring-1 ring-black/[0.04] backdrop-blur-sm dark:border-zinc-600 dark:bg-zinc-900/95 dark:ring-white/[0.06]"
         aria-label="AI reading tutor"
       >
         <CallKenPage

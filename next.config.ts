@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
+    /** Dev only: open the dev server from my other devices through `tailscale serve`. */
+    allowedDevOrigins: ["**.ts.net"],
     /** Bundle the catalogue + word-list JSONs into the routes that read
      *  them from disk at runtime. The chess library itself moved to
      *  Supabase Postgres, so no SQLite files are bundled anymore. */
@@ -152,7 +154,6 @@ const nextConfig: NextConfig = {
         const security = [
             { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
             { key: "X-Content-Type-Options", value: "nosniff" },
-            { key: "X-Frame-Options", value: "SAMEORIGIN" },
         ];
         const devNoCache =
             process.env.NODE_ENV === "development"
@@ -168,6 +169,11 @@ const nextConfig: NextConfig = {
             {
                 source: "/:path*",
                 headers: [...security, ...devNoCache],
+            },
+            // Not on the dev-only music player: 127.0.0.1 frames it from localhost.
+            {
+                source: "/((?!api/music-embed).*)",
+                headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
             },
             // Files in public/ (images, sounds, chess engine): not asked for again on every visit.
             {

@@ -80,7 +80,6 @@ export function YouTubePlayer({
     updatePlaybackState,
     latestCurrentTimeRef,
     activePlayerRef,
-    setMainPlayerActive,
     next,
   } = useYTPlayer();
 
@@ -123,11 +122,10 @@ export function YouTubePlayer({
   videoIdRef.current = videoId;
   const lastResumeSaveRef = useRef(0);
 
-  // Register as the active player owner for the lifetime of this component
+  // On close: save the position and let go of the player
   useEffect(() => {
-    setMainPlayerActive(true);
     return () => {
-      // Save final position to context before handing back to dock
+      // Save the final position
       try {
         const finalTime = playerRef.current?.getCurrentTime() ?? latestCurrentTimeRef.current;
         if (playerRef.current) {
@@ -137,19 +135,18 @@ export function YouTubePlayer({
         updatePlaybackState({ currentTime: finalTime, playing: false, ready: false });
       } catch { /* ignore */ }
       activePlayerRef.current = null;
-      setMainPlayerActive(false);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Build player — seek to where the dock (or previous instance) left off
+  // Build player — seek to where the previous instance left off
   useEffect(() => {
     let cancelled = false;
     const host = containerRef.current;
     if (!host) return;
 
     setErrorCode(null);
-    // Resume where the dock (same video) left off, else where this video was
+    // Resume where the previous instance left off, else where this video was
     // last stopped on any device (lib/yt-resume: newest of local and server).
     const handoffTime = latestCurrentTimeRef.current;
     let resumeTime = handoffTime > 2 ? handoffTime : readVideoResume(videoId);
@@ -206,7 +203,7 @@ export function YouTubePlayer({
             playerRef.current = e.target;
             activePlayerRef.current = e.target; // This player now owns the activePlayerRef
 
-            // Seamless handoff: seek to where the dock was playing
+            // Resume at the saved spot
             if (resumeTime > 2) {
               try { e.target.seekTo(resumeTime, true); } catch { /* ignore */ }
             }
@@ -325,7 +322,7 @@ export function YouTubePlayer({
     };
   }, []);
 
-  // Tick: push currentTime to shared context so dock seek bar stays in sync
+  // Tick: push currentTime to shared context (the learn sidebar follows it)
   useEffect(() => {
     tickRef.current = setInterval(() => {
       if (scrubRef.current) return;
@@ -373,11 +370,11 @@ export function YouTubePlayer({
     return () => clearInterval(id);
   }, []);
 
-  // Keep local currentTime in sync with shared state (e.g. dock sought while main is playing)
+  // Keep local currentTime in sync with shared state (e.g. the learn sidebar jumped)
   useEffect(() => {
     if (scrubRef.current) return;
     const diff = Math.abs(playbackState.currentTime - currentTime);
-    // Only snap if dock sought more than 2 s away (avoid fighting the ticker)
+    // Only snap if it moved more than 2 s away (avoid fighting the ticker)
     if (diff > 2) {
       setCurrentTime(playbackState.currentTime);
     }
@@ -862,7 +859,7 @@ export function YouTubePlayer({
                 scrubRef.current = false;
                 try { playerRef.current?.seekTo(t, true); } catch { /* ignore */ }
                 setCurrentTime(t);
-                updatePlaybackState({ currentTime: t }); // sync dock immediately
+                updatePlaybackState({ currentTime: t }); // sync the sidebar immediately
               }}
               disabled={!ready || durationSafe <= 1}
             />

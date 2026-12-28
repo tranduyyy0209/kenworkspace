@@ -174,3 +174,49 @@ export async function filterYoutubeVideosForVocabExamples<
 
   return items.filter((v) => allowed.has(v.videoId));
 }
+
+const SONG_MIN_SECONDS = 60;
+const SONG_MAX_SECONDS = 12 * 60;
+/** The search itself asks for something long (a mix, a live set…): no upper limit. */
+const LONG_MUSIC_QUERY =
+  /\b(mix|mixtape|lo-?fi|playlist|album|live|concert|radio|nonstop|non-stop|hours?|compilation|relax(ing)?|sleep|study|liên khúc|tuyển tập)\b/i;
+/** Videos about music rather than a song; kept when the search has the same word. */
+const NOT_A_SONG =
+  /\b(reactions?|reacts?|reacting|tutorial|lessons?|how to (play|sing)|interview|trailer|teaser|behind the scenes|making of|podcast|vlog|review|explained|#?shorts)\b/i;
+
+/** Music search: song-length videos only, without reactions, lessons, teasers… */
+export async function filterYoutubeSongs<T extends { videoId: string; title: string }>(
+  items: T[],
+  query: string,
+  apiKey: string,
+): Promise<T[]> {
+  if (!items.length) return items;
+  const songs = items.filter((v) => {
+    const word = v.title.match(NOT_A_SONG)?.[0];
+    return !word || query.toLowerCase().includes(word.toLowerCase());
+  });
+  const pool = songs.length > 0 ? songs : items;
+
+  const params = new URLSearchParams({
+    part: "contentDetails",
+    id: pool.map((v) => v.videoId).join(","),
+    key: apiKey,
+  });
+  const res = await fetch(`https://www.googleapis.com/youtube/v3/videos?${params}`).catch(() => null);
+  if (!res?.ok) return pool;
+  const json = (await res.json()) as {
+    items?: Array<{ id?: string; contentDetails?: { duration?: string } }>;
+  };
+  const seconds = new Map<string, number | null>();
+  for (const row of json.items ?? []) {
+    if (row.id) seconds.set(row.id, parseYoutubeIsoDurationSeconds(row.contentDetails?.duration ?? ""));
+  }
+  const max = LONG_MUSIC_QUERY.test(query) ? Infinity : SONG_MAX_SECONDS;
+  const kept = pool.filter((v) => {
+    const s = seconds.get(v.videoId);
+    // Unknown, or a live stream (no length): only when something long was asked for.
+    if (s == null || s === 0) return max === Infinity;
+    return s >= SONG_MIN_SECONDS && s <= max;
+  });
+  return kept.length > 0 ? kept : pool;
+}

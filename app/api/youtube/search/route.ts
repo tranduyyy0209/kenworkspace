@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
-import { filterYoutubeVideosByMinDurationWithFallback } from "@/lib/youtube-duration-filter";
+import {
+  filterYoutubeSongs,
+  filterYoutubeVideosByMinDurationWithFallback,
+} from "@/lib/youtube-duration-filter";
 import {
   getYoutubeApiKey,
   parseYoutubeGoogleApiError,
@@ -16,6 +19,16 @@ type CachedPayload = { exp: number; body: unknown };
 const searchResponseCache = new Map<string, CachedPayload>();
 
 export const dynamic = "force-dynamic";
+
+/** search.list returns titles HTML-escaped ("Rock &amp; Roll"). */
+function decodeEntities(s: string): string {
+  return s
+    .replace(/&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
 
 function cacheSearchSet(normalizedQuery: string, body: unknown) {
   if (searchResponseCache.size >= SEARCH_CACHE_MAX_KEYS) {
@@ -37,7 +50,10 @@ export async function GET(req: Request) {
   const q = searchParams.get("q")?.trim();
   if (!q) return NextResponse.json({ error: "q required" }, { status: 400 });
 
-  const cacheKey = q.toLowerCase();
+  // Music icon: songs only (YouTube's Music category, song length), and only
+  // ones that can play inside the app.
+  const music = searchParams.get("music") === "1";
+  const cacheKey = `${music ? "music" : "video"}:${q.toLowerCase()}`;
   const cached = searchResponseCache.get(cacheKey);
   if (cached && cached.exp > Date.now()) {
     return NextResponse.json(cached.body);
@@ -50,6 +66,11 @@ export async function GET(req: Request) {
     maxResults: "20",
     key: YT_KEY,
   });
+  if (music) {
+    params.set("videoCategoryId", "10");
+    params.set("videoEmbeddable", "true");
+    params.set("maxResults", "50"); // same quota cost; the song filter drops some
+  }
 
   const res = await fetch(`https://www.googleapis.com/youtube/v3/search?${params}`);
   const text = await res.text();
@@ -67,16 +88,18 @@ export async function GET(req: Request) {
     const thumbnails = snippet.thumbnails as Record<string, { url: string }>;
     return {
       videoId: id.videoId,
-      title: snippet.title as string,
+      title: decodeEntities(snippet.title as string),
       thumbnail: thumbnails?.medium?.url ?? thumbnails?.default?.url ?? "",
-      channelTitle: snippet.channelTitle as string,
+      channelTitle: decodeEntities(snippet.channelTitle as string),
       channelId: snippet.channelId as string,
       publishedAt: snippet.publishedAt as string,
       liveBroadcastContent: snippet.liveBroadcastContent as string,
     };
   }).filter((v: { videoId: string }) => v.videoId);
 
-  const filtered = await filterYoutubeVideosByMinDurationWithFallback(items, YT_KEY);
+  const filtered = music
+    ? await filterYoutubeSongs(items, q, YT_KEY)
+    : await filterYoutubeVideosByMinDurationWithFallback(items, YT_KEY);
   cacheSearchSet(cacheKey, filtered);
   return NextResponse.json(filtered);
 }

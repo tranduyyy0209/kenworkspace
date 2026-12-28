@@ -1251,11 +1251,14 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
           uci: (puzzle as GamePuzzleAsLibrary).prevUci!,
         }
       : null;
+  /** The opponent's move that led here (Lichess puzzles start with one too), for ← / →. */
+  const contextPrev = introPrev ?? (setupMove ? { fen: puzzle.fen, uci: setupMove } : null);
   const [introFen, setIntroFen]           = useState<string | null>(introPrev?.fen ?? null);
   const [introRun, setIntroRun]           = useState(0);
   const [lastMove, setLastMove]           = useState<[string, string] | null>(introPrev ? null : punishPrev);
   const [wrongSquares, setWrongSquares]   = useState<[string, string] | null>(null);
-  /** null = board follows live play; number = replay `playFens` index for ← / →. */
+  /** null = board follows live play; number = replay `playFens` index for ← / →
+   *  (-1 = before the opponent's move that led here). */
   const [replayCursor, setReplayCursor]   = useState<number | null>(null);
   const [muted, setMuted]                 = useState(false);
   const mutedRef = useRef(muted);
@@ -1267,6 +1270,8 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
   // best continuation, judged by rules (mate / material / eval) from the
   // player's side. Used for the move played in the game and for wrong tries.
   type ConseqData = {
+    /** Position before the line's first move (step -1 in the viewer). */
+    startFen: string;
     line: LinePlayback;
     /** Why the line ends well/badly: mate, material, a concrete threat, or position. */
     verdict: string;
@@ -1320,15 +1325,19 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
   const maxReplayIdx = result === "solved" ? playFens.length - 1 : moveIdx;
   const replayAtLiveTip = replayCursor === null || replayCursor === moveIdx;
   const boardFen =
-    introFen ?? (replayCursor !== null ? (playFens[replayCursor] ?? fen) : fen);
+    introFen ??
+    (replayCursor === null
+      ? fen
+      : replayCursor < 0
+        ? (contextPrev?.fen ?? fen)
+        : (playFens[replayCursor] ?? fen));
+  const minReplayIdx = contextPrev ? -1 : 0;
 
   function goReplayPrev() {
+    if (introFen) return; // the opponent's move is still being played in
     setReplayCursor((prev) => {
-      if (prev === null) {
-        if (moveIdx <= 0) return null;
-        return moveIdx - 1;
-      }
-      return prev <= 0 ? 0 : prev - 1;
+      if (prev === null) return moveIdx <= minReplayIdx ? null : moveIdx - 1;
+      return Math.max(minReplayIdx, prev - 1);
     });
   }
 
@@ -1342,7 +1351,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
     });
   }
 
-  const canReplayPrev = moveIdx > 0 && ((replayCursor ?? moveIdx) > 0);
+  const canReplayPrev = !introFen && (replayCursor ?? moveIdx) > minReplayIdx;
   const canReplayNext =
     replayCursor !== null && replayCursor < maxReplayIdx;
 
@@ -1562,12 +1571,17 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
           : null;
   const viewing = viewData !== null;
   const conseqLine = viewData?.line ?? null;
+  const viewFen = !viewData
+    ? null
+    : conseqStep < 0
+      ? viewData.startFen
+      : viewData.line.fens[conseqStep]!;
   const viewMove =
     conseqLine && conseqLine.ucis[conseqStep]
       ? { from: conseqLine.ucis[conseqStep]!.slice(0, 2), to: conseqLine.ucis[conseqStep]!.slice(2, 4) }
       : null;
-  const viewMaterial = conseqLine
-    ? (materialValueWhiteMinusBlack(conseqLine.fens[conseqStep] ?? puzzle.fen) -
+  const viewMaterial = viewFen
+    ? (materialValueWhiteMinusBlack(viewFen) -
         materialValueWhiteMinusBlack(puzzle.fen)) * userSign
     : 0;
 
@@ -1595,7 +1609,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (viewData) {
         const last = viewData.line.fens.length - 1;
-        if (e.key === "ArrowLeft") setConseqStep((i) => Math.max(0, i - 1));
+        if (e.key === "ArrowLeft") setConseqStep((i) => Math.max(-1, i - 1));
         else if (e.key === "ArrowRight") setConseqStep((i) => Math.min(last, i + 1));
         else if (e.key === "Escape") setViewSrc(null);
         else return;
@@ -1881,6 +1895,12 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
   ) {
     Object.assign(squareStyles, squareStylesForLastMove(lastMove[0], lastMove[1], lastMoveSide));
   }
+  if (replayCursor === 0 && contextPrev && result !== "wrong") {
+    Object.assign(
+      squareStyles,
+      squareStylesForLastMove(contextPrev.uci.slice(0, 2), contextPrev.uci.slice(2, 4), "opponent"),
+    );
+  }
   if (replayCursor !== null && replayCursor > 0 && result !== "wrong") {
     const uci = solMoves[replayCursor - 1];
     if (uci) {
@@ -1894,7 +1914,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
       );
     }
   }
-  if (result === "wrong" && wrongSquares) {
+  if (result === "wrong" && wrongSquares && replayCursor === null) {
     squareStyles[wrongSquares[0]] = { backgroundColor: "rgba(239, 68, 68, 0.5)" };
     squareStyles[wrongSquares[1]] = { backgroundColor: "rgba(239, 68, 68, 0.5)" };
   }
@@ -2052,6 +2072,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
     const evalChange = ctf("chessConseqEvalChange", { before: fmt(beforeEval), after: fmt(ev) });
     const whiteCp = !ev ? 0 : ev.type === "mate" ? (ev.value >= 0 ? 10_000 : -10_000) : ev.value;
     return {
+      startFen,
       line,
       verdict,
       evalChange,
@@ -2100,7 +2121,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
 
   // Win-chance bar (game puzzles): follows the position on the board —
   // live play, replay, or a line being stepped through.
-  const shownFen = viewing ? conseqLine!.fens[conseqStep]! : boardFen;
+  const shownFen = viewFen ?? boardFen;
   const [barEval, setBarEval] = useState<Evaluation | null>(null);
   useEffect(() => {
     if (!isGame) return;
@@ -2348,8 +2369,8 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            disabled={conseqStep <= 0}
-            onClick={() => setConseqStep((i) => Math.max(0, i - 1))}
+            disabled={conseqStep < 0}
+            onClick={() => setConseqStep((i) => Math.max(-1, i - 1))}
             className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-zinc-200 bg-white text-zinc-700 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
             aria-label={ct("chessSolveGamePrev")}
             title="←"
@@ -2376,7 +2397,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
           </button>
         </div>
         <div className="flex items-center justify-between text-[11px]">
-          <span className="text-zinc-600 dark:text-zinc-300">
+          <span className={`text-zinc-600 dark:text-zinc-300 ${conseqStep < 0 ? "invisible" : ""}`}>
             {moverIsMe ? ct("chessConseqYourMove") : ct("chessConseqTheirMove")}{" "}
             <span className="font-mono font-semibold">{data.line.sans[conseqStep]}</span>
           </span>
@@ -2946,7 +2967,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
             fixedEdgeNotation={false}
             className="shrink-0 overflow-hidden"
             options={{
-              position: viewing ? conseqLine!.fens[conseqStep]! : boardFen,
+              position: shownFen,
               onPieceDrop: ({ sourceSquare, targetSquare }) => {
                 clearPuzzleSelection();
                 return onDrop(sourceSquare, targetSquare ?? "");

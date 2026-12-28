@@ -88,7 +88,7 @@ export function ArticleReadView({ articleId }: { articleId: string }) {
       </article>
 
       <div
-        className="fixed bottom-6 right-4 z-40 flex flex-col items-end gap-2 md:bottom-8 md:right-8"
+        className="fixed bottom-24 right-5 z-40 flex flex-col items-end gap-2"
         style={{ fontFamily: "var(--font-geist-sans), sans-serif" }}
       >
         <button

@@ -17,10 +17,10 @@ import {
   type MyPlaylist, type MyPlaylistItem, type YTChannel, type YTChannelPlaylist,
   type YTLiveVideo, type YTPlaylist, type YTSavedVideo, type YTVideo,
 } from "@/lib/youtube-storage";
-import { parseYouTubeVideoId } from "@/lib/youtube-watch";
+import { parseYouTubeVideoId, YT_STATE_PLAYING } from "@/lib/youtube-watch";
 import { YouTubePlayer } from "@/components/youtube-player";
 import { YoutubeLearnSidebar } from "@/components/youtube/youtube-learn-sidebar";
-import { useYTPlayerControls, type YTQueueItem } from "@/lib/yt-player-context";
+import { useMusicPlayerControls, useYTPlayerControls, type YTQueueItem } from "@/lib/yt-player-context";
 import { readClientCache, writeClientCache } from "@/lib/client-cache";
 import {
   fetchWatchHistory, recordVideoOpened, removeFromWatchHistory, type WatchHistoryEntry,
@@ -309,7 +309,7 @@ function writeLastVideo(v: (YTVideo | YTSavedVideo) | null): void {
 
 export default function VideosPage() {
   const ytCtx = useYTPlayerControls();
-  const { setMuteAudio } = ytCtx;
+  const { activePlayerRef: musicPlayerRef } = useMusicPlayerControls();
   const [channels, setChannels] = useState<YTChannel[]>([]);
   const [playlists, setPlaylists] = useState<YTPlaylist[]>([]);
   const [savedVideos, setSavedVideos] = useState<YTSavedVideo[]>([]);
@@ -367,17 +367,6 @@ export default function VideosPage() {
 
   const savedIds = new Set(savedVideos.map((v) => v.videoId));
   const subscribedChannelIds = new Set(channels.map((c) => c.channelId));
-
-  // Mute dock when inline full player is active; unmute otherwise
-  useEffect(() => {
-    setMuteAudio(!!playingVideo && !playerMinimized);
-  }, [playingVideo, playerMinimized, setMuteAudio]);
-
-  // Unmute dock when leaving the page
-  useEffect(() => {
-    return () => { setMuteAudio(false); };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // Initial load (once — Strict Mode remount deduped in youtube-storage)
   const initLoadedRef = useRef(false);
@@ -543,6 +532,10 @@ export default function VideosPage() {
     const cur = ytCtx.current;
     if (!cur) return;
     lastVideoRestoredRef.current = true;
+    // Music is on: do not stop it by starting the old video.
+    try {
+      if (musicPlayerRef.current?.getPlayerState() === YT_STATE_PLAYING) return;
+    } catch { /* player gone */ }
     const last = readLastVideo();
     if (last && last.videoId === cur.videoId) setPlayingVideo(last);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -567,7 +560,7 @@ export default function VideosPage() {
     } catch { toast.error("Failed to remove"); }
   }
 
-  // Keep inline player in sync when queue auto-advances (dock or ended handler).
+  // Keep inline player in sync when the queue auto-advances.
   useEffect(() => {
     if (!playingVideo || !ytCtx.current) return;
     if (ytCtx.current.videoId === playingVideo.videoId) return;
@@ -585,7 +578,7 @@ export default function VideosPage() {
   function handlePlayVideo(v: YTVideo | YTSavedVideo | MyPlaylistItem) {
     setPlayerMinimized(false);
     setPlayingVideo(v as YTVideo | YTSavedVideo);
-    // Build queue from current displayed videos so dock can advance
+    // Build queue from current displayed videos so the player can advance
     const allItems: (YTVideo | YTSavedVideo | MyPlaylistItem)[] =
       view.type === "saved" ? savedVideos
       : view.type === "history" ? historyVideos
@@ -1051,7 +1044,7 @@ export default function VideosPage() {
               <button
                 type="button"
                 onClick={() => setPlayerMinimized(false)}
-                className="fixed z-30 bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-[max(1.25rem,env(safe-area-inset-right))] flex items-center gap-2 rounded-full border border-zinc-200 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-800 shadow-lg ring-1 ring-black/5 transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:ring-white/10 dark:hover:bg-zinc-800"
+                className="fixed z-30 bottom-24 right-[max(1.25rem,env(safe-area-inset-right))] flex items-center gap-2 rounded-full border border-zinc-200 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-800 shadow-lg ring-1 ring-black/5 transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:ring-white/10 dark:hover:bg-zinc-800"
               >
                 <PanelRightOpen className="h-4 w-4 shrink-0 text-red-500" />
                 Reopen video

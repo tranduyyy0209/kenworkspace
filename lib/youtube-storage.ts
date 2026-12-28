@@ -53,6 +53,12 @@ async function getJson<T>(res: Response): Promise<T> {
   return data as T;
 }
 
+// ─── Music search (floating music icon) ───────────────────────────────────────
+
+export async function searchMusic(q: string): Promise<YTVideo[]> {
+  return getJson<YTVideo[]>(await ytGet(`/search?music=1&q=${encodeURIComponent(q)}`));
+}
+
 // ─── Channels ─────────────────────────────────────────────────────────────────
 
 export async function getYTSidebarInit(): Promise<{

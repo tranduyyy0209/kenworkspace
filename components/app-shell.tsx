@@ -29,8 +29,8 @@ const WatchPersistentLayer = dynamic(
     ),
   { ssr: false },
 );
-const YouTubeDock = dynamic(
-  () => import("@/components/youtube-dock").then((m) => m.YouTubeDock),
+const MusicDock = dynamic(
+  () => import("@/components/music-dock").then((m) => m.MusicDock),
   { ssr: false },
 );
 
@@ -110,7 +110,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <>
       {!isStandaloneAuth && shellLayers.meet ? <MeetPersistentLayer /> : null}
       {!isStandaloneAuth && shellLayers.watch ? <WatchPersistentLayer /> : null}
-      {!isStandaloneAuth && shellLayers.yt ? <YouTubeDock /> : null}
+      {!isStandaloneAuth && shellLayers.music ? <MusicDock /> : null}
       <AuthGate>
         {/* Real flex box — not `display:contents` (Safari/mobile hit-testing bugs). */}
         <div

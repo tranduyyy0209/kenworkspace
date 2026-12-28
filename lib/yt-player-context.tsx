@@ -16,6 +16,10 @@ export type YTQueueItem = {
   thumbnail: string;
   channelTitle: string;
   publishedAt?: string;
+  /** Put in the queue by the app, not picked by hand: picked songs go before these. */
+  auto?: boolean;
+  /** Name of the playlist it came with. */
+  list?: string;
 };
 
 type PlaybackState = {
@@ -34,11 +38,11 @@ const defaultPlayback: PlaybackState = {
   ready: false,
 };
 
-/** Survives a reload of the same tab (sessionStorage), so the floating player comes
- *  back there; a new tab starts without it. */
-export const YT_PLAYER_STORAGE_KEY = "ken_workspace_yt_player_v1";
-/** User dismissed the floating dock (X) — hide until they play again from Videos. */
-export const YT_DOCK_UI_HIDDEN_KEY = "ken_workspace_yt_dock_hidden_v1";
+/** Survive a reload of the same tab (sessionStorage). A new tab starts without the video,
+ *  but with the last music queue (also in localStorage), paused.
+ *  Two separate players: the video on /videos, and the music icon on every screen. */
+const VIDEO_STORAGE_KEY = "ken_workspace_yt_player_v1";
+const MUSIC_STORAGE_KEY = "ken_workspace_music_player_v2";
 
 type YTPlayerCtx = {
   current: YTQueueItem | null;
@@ -46,12 +50,18 @@ type YTPlayerCtx = {
   queueIdx: number;
   play: (video: YTQueueItem, queue?: YTQueueItem[], idx?: number) => void;
   playAt: (idx: number) => void;
+  /** Play after the current one, behind songs already picked by hand. */
+  enqueue: (item: YTQueueItem) => void;
+  /** Take an upcoming song out of the queue. */
+  dequeue: (videoId: string) => void;
+  /** Reorder the upcoming songs; indexes count from the song after the current one.
+   *  The song joins the group it lands in; the top spot is always a pick. */
+  moveUpcoming: (from: number, to: number) => void;
+  /** Add songs at the end; the ones already in the queue are skipped. */
+  appendAuto: (items: YTQueueItem[]) => void;
   next: () => void;
   prev: () => void;
   close: () => void;
-  /** True while an inline player on the page owns the audio — dock mutes itself. */
-  muteAudio: boolean;
-  setMuteAudio: (v: boolean) => void;
   /** Single source of truth for playback — updated by whoever currently owns the player. */
   playbackState: PlaybackState;
   updatePlaybackState: (patch: Partial<PlaybackState>) => void;
@@ -60,11 +70,8 @@ type YTPlayerCtx = {
    * without stale-closure issues (does NOT trigger re-renders).
    */
   latestCurrentTimeRef: React.MutableRefObject<number>;
-  /** Points to the currently active YT.Player instance (dock or inline player). */
+  /** The YT.Player instance now playing this queue. */
   activePlayerRef: React.MutableRefObject<YtPlayerApi | null>;
-  /** True when the inline YouTubePlayer component is mounted and owns the player. */
-  mainPlayerActive: boolean;
-  setMainPlayerActive: (v: boolean) => void;
   /** The current video came back from a reload, not from a press of play: show it
    *  paused, never start it by itself. */
   restored: boolean;
@@ -76,16 +83,30 @@ const Ctx = createContext<Omit<YTPlayerCtx, "playbackState"> | null>(null);
  *  pages that only start videos (e.g. /videos with its long lists) do not
  *  re-render with it; that made video pages lag on phones. */
 const PlaybackCtx = createContext<PlaybackState>(defaultPlayback);
+const MusicCtx = createContext<Omit<YTPlayerCtx, "playbackState"> | null>(null);
+const MusicPlaybackCtx = createContext<PlaybackState>(defaultPlayback);
 
-export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
+/** One player: its queue, its position, and its copy in sessionStorage. */
+function PlayerProvider({
+  storageKey,
+  keepForNewTabs = false,
+  controls: Controls,
+  playback: Playback,
+  children,
+}: {
+  storageKey: string;
+  /** Also keep the queue for the next tab, after this one is closed. */
+  keepForNewTabs?: boolean;
+  controls: typeof Ctx;
+  playback: typeof PlaybackCtx;
+  children: React.ReactNode;
+}) {
   const [current, setCurrent] = useState<YTQueueItem | null>(null);
   const [queue, setQueue] = useState<YTQueueItem[]>([]);
   const [queueIdx, setQueueIdx] = useState(0);
-  const [muteAudio, setMuteAudio] = useState(false);
   const [playbackState, setPlaybackState] = useState<PlaybackState>(defaultPlayback);
   const latestCurrentTimeRef = useRef(0);
   const activePlayerRef = useRef<YtPlayerApi | null>(null);
-  const [mainPlayerActive, setMainPlayerActive] = useState(false);
   const [restored, setRestored] = useState(false);
   const hydratedRef = useRef(false);
 
@@ -95,8 +116,10 @@ export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
     try {
       // Older builds kept the player in localStorage, so every new tab brought it
       // back playing: drop that copy.
-      localStorage.removeItem(YT_PLAYER_STORAGE_KEY);
-      const raw = sessionStorage.getItem(YT_PLAYER_STORAGE_KEY);
+      if (!keepForNewTabs) localStorage.removeItem(storageKey);
+      const raw =
+        sessionStorage.getItem(storageKey) ??
+        (keepForNewTabs ? localStorage.getItem(storageKey) : null);
       if (!raw) return;
       const data = JSON.parse(raw) as {
         queue?: YTQueueItem[];
@@ -134,25 +157,20 @@ export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
     } catch {
       /* ignore */
     }
-  }, []);
+  }, [storageKey, keepForNewTabs]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
       if (!current?.videoId || queue.length === 0) return;
-      sessionStorage.setItem(
-        YT_PLAYER_STORAGE_KEY,
-        JSON.stringify({
-          v: 1,
-          current,
-          queue,
-          queueIdx,
-        }),
-      );
+      const saved = JSON.stringify({ v: 1, current, queue, queueIdx });
+      sessionStorage.setItem(storageKey, saved);
+      // A tab that only shows the old queue must not overwrite the one in use.
+      if (keepForNewTabs && !restored) localStorage.setItem(storageKey, saved);
     } catch {
       /* ignore */
     }
-  }, [current, queue, queueIdx]);
+  }, [storageKey, keepForNewTabs, restored, current, queue, queueIdx]);
 
   const updatePlaybackState = useCallback((patch: Partial<PlaybackState>) => {
     if (patch.currentTime !== undefined) latestCurrentTimeRef.current = patch.currentTime;
@@ -174,13 +192,6 @@ export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
     // Reset playback state for the new video
     setPlaybackState(defaultPlayback);
     latestCurrentTimeRef.current = 0;
-    try {
-      if (typeof window !== "undefined") {
-        localStorage.removeItem(YT_DOCK_UI_HIDDEN_KEY);
-      }
-    } catch {
-      /* ignore */
-    }
   }, []);
 
   const next = useCallback(() => {
@@ -219,6 +230,38 @@ export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
     latestCurrentTimeRef.current = 0;
   }, [queue]);
 
+  const enqueue = useCallback((item: YTQueueItem) => {
+    setQueue((q) => {
+      const rest = q.filter((x, i) => i <= queueIdx || x.videoId !== item.videoId);
+      const firstAuto = rest.findIndex((x, i) => i > queueIdx && x.auto);
+      const at = firstAuto < 0 ? rest.length : firstAuto;
+      return [...rest.slice(0, at), { ...item, auto: false, list: undefined }, ...rest.slice(at)];
+    });
+  }, [queueIdx]);
+
+  const dequeue = useCallback((videoId: string) => {
+    setQueue((q) => q.filter((x, i) => i <= queueIdx || x.videoId !== videoId));
+  }, [queueIdx]);
+
+  const moveUpcoming = useCallback((from: number, to: number) => {
+    setQueue((q) => {
+      const rest = q.slice(queueIdx + 1);
+      const [item] = rest.splice(from, 1);
+      if (!item) return q;
+      const above = to > 0 ? rest[to - 1] : undefined;
+      rest.splice(to, 0, { ...item, auto: above?.auto ?? false, list: above?.list });
+      return [...q.slice(0, queueIdx + 1), ...rest];
+    });
+  }, [queueIdx]);
+
+  const appendAuto = useCallback((items: YTQueueItem[]) => {
+    setQueue((q) => {
+      const have = new Set(q.map((x) => x.videoId));
+      const fresh = items.filter((x) => !have.has(x.videoId));
+      return fresh.length ? [...q, ...fresh.map((x) => ({ ...x, auto: true }))] : q;
+    });
+  }, []);
+
   const close = useCallback(() => {
     setCurrent(null);
     setQueue([]);
@@ -227,28 +270,93 @@ export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
     latestCurrentTimeRef.current = 0;
     try {
       if (typeof window !== "undefined") {
-        sessionStorage.removeItem(YT_PLAYER_STORAGE_KEY);
-        localStorage.setItem(YT_DOCK_UI_HIDDEN_KEY, "1");
+        sessionStorage.removeItem(storageKey);
+        if (keepForNewTabs) localStorage.removeItem(storageKey);
       }
     } catch {
       /* ignore */
     }
-  }, []);
+  }, [storageKey, keepForNewTabs]);
 
   const value = useMemo(() => ({
-    current, queue, queueIdx, play, playAt, next, prev, close,
-    muteAudio, setMuteAudio,
+    current, queue, queueIdx, play, playAt, enqueue, dequeue, moveUpcoming, appendAuto, next, prev, close,
     updatePlaybackState, latestCurrentTimeRef,
     activePlayerRef,
-    mainPlayerActive, setMainPlayerActive,
     restored,
-  }), [current, queue, queueIdx, play, playAt, next, prev, close, muteAudio, updatePlaybackState, mainPlayerActive, restored]);
+  }), [current, queue, queueIdx, play, playAt, enqueue, dequeue, moveUpcoming, appendAuto, next, prev, close, updatePlaybackState, restored]);
 
   return (
-    <Ctx.Provider value={value}>
-      <PlaybackCtx.Provider value={playbackState}>{children}</PlaybackCtx.Provider>
-    </Ctx.Provider>
+    <Controls.Provider value={value}>
+      <Playback.Provider value={playbackState}>{children}</Playback.Provider>
+    </Controls.Provider>
   );
+}
+
+function pausePlayer(p: YtPlayerApi | null) {
+  try {
+    p?.pauseVideo();
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Never both at once: starting the video pauses the music, and the other way round. */
+function OnePlayerAtATime() {
+  const video = useContext(Ctx);
+  const music = useContext(MusicCtx);
+  const videoPlaying = useContext(PlaybackCtx).playing;
+  const musicPlaying = useContext(MusicPlaybackCtx).playing;
+  const videoRef = video?.activePlayerRef;
+  const musicRef = music?.activePlayerRef;
+  useEffect(() => {
+    if (videoPlaying) pausePlayer(musicRef?.current ?? null);
+  }, [videoPlaying, musicRef]);
+  useEffect(() => {
+    if (musicPlaying) pausePlayer(videoRef?.current ?? null);
+  }, [musicPlaying, videoRef]);
+
+  // The same queue can be open in two tabs: music started in one pauses the other.
+  const channelRef = useRef<BroadcastChannel | null>(null);
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel("ken_workspace_music");
+    channel.onmessage = () => pausePlayer(musicRef?.current ?? null);
+    channelRef.current = channel;
+    return () => {
+      channelRef.current = null;
+      channel.close();
+    };
+  }, [musicRef]);
+  useEffect(() => {
+    if (musicPlaying) channelRef.current?.postMessage("playing");
+  }, [musicPlaying]);
+  return null;
+}
+
+export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
+  return (
+    <PlayerProvider storageKey={VIDEO_STORAGE_KEY} controls={Ctx} playback={PlaybackCtx}>
+      <PlayerProvider storageKey={MUSIC_STORAGE_KEY} keepForNewTabs controls={MusicCtx} playback={MusicPlaybackCtx}>
+        <OnePlayerAtATime />
+        {children}
+      </PlayerProvider>
+    </PlayerProvider>
+  );
+}
+
+/** The music icon's own player, separate from the video on /videos. */
+export function useMusicPlayer(): YTPlayerCtx {
+  const ctx = useContext(MusicCtx);
+  const playbackState = useContext(MusicPlaybackCtx);
+  if (!ctx) throw new Error("useMusicPlayer must be used within YTPlayerProvider");
+  return useMemo(() => ({ ...ctx, playbackState }), [ctx, playbackState]);
+}
+
+/** The music icon's controls without its position: no re-render while a song plays. */
+export function useMusicPlayerControls(): Omit<YTPlayerCtx, "playbackState"> {
+  const ctx = useContext(MusicCtx);
+  if (!ctx) throw new Error("useMusicPlayerControls must be used within YTPlayerProvider");
+  return ctx;
 }
 
 /** The player context with the playback position (re-renders 4×/s while playing). */
@@ -264,9 +372,4 @@ export function useYTPlayerControls(): Omit<YTPlayerCtx, "playbackState"> {
   const ctx = useContext(Ctx);
   if (!ctx) throw new Error("useYTPlayerControls must be used within YTPlayerProvider");
   return ctx;
-}
-
-/** {@link useYTPlayerControls} outside a provider too (null there). */
-export function useYTPlayerControlsOptional(): Omit<YTPlayerCtx, "playbackState"> | null {
-  return useContext(Ctx);
 }
