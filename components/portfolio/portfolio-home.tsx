@@ -33,9 +33,6 @@ export function PortfolioHome() {
               Duy Tran
             </span>
           </h1>
-          <p className="mt-5 max-w-lg text-base leading-relaxed text-zinc-600 sm:text-lg dark:max-w-xl dark:text-zinc-400">
-            {t("portfolioHeroDegree")}
-          </p>
 
           {SOCIAL.length > 0 && (<div className="mt-10 flex flex-wrap items-center justify-center gap-3">
               {SOCIAL.map(({ href, icon: Icon, label }) => (<a key={href} href={href} target="_blank" rel="noopener noreferrer" className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-zinc-300 text-zinc-600 transition hover:border-zinc-500 hover:text-zinc-900 dark:border-zinc-600 dark:text-zinc-300 dark:hover:border-zinc-300 dark:hover:text-white" aria-label={label}>

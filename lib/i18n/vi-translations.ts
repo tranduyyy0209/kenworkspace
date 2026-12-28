@@ -2273,15 +2273,12 @@ export const viTranslations = {
     ieltsExplainMore: "Giải thích thêm",
     portfolioKicker: "Portfolio",
     portfolioHiIm: "Xin chào, mình là",
-    portfolioHeroDegree: "Thạc sĩ CNTT @ Đại học Kỹ thuật Brno (BUT)",
     portfolioCtaContact: "Liên hệ mình",
     portfolioCtaWorkspace: "Vào workspace",
     aboutKicker: "Giới thiệu",
     aboutHeadline: "Xây dựng hệ thống học tập gắn với AI",
     aboutBody1:
       "Mình tập trung fullstack và ứng dụng AI. Đã xây nền tảng luyện IELTS với tương tác giọng nói realtime, chấm điểm và phản hồi.",
-    aboutBody2Location:
-      "Đang ở Brno, Cộng hòa Séc · Thạc sĩ CNTT @ Đại học Kỹ thuật Brno (BUT)",
     aboutBody2Languages: "Ngôn ngữ: Tiếng Anh, Tiếng Việt",
     aboutViewResume: "Xem CV",
     aboutTechTitle: "Kỹ năng kỹ thuật",

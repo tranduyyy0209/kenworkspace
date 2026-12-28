@@ -15,6 +15,13 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // A tunnel (VS Code dev tunnels) sends Host: localhost and keeps the public host here.
+  // Redirecting those requests would loop forever.
+  const forwardedHost = request.headers.get("x-forwarded-host") ?? "";
+  if (forwardedHost && !forwardedHost.startsWith("localhost")) {
+    return NextResponse.next();
+  }
+
   const target = new URL(request.url);
   target.hostname = "127.0.0.1";
   return NextResponse.redirect(target, 307);

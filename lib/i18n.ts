@@ -2288,16 +2288,12 @@ export const enTranslations = {
     ieltsExplainMore: "Explain more",
     portfolioKicker: "Portfolio",
     portfolioHiIm: "Hi, I'm",
-    portfolioHeroDegree:
-      "MSc Information Technology @ Brno University of Technology",
     portfolioCtaContact: "Contact me",
     portfolioCtaWorkspace: "Open workspace",
     aboutKicker: "About",
     aboutHeadline: "Building AI-powered learning systems",
     aboutBody1:
       "I focus on fullstack development and AI-driven applications. I built an IELTS learning platform with realtime voice interaction, scoring, and feedback.",
-    aboutBody2Location:
-      "MSc Information Technology @ Brno University of Technology",
     aboutBody2Languages: "Languages: English, Vietnamese",
     aboutViewResume: "View Resume",
     aboutTechTitle: "Technical skills",

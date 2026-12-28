@@ -57,8 +57,6 @@ export function ProfilePageClient() {
             {t("aboutBody1")}
           </p>
           <p className="mt-4 text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
-            {t("aboutBody2Location")}
-            <br />
             <span className="text-zinc-600 dark:text-zinc-300">{t("aboutBody2Languages")}</span>
           </p>
         </div>
