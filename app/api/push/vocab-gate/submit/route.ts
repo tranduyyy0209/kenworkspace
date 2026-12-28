@@ -13,7 +13,7 @@ import {
   isMissingVocabPushGateTable,
 } from "@/lib/push/vocab-push-gate-db";
 import { incrementVocabReminderOnPass } from "@/lib/push/increment-vocab-reminder-server";
-import { bumpVocabPushOffset } from "@/lib/push/send-vocab-reminder";
+import { recordVocabReview } from "@/lib/push/vocab-word-reviews";
 import { VOCAB_AI_DAILY_TARGET } from "@/lib/vocab-ai-daily";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import { resolveVocabGateChallenge } from "@/lib/vocab-gate-challenge-server";
@@ -93,14 +93,13 @@ export async function POST(req: Request) {
     );
 
     const passed = sentenceCheckPassesPractice(result.status);
+    await recordVocabReview(db, user.id, challenge.wordKey, passed ? "right" : "wrong", answersScheduledGate);
     let reminderCount: number | undefined;
     let reminderTarget: number | undefined;
     let reminderCompleted: boolean | undefined;
     if (passed) {
       if (answersScheduledGate) {
-        await completeVocabPushGatePass(db, user.id, () =>
-          bumpVocabPushOffset(db, user.id, 1),
-        );
+        await completeVocabPushGatePass(db, user.id);
       }
       const counter = await incrementVocabReminderOnPass(db, user.id);
       reminderCount = counter.value;

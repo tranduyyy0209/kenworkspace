@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthUser } from "@/lib/get-auth-user";
-import { bumpVocabPushOffset } from "@/lib/push/send-vocab-reminder";
 import { completeVocabPushGatePass, fetchVocabPushGates } from "@/lib/push/vocab-push-gate-db";
+import { recordVocabReview } from "@/lib/push/vocab-word-reviews";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 const bodySchema = z.object({ wordKey: z.string().min(1).max(400) });
@@ -18,7 +18,8 @@ export async function POST(req: Request) {
     const gate = (await fetchVocabPushGates(db, [user.id])).get(user.id);
     // A word opened from its flashcard is not the one in line: nothing to move.
     if (gate?.word_key === body.data.wordKey) {
-      await completeVocabPushGatePass(db, user.id, () => bumpVocabPushOffset(db, user.id, 1));
+      await recordVocabReview(db, user.id, gate.word_key, "skip", true);
+      await completeVocabPushGatePass(db, user.id);
     }
     return NextResponse.json({ ok: true });
   } catch (e) {

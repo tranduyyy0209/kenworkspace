@@ -81,6 +81,23 @@ export function fixedSentence(m: Pick<SpeakingMistake, "sentence" | "wrote" | "c
   return at ? m.sentence.slice(0, at.start) + m.correct + m.sentence.slice(at.end) : m.correct;
 }
 
+/**
+ * Whether the transcript has the part being fixed at all, right or nearly ("go" for "going"):
+ * only then can the recording be asked which version was said. Without this, a sentence that
+ * leaves the part out would still be matched to one of the two.
+ */
+export function triesTheFix(m: Pick<SpeakingMistake, "correct" | "alsoAccept">, heard: string): boolean {
+  const said = normalizePhrase(heard).split(" ").filter(Boolean);
+  const close = (a: string, b: string) =>
+    a === b || (Math.min(a.length, b.length) >= 2 && (a.startsWith(b) || b.startsWith(a)));
+  return [m.correct, ...m.alsoAccept].some((version) => {
+    const words = normalizePhrase(version).split(" ").filter(Boolean);
+    const found = words.filter((w) => said.some((x) => close(w, x)));
+    const main = words.filter((w) => w.length >= 4);
+    return found.length * 2 >= words.length && (!main.length || main.some((w) => found.includes(w)));
+  });
+}
+
 /** A known right version was said and the wrong one was not: no need to ask the AI. */
 export function saysKnownFix(
   m: Pick<SpeakingMistake, "wrote" | "correct" | "alsoAccept">,

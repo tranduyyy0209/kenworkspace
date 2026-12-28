@@ -360,7 +360,7 @@ export async function fetchVocabPushOffsets(
   return map;
 }
 
-export async function bumpVocabPushOffset(
+async function bumpVocabPushOffset(
   db: SupabaseClient,
   userId: string,
   delta: number,

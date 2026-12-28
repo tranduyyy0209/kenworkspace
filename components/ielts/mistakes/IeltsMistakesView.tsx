@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BookHeart, BookOpenCheck, Check, Layers, Loader2, Mic, NotebookPen, PenLine, Plus, RotateCcw, SpellCheck } from "lucide-react";
 import { toast } from "react-toastify";
 import { authFetch, useAuthModal } from "@/lib/auth-context";
-import { SPELLING_DAILY_LIMIT } from "@/lib/ielts-mistakes/spelling";
+import { PART1_ROUND_SIZE, SPELLING_DAILY_LIMIT, SPELLING_DAY_DONE } from "@/lib/ielts-mistakes/spelling";
 import {
   DIARY_MISTAKE_DAILY_LIMIT,
   WRITING_MISTAKE_DAILY_LIMIT,
@@ -27,7 +27,7 @@ import { ImportButton } from "@/components/ielts/mistakes/ImportButton";
 import { MistakeFormModal } from "@/components/ielts/mistakes/MistakeFormModal";
 import { RedoSession } from "@/components/ielts/mistakes/RedoSession";
 import { CardSession } from "@/components/ielts/mistakes/CardSession";
-import { SpellingSession, isPart1DrillDoneToday, markPart1DrillDoneToday } from "@/components/ielts/mistakes/SpellingSession";
+import { SpellingSession } from "@/components/ielts/mistakes/SpellingSession";
 import { btnPrimary, btnSecondary } from "@/components/ielts/mistakes/mistake-ui";
 import { useMistakesT } from "@/components/ielts/mistakes/mistakes-i18n";
 import { dailyTaskLocalDate } from "@/lib/daily-task-date";
@@ -77,15 +77,15 @@ function TodayTile({
 }) {
   const { t } = useMistakesT();
   const loading = done == null || target == null;
-  // Nothing due is not something done: no tick.
+  // Nothing due today counts as done.
   const nothing = target === 0;
-  const complete = shareDone && !nothing;
+  const complete = shareDone;
   const pct = loading || target === 0 ? 0 : Math.min(100, (done / target) * 100);
   return (
     <button
       type="button"
       onClick={onStart}
-      disabled={shareDone || nothing || loading || Boolean(busy) || Boolean(failed)}
+      disabled={shareDone || loading || Boolean(busy) || Boolean(failed)}
       title={failed || title}
       className={`relative flex min-w-0 cursor-pointer items-center gap-2.5 overflow-hidden rounded-xl border p-3 text-left transition disabled:cursor-default ${
         complete
@@ -103,7 +103,7 @@ function TodayTile({
       <span className="min-w-0 flex-1">
         <span
           className={`block truncate text-sm font-semibold ${
-            complete || nothing ? "text-zinc-500 dark:text-zinc-400" : "text-zinc-800 dark:text-zinc-100"
+            complete ? "text-zinc-500 dark:text-zinc-400" : "text-zinc-800 dark:text-zinc-100"
           }`}
         >
           {title}
@@ -162,28 +162,42 @@ export function IeltsMistakesView() {
   const [tab, setTab] = useState<ListTab | null>(null);
   const [filter, setFilter] = useState<MistakeFilter>({ skill: "all", category: "all", query: "" });
 
-  // Spelling words due today (seeded from the log, Listening near-misses and the common list).
+  // Spelling words due today (seeded from the log and Listening near-misses).
   const [spelling, setSpelling] = useState<{ due: number; doneToday: number } | null>(null);
-  const [drillDone, setDrillDone] = useState(false);
-  useEffect(() => {
-    setDrillDone(isPart1DrillDoneToday());
-  }, [session?.kind]);
+  // The day's Spelling progress, saved on the server; here it only goes up within a day.
+  const [spellingSaved, setSpellingSaved] = useState({ date: "", n: 0 });
+  const raiseSpelling = useCallback((date: string, n: number) => {
+    setSpellingSaved((p) => (p.date === date && p.n >= n ? p : { date, n }));
+  }, []);
+  const saveSpelling = (n: number) => {
+    const date = dailyTaskLocalDate();
+    raiseSpelling(date, n);
+    void authFetch("/api/ielts-mistakes/spelling", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ progress: n, date }),
+      keepalive: true,
+    }).catch(() => undefined);
+  };
   const spellingSeedKey = api.state === "ready" ? api.mistakes.length : -1;
   useEffect(() => {
     if (spellingSeedKey < 0 || session?.kind === "spelling") return;
     let cancelled = false;
     const since = new Date();
     since.setHours(0, 0, 0, 0);
-    void authFetch(`/api/ielts-mistakes/spelling?count=1&since=${encodeURIComponent(since.toISOString())}`)
+    const date = dailyTaskLocalDate();
+    void authFetch(`/api/ielts-mistakes/spelling?count=1&since=${encodeURIComponent(since.toISOString())}&date=${date}`)
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { due?: number; doneToday?: number } | null) => {
-        if (!cancelled && typeof data?.due === "number") setSpelling({ due: data.due, doneToday: data.doneToday ?? 0 });
+      .then((data: { due?: number; doneToday?: number; progress?: number } | null) => {
+        if (cancelled || typeof data?.due !== "number") return;
+        raiseSpelling(date, data.progress ?? 0);
+        setSpelling({ due: data.due, doneToday: data.doneToday ?? 0 });
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [spellingSeedKey, session?.kind]);
+  }, [spellingSeedKey, session?.kind, raiseSpelling]);
 
   const stats = useMemo(() => {
     const redoable = api.mistakes.filter((m) => m.redoDueAt || m.redoStage >= REDO_DONE_STAGE);
@@ -228,24 +242,15 @@ export function IeltsMistakesView() {
     const diaryDone = diarySentences != null && diarySentences.left === 0;
     const redoDone = redo.left === 0;
     const cardsDone = cards.left === 0;
-    // Spelling = today's words; on a day with none due, one Part 1 drill round instead.
-    const drillDay = words != null && words.target === 0;
-    const spellingDone = words != null && words.left === 0 && (!drillDay || drillDone);
+    // Spelling = the Part 1 round, then the own words due.
+    const saved = spellingSaved.date === day ? spellingSaved.n : 0;
+    const spellingRound = Math.min(saved, PART1_ROUND_SIZE);
+    const spellingDone =
+      words != null && (saved >= SPELLING_DAY_DONE || (spellingRound === PART1_ROUND_SIZE && words.left === 0));
     const checkWords = { done: Math.min(checkWordsCount, VOCAB_AI_DAILY_TARGET), target: VOCAB_AI_DAILY_TARGET };
     const checkWordsDone = checkWords.done >= checkWords.target;
-    // A part with nothing due is not counted as done, but it does not hold back a finished day.
-    const parts: [done: boolean, nothing: boolean][] = [
-      [sayDone, say.target === 0],
-      [writingDone, writing.target === 0],
-      [checkWordsDone, false],
-      [redoDone, redo.target === 0],
-      [cardsDone, cards.target === 0],
-      [spellingDone, false],
-      [diaryDone, diarySentences?.target === 0],
-    ];
-    const count = parts.every(([done]) => done)
-      ? IELTS_MISTAKE_LOG_DAILY_TARGET
-      : parts.filter(([done, nothing]) => done && !nothing).length;
+    // A part with nothing due today counts as done.
+    const count = [sayDone, writingDone, checkWordsDone, redoDone, cardsDone, spellingDone, diaryDone].filter(Boolean).length;
     return {
       checkWords,
       checkWordsDone,
@@ -255,12 +260,12 @@ export function IeltsMistakesView() {
       redoDone,
       cardsDone,
       spellingDone,
-      drillDay,
+      spellingRound,
       diarySentences,
       diaryDone,
       count,
     };
-  }, [api.now, api.mistakes, api.cards, api.dueRedo, api.dueCards, spelling, drillDone, checkWordsCount, diary.state, diaryItems, dueDiary, say.target, sayDone, writing.target, writingDone]);
+  }, [api.now, api.mistakes, api.cards, api.dueRedo, api.dueCards, spelling, spellingSaved, checkWordsCount, diary.state, diaryItems, dueDiary, sayDone, writingDone]);
   const todayCleared = api.state === "ready" && today.count === IELTS_MISTAKE_LOG_DAILY_TARGET;
 
   // Daily task "Mistake log" counts the tiles done: 0/7 → 7/7.
@@ -449,9 +454,9 @@ export function IeltsMistakesView() {
               icon={<SpellCheck className="h-4 w-4" aria-hidden />}
               tone="bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
               title={t("tileSpellingTitle")}
-              done={today.drillDay ? Number(drillDone) : (today.words?.done ?? null)}
-              target={today.drillDay ? 1 : (today.words?.target ?? null)}
-              unit={today.drillDay ? t("spellingModeDrill") : t("tileSpellingUnit")}
+              done={today.words ? today.words.done + today.spellingRound : null}
+              target={today.words ? today.words.target + PART1_ROUND_SIZE : null}
+              unit={t("tileSpellingUnit")}
               complete={today.spellingDone}
               onStart={() => setSession({ kind: "spelling" })}
             />
@@ -547,12 +552,10 @@ export function IeltsMistakesView() {
       ) : null}
       {session?.kind === "spelling" ? (
         <SpellingSession
-          mode={today.drillDay ? "drill" : "words"}
+          answered={today.spellingRound}
           wordsLeft={today.words?.left ?? 0}
-          onDrillDone={() => {
-            markPart1DrillDoneToday();
-            setDrillDone(true);
-          }}
+          onAnswered={(n) => saveSpelling(n === PART1_ROUND_SIZE && !today.words?.left ? SPELLING_DAY_DONE : n)}
+          onWordsDone={() => saveSpelling(SPELLING_DAY_DONE)}
           onClose={closeSession}
         />
       ) : null}
@@ -571,6 +574,7 @@ export function IeltsMistakesView() {
           doneBefore={session.doneBefore}
           onSay={speaking.say}
           onGiveUp={speaking.giveUp}
+          onConfirmRight={speaking.confirmRight}
           onDismiss={speaking.dismiss}
           onClose={closeSession}
         />

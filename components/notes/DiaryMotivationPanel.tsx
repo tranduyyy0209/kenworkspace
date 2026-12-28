@@ -38,6 +38,8 @@ type Props = {
   quickModeDisabled?: boolean;
   usedQuickModes?: ReadonlySet<DiaryQuickModeId>;
   compact?: boolean;
+  /** Shown in place of the writing prompt and quick modes. */
+  prompt?: ReactNode;
   /** Speak-to-text, spelling check, etc. — same row as prompt actions. */
   editorActions?: ReactNode;
   t: (key: TranslationKey) => string;
@@ -60,6 +62,7 @@ export function DiaryMotivationPanel({
   quickModeDisabled,
   usedQuickModes,
   compact = false,
+  prompt,
   editorActions,
   t,
 }: Props) {
@@ -230,10 +233,12 @@ export function DiaryMotivationPanel({
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {metaRow}
         </div>
-        <div className="flex w-full flex-col gap-2">
-          {customPromptPanel}
-          {quickModeActions}
-        </div>
+        {prompt ?? (
+          <div className="flex w-full flex-col gap-2">
+            {customPromptPanel}
+            {quickModeActions}
+          </div>
+        )}
       </div>
     );
   }

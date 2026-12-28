@@ -15,6 +15,7 @@ import {
   type DiaryMistake,
   type DiaryMistakeKind,
 } from "@/lib/diary-mistakes/shared";
+import { countChatWords, type DiaryChatMessage } from "@/lib/diary-chat/shared";
 import { DIARY_WORD_GOAL, countDiaryGoalWords } from "@/lib/diary-stats";
 import type { WritingFix } from "@/lib/ielts-writing-feedback";
 import { createOpenAI } from "@/lib/openai-client";
@@ -31,6 +32,11 @@ const SCAN_BACK_DAYS = 7;
 const PAST_ENTRY_MIN_WORDS = 40;
 /** Today's entry is read once the typing has stopped this long. */
 const TODAY_QUIET_MS = 100_000;
+/** A chat is read once it has been quiet this long, and again when this many words are new. */
+const CHAT_QUIET_MS = 5 * 60_000;
+const CHAT_MIN_WORDS = 30;
+/** What is left of a past day's chat. */
+const PAST_CHAT_MIN_WORDS = 12;
 /** A scan that never finished (the server was cut off) can be taken over after this. */
 const STALE_RUN_MS = 3 * 60_000;
 const RETRY_AFTER_MS = 10 * 60_000;
@@ -232,11 +238,22 @@ async function askJudge(
 // ---------------------------------------------------------------------------
 // Reading new diary entries
 
-type Entry = { id: string; date: string; body: string };
-type Scan = { note_id: string; status: string; attempts: number; scanned_at: string };
+type Scan = { status: string; attempts: number; scanned_at: string };
+/** A page of the diary, or the messages of a Diary chat not read yet (`readTo`: up to which one). */
+type Entry = { id: string; date: string; text: string; readTo?: number };
+type Pending = { entry: Entry; scan: Scan | null };
 
-/** Entries waiting to be read, newest first, with their earlier (failed) scan if any. */
-async function pendingEntries(userId: string): Promise<{ entry: Entry; scan: Scan | null }[]> {
+/** False while a scan is running, or too soon after one that failed. */
+function canTryAgain(scan: Scan): boolean {
+  const age = Date.now() - Date.parse(scan.scanned_at);
+  return (
+    scan.attempts < MAX_ATTEMPTS &&
+    ((scan.status === "running" && age > STALE_RUN_MS) || (scan.status === "error" && age > RETRY_AFTER_MS))
+  );
+}
+
+/** Pages waiting to be read, newest first, with their earlier (failed) scan if any. */
+async function pendingPages(userId: string): Promise<Pending[]> {
   const today = appLocalDateYmd();
   const { data, error } = await db()
     .from("notes")
@@ -263,18 +280,43 @@ async function pendingEntries(userId: string): Promise<{ entry: Entry; scan: Sca
       ready.map((n) => n.id),
     );
   if (scanError) throw scanError;
-  const scans = new Map(((scanRows ?? []) as Scan[]).map((s) => [s.note_id, s]));
+  const scans = new Map(((scanRows ?? []) as (Scan & { note_id: string })[]).map((s) => [s.note_id, s]));
   return ready.flatMap((n) => {
     const scan = scans.get(n.id) ?? null;
-    if (scan) {
-      const age = now - Date.parse(scan.scanned_at);
-      const again =
-        scan.attempts < MAX_ATTEMPTS &&
-        ((scan.status === "running" && age > STALE_RUN_MS) || (scan.status === "error" && age > RETRY_AFTER_MS));
-      if (!again) return [];
-    }
-    return [{ entry: { id: n.id, date: n.diary_date as string, body: n.body ?? "" }, scan }];
+    if (scan && !canTryAgain(scan)) return [];
+    return [{ entry: { id: n.id, date: n.diary_date as string, text: diaryToLines(n.body ?? "") }, scan }];
   });
+}
+
+/** Diary chats with enough new words of the user, once the talk has stopped. */
+async function pendingChats(userId: string): Promise<Pending[]> {
+  const today = appLocalDateYmd();
+  const { data, error } = await db()
+    .from("diary_chats")
+    .select("id,messages,scan_read,scan_status,scan_attempts,scan_at")
+    .eq("user_id", userId)
+    .gte("chat_date", addCalendarDaysYmd(today, -SCAN_BACK_DAYS))
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data ?? []).flatMap((c) => {
+    const messages = c.messages as DiaryChatMessage[];
+    const mine = messages.slice(c.scan_read).filter((m) => m.role === "user");
+    const last = mine.at(-1);
+    if (!last) return [];
+    const date = appLocalDateYmd(new Date(last.at));
+    const words = mine.reduce((n, m) => n + countChatWords(m.text), 0);
+    if (words < (date === today ? CHAT_MIN_WORDS : PAST_CHAT_MIN_WORDS)) return [];
+    if (Date.now() - Date.parse(last.at) < CHAT_QUIET_MS) return [];
+    const scan = c.scan_at ? { status: c.scan_status ?? "", attempts: c.scan_attempts, scanned_at: c.scan_at } : null;
+    if (scan && scan.status !== "done" && !canTryAgain(scan)) return [];
+    return [{ entry: { id: c.id, date, text: mine.map((m) => m.text).join("\n"), readTo: messages.length }, scan }];
+  });
+}
+
+/** Everything waiting to be read, newest day first. */
+async function pendingEntries(userId: string): Promise<Pending[]> {
+  const [pages, chats] = await Promise.all([pendingPages(userId), pendingChats(userId)]);
+  return [...pages, ...chats].sort((a, b) => b.entry.date.localeCompare(a.entry.date));
 }
 
 export async function hasPendingDiaryScan(userId: string): Promise<boolean> {
@@ -283,8 +325,23 @@ export async function hasPendingDiaryScan(userId: string): Promise<boolean> {
 }
 
 /** Marks the entry as being read. False when another tab or device got there first. */
-async function claimEntry(userId: string, entryId: string, scan: Scan | null): Promise<boolean> {
+async function claimEntry(userId: string, { entry, scan }: Pending): Promise<boolean> {
+  const entryId = entry.id;
   const scannedAt = new Date().toISOString();
+  if (entry.readTo != null) {
+    const claim = db()
+      .from("diary_chats")
+      .update({
+        scan_status: "running",
+        // New messages after a finished reading: a fresh start.
+        scan_attempts: scan && scan.status !== "done" ? scan.attempts + 1 : 1,
+        scan_at: scannedAt,
+      })
+      .eq("id", entryId);
+    const { data, error } = await (scan ? claim.eq("scan_at", scan.scanned_at) : claim.is("scan_at", null)).select("id");
+    if (error) throw error;
+    return (data ?? []).length > 0;
+  }
   if (!scan) {
     const { error } = await db()
       .from("diary_mistake_scans")
@@ -301,6 +358,25 @@ async function claimEntry(userId: string, entryId: string, scan: Scan | null): P
     .select("note_id");
   if (error) throw error;
   return (data ?? []).length > 0;
+}
+
+/** Notes how the reading ended. `attempts`: put back, for a try that should not count. */
+async function finishScan(entry: Entry, status: "done" | "error", attempts?: number) {
+  const scannedAt = new Date().toISOString();
+  return entry.readTo != null
+    ? db()
+        .from("diary_chats")
+        .update({
+          scan_status: status,
+          scan_at: scannedAt,
+          ...(status === "done" ? { scan_read: entry.readTo } : {}),
+          ...(attempts != null ? { scan_attempts: attempts } : {}),
+        })
+        .eq("id", entry.id)
+    : db()
+        .from("diary_mistake_scans")
+        .update({ status, scanned_at: scannedAt, ...(attempts != null ? { attempts } : {}) })
+        .eq("note_id", entry.id);
 }
 
 /** Diary HTML → text with one line per paragraph (no prompt line, no quick-mode labels). */
@@ -497,7 +573,7 @@ async function saveFound(userId: string, entry: Entry, text: string, found: Foun
 }
 
 /**
- * Reads one waiting diary entry (the newest) and adds its mistakes to the list.
+ * Reads one waiting diary entry or chat (the newest) and adds its mistakes to the list.
  * `more`: others are still waiting, so the caller can ask again.
  */
 export async function scanNextDiaryEntry(
@@ -510,7 +586,7 @@ export async function scanNextDiaryEntry(
   if (!next) return nothing;
   const more = pending.length > 1;
   const { entry, scan } = next;
-  if (!(await claimEntry(userId, entry.id, scan))) return { ...nothing, more };
+  if (!(await claimEntry(userId, next))) return { ...nothing, more };
 
   try {
     const { data, error } = await db()
@@ -521,25 +597,15 @@ export async function scanNextDiaryEntry(
       .limit(300);
     if (error) throw error;
     const known = (data ?? []) as Known[];
-    const text = diaryToLines(entry.body).slice(0, 8000);
+    const text = entry.text.slice(0, 8000);
     const found = text ? await saveFound(userId, entry, text, await findMistakes(text, known), known) : 0;
-    const { error: doneError } = await db()
-      .from("diary_mistake_scans")
-      .update({ status: "done", scanned_at: new Date().toISOString() })
-      .eq("note_id", entry.id);
+    const { error: doneError } = await finishScan(entry, "done");
     if (doneError) throw doneError;
     return { scanned: true, found, more };
   } catch (e) {
     // Over the daily OpenAI budget: not the entry's fault, so it does not use up a try.
     const overBudget = e instanceof OpenAI.APIError && e.status === 402;
-    await db()
-      .from("diary_mistake_scans")
-      .update({
-        status: "error",
-        scanned_at: new Date().toISOString(),
-        ...(overBudget ? { attempts: scan?.attempts ?? 0 } : {}),
-      })
-      .eq("note_id", entry.id);
+    await finishScan(entry, "error", overBudget ? (scan?.attempts ?? 0) : undefined);
     throw e;
   }
 }

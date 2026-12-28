@@ -34,6 +34,7 @@
     "blackhole:restore": "bash scripts/blackhole-restore-audio.sh"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@aws-sdk/lib-storage": "^3.1022.0",
     "@aws-sdk/s3-request-presigner": "^3.1023.0",
     "@ffmpeg-installer/ffmpeg": "^1.1.0",

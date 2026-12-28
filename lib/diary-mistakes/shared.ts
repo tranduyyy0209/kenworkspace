@@ -1,5 +1,5 @@
 /**
- * Diary mistakes: wrong phrases from the user's own diary, and since 2026-12-27
+ * Diary mistakes: wrong phrases from the user's own diary (pages and Diary chats), and since 2026-12-27
  * from scored IELTS Writing essays (`source`), retyped in the Mistake log until
  * they are right twice. Types, grading and schedule, shared
  * by the API and the UI.

@@ -6,7 +6,8 @@ import { authFetch } from "@/lib/auth-context";
 import {
   letterDiff,
   drillTranscript,
-  makePart1Drill,
+  PART1_ROUND_SIZE,
+  makePart1Round,
   part1Correct,
   spellingTraps,
   type Part1Drill,
@@ -19,47 +20,38 @@ import { ClipAudioPlayer } from "@/components/ielts/mistakes/ClipAudioPlayer";
 import { ModalShell, btnPrimary, inputClass } from "@/components/ielts/mistakes/mistake-ui";
 import { useMistakesT } from "@/components/ielts/mistakes/mistakes-i18n";
 
-/** Part 1 drills in one round. */
-const DRILL_COUNT = 8;
-
-type Mode = "words" | "drill";
-
-const DRILL_DAY_KEY = "ielts-part1-drill-day";
-const localDay = () => new Date().toLocaleDateString("en-CA");
-
-/** One Part 1 drill round a day counts towards the Spelling tile (this device). */
-export function isPart1DrillDoneToday(): boolean {
-  if (typeof window === "undefined") return false;
-  return window.localStorage.getItem(DRILL_DAY_KEY) === localDay();
-}
-export function markPart1DrillDoneToday(): void {
-  window.localStorage.setItem(DRILL_DAY_KEY, localDay());
-}
-
 /**
- * Spelling practice: what is left of today's words (spaced review), and one
- * round of Listening Part 1 drills. A part that is done today is locked.
+ * Spelling practice: the day's Listening Part 1 round (spelt names, codes, numbers,
+ * word endings), then the due words the user got wrong in their own tests.
  */
 export function SpellingSession({
-  mode,
+  answered,
   wordsLeft,
-  onDrillDone,
+  onAnswered,
+  onWordsDone,
   onClose,
 }: {
-  /** Today's task: the words due, or (when none are due) one Part 1 drill round. */
-  mode: Mode;
+  /** Round questions already answered today: the round goes on from there, or straight to the words. */
+  answered: number;
   wordsLeft: number;
-  onDrillDone: () => void;
+  onAnswered: (n: number) => void;
+  onWordsDone: () => void;
   onClose: () => void;
 }) {
   const { t } = useMistakesT();
+  const [step, setStep] = useState<"drill" | "words">(answered >= PART1_ROUND_SIZE ? "words" : "drill");
   useEffect(() => stopSpeaking, []);
   return (
-    <ModalShell title={mode === "words" ? t("spellingTitle") : t("spellingModeDrill")} onClose={onClose}>
-      {mode === "words" ? (
-        <WordsRound limit={wordsLeft} onClose={onClose} />
+    <ModalShell title={step === "words" ? t("spellingModeWords") : t("spellingTitle")} onClose={onClose}>
+      {step === "words" ? (
+        <WordsRound limit={wordsLeft} onFinished={onWordsDone} onClose={onClose} />
       ) : (
-        <DrillRound onFinished={onDrillDone} onClose={onClose} />
+        <DrillRound
+          start={answered}
+          onAnswered={onAnswered}
+          onNext={wordsLeft > 0 ? () => setStep("words") : null}
+          onClose={onClose}
+        />
       )}
     </ModalShell>
   );
@@ -94,7 +86,15 @@ function ResultLine({ ok, answer }: { ok: boolean; answer: string }) {
   );
 }
 
-function WordsRound({ limit, onClose }: { limit: number; onClose: () => void }) {
+function WordsRound({
+  limit,
+  onFinished,
+  onClose,
+}: {
+  limit: number;
+  onFinished: () => void;
+  onClose: () => void;
+}) {
   const { t } = useMistakesT();
   const [items, setItems] = useState<SpellingItem[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -161,6 +161,7 @@ function WordsRound({ limit, onClose }: { limit: number; onClose: () => void }) 
     if (result !== null || !text.trim()) return;
     const ok = text.trim().toLowerCase() === item.word.trim().toLowerCase();
     setResult(ok);
+    if (index + 1 === items.length) onFinished();
     if (!ok) setWrong((w) => [...w, item.word]);
     void authFetch("/api/ielts-mistakes/spelling", {
       method: "POST",
@@ -184,7 +185,7 @@ function WordsRound({ limit, onClose }: { limit: number; onClose: () => void }) 
       <RoundHeader
         index={index}
         total={items.length}
-        label={item.label || (item.source === "common" ? t("spellingCommon") : "")}
+        label={item.label}
       />
 
       <div className="rounded-2xl border border-zinc-200 bg-white px-4 py-3.5 dark:border-zinc-700 dark:bg-zinc-900">
@@ -685,8 +686,6 @@ function DiffView({ word, wrote }: { word: string; wrote: string }) {
   );
 }
 
-const newRound = () => Array.from({ length: DRILL_COUNT }, () => makePart1Drill());
-
 /** Pause between spelt letters / digit groups, and between turns (at speed 1). */
 const LETTER_PAUSE_MS = 500;
 const TURN_PAUSE_MS = 650;
@@ -707,22 +706,27 @@ function drillSegments(drill: Part1Drill, speed: number): DialogueSegment[] {
   }));
 }
 
-function DrillRound({ onFinished, onClose }: { onFinished: () => void; onClose: () => void }) {
+function DrillRound({
+  start,
+  onAnswered,
+  onNext,
+  onClose,
+}: {
+  /** Answered earlier today. */
+  start: number;
+  onAnswered: (n: number) => void;
+  /** Goes on to today's words; null when there are none. */
+  onNext: (() => void) | null;
+  onClose: () => void;
+}) {
   const { t } = useMistakesT();
-  const [drills] = useState<Part1Drill[]>(newRound);
-  const [index, setIndex] = useState(0);
+  const [drills] = useState<Part1Drill[]>(makePart1Round);
+  const [first] = useState(start);
+  const [index, setIndex] = useState(first);
   const [text, setText] = useState("");
   const [result, setResult] = useState<boolean | null>(null);
   const [right, setRight] = useState(0);
   const drill = drills[index] ?? null;
-  // The round is today's drill: report it once, when the last one is answered.
-  const finished = drill === null;
-  const reportedRef = useRef(false);
-  useEffect(() => {
-    if (!finished || reportedRef.current) return;
-    reportedRef.current = true;
-    onFinished();
-  }, [finished, onFinished]);
   const inputRef = useFocusOnChange(`${index}-${drills.length}-${drills[0]?.answer}`);
 
   const [speed, setSpeed] = useSpeechSpeed();
@@ -737,11 +741,11 @@ function DrillRound({ onFinished, onClose }: { onFinished: () => void; onClose: 
     return (
       <div className="py-6 text-center">
         <p className="text-lg font-bold text-zinc-900 dark:text-zinc-50">
-          {t("spellingScore", { right, total: drills.length })}
+          {t("spellingScore", { right, total: drills.length - first })}
         </p>
         <div className="mt-5 flex justify-center gap-2">
-          <button type="button" className={btnPrimary} onClick={onClose}>
-            {t("close")}
+          <button type="button" className={btnPrimary} onClick={onNext ?? onClose}>
+            {onNext ? t("spellingModeWords") : t("close")}
           </button>
         </div>
       </div>
@@ -752,6 +756,7 @@ function DrillRound({ onFinished, onClose }: { onFinished: () => void; onClose: 
     if (result !== null || !text.trim()) return;
     const ok = part1Correct(drill, text);
     setResult(ok);
+    onAnswered(index + 1);
     if (ok) setRight((r) => r + 1);
   };
   const next = () => {
@@ -763,6 +768,11 @@ function DrillRound({ onFinished, onClose }: { onFinished: () => void; onClose: 
   return (
     <div className="space-y-4">
       <RoundHeader index={index} total={drills.length} label={t(`drill_${drill.kind}` as `drill_${Part1Drill["kind"]}`)} />
+      {drill.question ? (
+        <p className="rounded-2xl border border-zinc-200 bg-white px-4 py-3.5 text-[15px] leading-relaxed text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
+          <QuestionWithGap question={drill.question} answer={result !== null ? drill.answer : null} />
+        </p>
+      ) : null}
       <DialoguePlayer key={`${index}-${drill.answer}`} build={() => buildDialogueAudio(drillSegments(drill, speed), speed)} speed={speed} onSpeed={setSpeed} />
       <AnswerRow
         inputRef={inputRef}
@@ -777,8 +787,8 @@ function DrillRound({ onFinished, onClose }: { onFinished: () => void; onClose: 
       {result !== null ? (
         <div className="space-y-2">
           <ResultLine ok={result} answer={drill.answer} />
-          {!result && drill.kind === "name" ? <DiffView word={drill.answer} wrote={text.trim()} /> : null}
-          <div className="space-y-1 rounded-xl bg-zinc-50 px-3.5 py-2.5 text-sm leading-relaxed dark:bg-zinc-800/50">
+          {!result && (drill.kind === "name" || drill.kind === "ending") ? <DiffView word={drill.answer} wrote={text.trim()} /> : null}
+          {drill.question ? null : <div className="space-y-1 rounded-xl bg-zinc-50 px-3.5 py-2.5 text-sm leading-relaxed dark:bg-zinc-800/50">
             {drillTranscript(drill).map((line, i) => (
               <p
                 key={i}
@@ -787,7 +797,7 @@ function DrillRound({ onFinished, onClose }: { onFinished: () => void; onClose: 
                 {line}
               </p>
             ))}
-          </div>
+          </div>}
         </div>
       ) : null}
     </div>

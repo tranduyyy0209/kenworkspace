@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Lightbulb, Loader2, Mic, Square, Volume2, X } from "lucide-react";
+import { Check, Lightbulb, Loader2, Mic, Play, Square, Volume2, X } from "lucide-react";
 import { toast } from "react-toastify";
 import { DIARY_MISTAKE_DONE_STREAK, locatePhrase } from "@/lib/diary-mistakes/shared";
 import {
   acquireBoostedMicrophoneStream,
   startSegmentRecording,
+  waitForMicSound,
   type BoostedMicSession,
 } from "@/lib/ielts-speaking-recorder";
 import { fixedSentence, type SpeakingMistake } from "@/lib/speaking-mistakes/shared";
@@ -17,7 +18,7 @@ import type { SpokenCheck } from "@/components/ielts/mistakes/use-speaking-mista
 
 const MAX_RECORDING_MS = 45_000;
 
-type Clip = { blob: Blob; blobMime: string; fileExt: string };
+type Clip = { blob: Blob; blobMime: string; fileExt: string; seconds: number };
 type Mic = "idle" | "starting" | "recording" | "checking";
 
 function Sentence({ item, fixed }: { item: SpeakingMistake; fixed: boolean }) {
@@ -45,6 +46,7 @@ export function SpeakingMistakeSession({
   doneBefore,
   onSay,
   onGiveUp,
+  onConfirmRight,
   onDismiss,
   onClose,
 }: {
@@ -54,6 +56,7 @@ export function SpeakingMistakeSession({
   doneBefore: number;
   onSay: (id: string, clip: Clip, count: boolean) => Promise<SpokenCheck>;
   onGiveUp: (id: string) => Promise<void>;
+  onConfirmRight: (id: string) => Promise<void>;
   onDismiss: (id: string) => Promise<void>;
   onClose: () => void;
 }) {
@@ -69,10 +72,19 @@ export function SpeakingMistakeSession({
   const [problem, setProblem] = useState("");
   const [missed, setMissed] = useState<SpeakingMistake[]>([]);
   const [rightCount, setRightCount] = useState(0);
+  /** The last recording, to hear what the microphone picked up. */
+  const [clipUrl, setClipUrl] = useState("");
+  useEffect(() => () => URL.revokeObjectURL(clipUrl), [clipUrl]);
+  const playerRef = useRef<HTMLAudioElement>(null);
+  /** Said wrong but not saved yet: saved when moving on, unless it was misheard. */
+  const wrongRef = useRef<SpeakingMistake | null>(null);
+  /** The try can still be put right by hand (wrong or unclear, not saved yet). */
+  const [canConfirm, setCanConfirm] = useState(false);
   const item = queue[index] ?? null;
 
   const micRef = useRef<BoostedMicSession | null>(null);
   const recordingRef = useRef<ReturnType<typeof startSegmentRecording> | null>(null);
+  const startedAtRef = useRef(0);
   const timerRef = useRef<number | undefined>(undefined);
   const closedRef = useRef(false);
 
@@ -83,10 +95,23 @@ export function SpeakingMistakeSession({
     micRef.current = null;
   }, []);
 
+  const saveWrong = useCallback(() => {
+    const wrong = wrongRef.current;
+    if (!wrong) return;
+    wrongRef.current = null;
+    setMissed((m) => [...m, wrong]);
+    onGiveUp(wrong.id).catch((e) => toast.error(errorText(e, "saveResultFailed")));
+  }, [onGiveUp, errorText]);
+  const saveWrongRef = useRef(saveWrong);
+  useEffect(() => {
+    saveWrongRef.current = saveWrong;
+  });
+
   useEffect(() => {
     closedRef.current = false;
     return () => {
       closedRef.current = true;
+      saveWrongRef.current();
       stopSpeaking();
       releaseMic();
     };
@@ -98,17 +123,28 @@ export function SpeakingMistakeSession({
     recordingRef.current = null;
     window.clearTimeout(timerRef.current);
     setMic("checking");
+    const seconds = (Date.now() - startedAtRef.current) / 1000;
     const first = result === null;
     try {
       const clip = await recording.stop();
       releaseMic();
-      const verdict = await onSay(item.id, clip, first);
+      setClipUrl(URL.createObjectURL(clip.blob));
+      const verdict = await onSay(item.id, { ...clip, seconds }, first);
       if (closedRef.current) return;
+      if (verdict.unclear) {
+        setProblem(t("sayUnclear", { text: verdict.heard }));
+        if (first) setCanConfirm(true);
+        setMic("idle");
+        return;
+      }
       setCheck(verdict);
       if (first) {
         setResult(verdict.correct ? "right" : "wrong");
         if (verdict.correct) setRightCount((n) => n + 1);
-        else setMissed((m) => [...m, item]);
+        else {
+          wrongRef.current = item;
+          setCanConfirm(true);
+        }
       }
     } catch (e) {
       releaseMic();
@@ -126,17 +162,22 @@ export function SpeakingMistakeSession({
 
   const start = async () => {
     stopSpeaking();
+    playerRef.current?.pause();
     setProblem("");
     setCheck(null);
+    setClipUrl("");
     setMic("starting");
     try {
-      const session = await acquireBoostedMicrophoneStream();
+      const session = await acquireBoostedMicrophoneStream(1); // no extra gain: loud speech would clip
       if (closedRef.current) {
         session.dispose();
         return;
       }
       micRef.current = session;
+      await waitForMicSound(session.rawStream);
+      if (closedRef.current) return;
       recordingRef.current = startSegmentRecording(session.stream);
+      startedAtRef.current = Date.now();
       timerRef.current = window.setTimeout(() => void finishRef.current(), MAX_RECORDING_MS);
       setMic("recording");
     } catch {
@@ -155,8 +196,23 @@ export function SpeakingMistakeSession({
     setProblem("");
   };
 
+  /** Misheard: they said it right. */
+  const confirmRight = () => {
+    if (!item) return;
+    wrongRef.current = null;
+    setCanConfirm(false);
+    setResult("right");
+    setRightCount((n) => n + 1);
+    setCheck(null);
+    setProblem("");
+    onConfirmRight(item.id).catch((e) => toast.error(errorText(e, "saveResultFailed")));
+  };
+
   const next = () => {
     stopSpeaking();
+    saveWrong();
+    setCanConfirm(false);
+    setClipUrl("");
     setIndex((i) => i + 1);
     setResult(null);
     setCheck(null);
@@ -268,6 +324,29 @@ export function SpeakingMistakeSession({
             </p>
           ) : null}
           {problem ? <p className="text-amber-700 dark:text-amber-300">{problem}</p> : null}
+          {clipUrl && !busy && (check || problem) ? (
+            <div className="-ml-2 flex flex-wrap gap-1">
+              <audio ref={playerRef} src={clipUrl} />
+              <button
+                type="button"
+                className={btnGhost}
+                onClick={() => {
+                  const player = playerRef.current;
+                  if (!player) return;
+                  stopSpeaking();
+                  player.currentTime = 0;
+                  void player.play().catch(() => undefined);
+                }}
+              >
+                <Play className="h-3 w-3" aria-hidden /> {t("sayMyRecording")}
+              </button>
+              {canConfirm && !check?.correct ? (
+                <button type="button" className={btnGhost} onClick={confirmRight}>
+                  <Check className="h-3 w-3" aria-hidden /> {t("saySaidRight")}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         <p className="text-xs font-semibold text-zinc-600 dark:text-zinc-300">

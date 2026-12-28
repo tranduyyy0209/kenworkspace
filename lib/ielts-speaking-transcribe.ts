@@ -153,6 +153,42 @@ async function runWhisper(
   }
 }
 
+/**
+ * One short sentence, word for word. Whisper's filler prompt (above) makes it hear "um, uh"
+ * and guess words in clips this short, so a newer model listens, told only the question:
+ * the sentence itself in the prompt would pull what it hears towards the old mistake or the fix.
+ */
+export async function transcribeSpokenSentence(
+  openai: OpenAI,
+  file: File,
+  question: string,
+  durationSec: number,
+): Promise<string> {
+  let raw: string;
+  try {
+    const res = await openai.audio.transcriptions.create(
+      {
+        file,
+        model: process.env.SPEAKING_SAY_TRANSCRIBE_MODEL?.trim() || "gpt-4o-transcribe",
+        language: "en",
+        response_format: "json",
+        prompt: `A Vietnamese learner of English answers: "${question.slice(0, 300)}" Write exactly the words they say, grammar mistakes included.`,
+      },
+      { timeout: 10_000, maxRetries: 0 },
+    );
+    raw = res.text ?? "";
+  } catch (e) {
+    // Daily budget reached: Whisper would be refused too.
+    if (e instanceof OpenAI.APIError && e.status === 402) throw e;
+    ({ raw } = await runWhisper(openai, file));
+  }
+  const text = cleanSpeakingTranscript(raw);
+  if (!text || /write exactly the words they say/i.test(text)) throw new SpeakingNoSpeechError();
+  if (isLikelySilentHallucination(durationSec, text)) throw new SpeakingNoSpeechError();
+  if (transcriptLooksNonEnglish(text)) throw new SpeakingNonEnglishError();
+  return text;
+}
+
 export async function transcribeSpeakingAudio(
   openai: OpenAI,
   file: File,

@@ -13,7 +13,9 @@ import {
   GripVertical,
   Heart,
   ListMusic,
+  MicVocal,
   Plus,
+  Repeat1,
   Search,
   Youtube,
   X,
@@ -30,6 +32,7 @@ import {
   YT_STATE_PLAYING,
   type YtPlayerApi,
 } from "@/lib/youtube-watch";
+import { MusicLyrics } from "@/components/music-lyrics";
 import { createMusicPlayer } from "@/lib/music-yt-player";
 import {
   addToMyPlaylist,
@@ -636,6 +639,9 @@ export function MusicDock() {
   const [expanded, setExpanded] = useState(false);
   const [coarsePointer, setCoarsePointer] = useState(false);
   const [showLibrary, setShowLibrary] = useState(false);
+  const [showLyrics, setShowLyrics] = useState(false);
+  /** The song on repeat. Another song on: the repeat is over. */
+  const [loopId, setLoopId] = useState<string | null>(null);
   const seekingRef = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname() ?? "";
@@ -810,6 +816,8 @@ export function MusicDock() {
 
   // Derived display values come from shared context — always in sync
   const { currentTime, duration, playing, isLive } = playbackState;
+  const looping = Boolean(current) && loopId === current?.videoId;
+  if (loopId && !looping) setLoopId(null);
   const invisible = isFullscreen;
   const panelExpanded = expanded;
 
@@ -840,7 +848,7 @@ export function MusicDock() {
     play(song, [...before, song, ...picked, ...rest(items.slice(idx + 1))], before.length);
   }
 
-  /** The only song in the queue ended: start it over. */
+  /** On repeat, or the only song in the queue: start it over. */
   function restartSong() {
     const p = playerRef.current;
     if (!p || !ready) return;
@@ -848,6 +856,15 @@ export function MusicDock() {
       p.seekTo(0, true);
       p.playVideo();
       updatePlaybackState({ ready: true, playing: true });
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function seekTo(sec: number) {
+    try {
+      activePlayerRef.current?.seekTo(sec, true);
+      updatePlaybackState({ currentTime: sec });
     } catch {
       /* ignore */
     }
@@ -869,7 +886,8 @@ export function MusicDock() {
       if (upNext && (current?.auto || !upNext.auto)) next();
     };
     onEndedRef.current = () => {
-      if (queueIdx < queue.length - 1) next();
+      if (looping) restartSong();
+      else if (queueIdx < queue.length - 1) next();
       else if (queue.length > 1) playAt(0);
       else restartSong();
     };
@@ -879,6 +897,7 @@ export function MusicDock() {
     refilledForRef.current = null;
     setExpanded(false);
     setShowLibrary(false);
+    setShowLyrics(false);
     close();
   }
 
@@ -907,6 +926,21 @@ export function MusicDock() {
         />
       )}
 
+      {showLyrics && !showLibrary && current ? (
+        <div onMouseEnter={() => setExpanded(true)} onMouseLeave={() => setExpanded(false)}>
+          <MusicLyrics
+            {...songParts(current)}
+            duration={duration}
+            currentTime={currentTime}
+            onSeek={seekTo}
+            onClose={() => {
+              setShowLyrics(false);
+              setExpanded(false);
+            }}
+          />
+        </div>
+      ) : null}
+
       {/* ── Controls row ── */}
       <div
         className="flex items-center justify-end"
@@ -917,16 +951,16 @@ export function MusicDock() {
         <div
           className={`overflow-hidden transition-all duration-200 ease-out ${
             panelExpanded
-              ? "max-w-[min(340px,calc(100vw-2rem-env(safe-area-inset-left)-env(safe-area-inset-right)))] opacity-100 pr-2"
+              ? "max-w-[min(404px,calc(100vw-2rem-env(safe-area-inset-left)-env(safe-area-inset-right)))] opacity-100 pr-2"
               : "max-w-0 opacity-0 pr-0 pointer-events-none"
           }`}
           style={{ minWidth: 0 }}
         >
           <div className="flex flex-col gap-1.5 rounded-2xl border border-zinc-200/90 bg-white/95 px-3 py-2.5 shadow-[0_8px_30px_-8px_rgba(0,0,0,0.18)] backdrop-blur-md ring-1 ring-zinc-900/[0.04] dark:border-zinc-700/90 dark:bg-zinc-950/95 dark:ring-white/[0.06]">
             {/* Top row: track info + controls + library */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 max-sm:flex-wrap">
               {/* Track info */}
-              <div className="w-32 min-w-0 shrink-0 max-sm:w-24">
+              <div className="w-32 min-w-0 shrink-0 max-sm:w-full">
                 {current ? (
                   <>
                     <p
@@ -1007,6 +1041,36 @@ export function MusicDock() {
                   className={`shrink-0 rounded-full p-1.5 transition duration-200 hover:bg-zinc-100 disabled:opacity-30 dark:hover:bg-zinc-800 ${liked.has(current.videoId) ? "text-red-500" : "text-zinc-400 dark:text-zinc-500"}`}
                 >
                   <Heart className="h-4 w-4" fill={liked.has(current.videoId) ? "currentColor" : "none"} />
+                </button>
+              ) : null}
+
+              {current && !isLive ? (
+                <button
+                  type="button"
+                  onClick={() => setLoopId(looping ? null : current.videoId)}
+                  aria-pressed={looping}
+                  title={looping ? "Stop repeating" : "Repeat this song"}
+                  aria-label="Repeat this song"
+                  className={`shrink-0 rounded-full p-1.5 transition duration-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 ${looping ? "text-red-500" : "text-zinc-400 dark:text-zinc-500"}`}
+                >
+                  <Repeat1 className="h-4 w-4" />
+                </button>
+              ) : null}
+
+              {current && !isLive ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowLibrary(false);
+                    setShowLyrics(showLibrary || !showLyrics);
+                  }}
+                  aria-pressed={showLyrics && !showLibrary}
+                  title="Lyrics"
+                  aria-label="Lyrics"
+                  className={`shrink-0 rounded-full p-1.5 transition duration-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 ${showLyrics && !showLibrary ? "text-red-500" : "text-zinc-400 dark:text-zinc-500"}`}
+                >
+                  <MicVocal className="h-4 w-4" />
                 </button>
               ) : null}
 

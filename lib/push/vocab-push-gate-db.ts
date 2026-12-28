@@ -209,12 +209,11 @@ export async function pruneStaleVocabPushGates(
   return pruned;
 }
 
+/** The word in line is finished (its review is already saved): clear it and time the next one. */
 export async function completeVocabPushGatePass(
   db: SupabaseClient,
   userId: string,
-  bumpOffset: () => Promise<void>,
 ): Promise<void> {
   await deleteVocabPushGate(db, userId);
-  await bumpOffset();
   await upsertVocabNextSendAt(db, userId, scheduleAfterVocabPass());
 }

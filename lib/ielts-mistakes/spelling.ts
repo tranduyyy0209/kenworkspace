@@ -1,9 +1,10 @@
 /**
- * Spelling practice, shared by the server (word list, seeding) and the client
+ * Spelling practice, shared by the server (own words, seeding) and the client
  * (letter diff, trap labels, Listening Part 1 drills).
  */
 
-export type SpellingSource = "mistake" | "listening" | "common";
+/** Both are words from the user's own tests ("common" rows, an old general list, are no longer used). */
+export type SpellingSource = "mistake" | "listening";
 
 export type SpellingItem = {
   id: string;
@@ -23,30 +24,12 @@ export type SpellingItem = {
   label: string;
 };
 
-/** Words a day in one practice session. */
-export const SPELLING_DAILY_LIMIT = 12;
-/** New words a day from the common list (the rest wait their turn). */
-export const SPELLING_NEW_COMMON_PER_DAY = 4;
-
-/**
- * Words often misspelt in IELTS Listening answers (Cambridge keys, Part 1–4
- * topics: accommodation, transport, health, study, environment, work).
- */
-export const SPELLING_COMMON_WORDS = [
-  "accommodation", "necessary", "environment", "government", "restaurant", "library",
-  "February", "Wednesday", "temperature", "equipment", "available", "convenient",
-  "recommend", "professional", "questionnaire", "occasionally", "definitely", "separate",
-  "beginning", "committee", "address", "business", "calendar", "colleague",
-  "embarrassed", "exhibition", "guarantee", "independent", "knowledge", "maintenance",
-  "Mediterranean", "millennium", "occurrence", "parliament", "pronunciation", "receipt",
-  "schedule", "souvenir", "technology", "tomorrow", "vegetable", "vehicle",
-  "weather", "whether", "insurance", "advertisement", "assessment", "attendance",
-  "behaviour", "centre", "colour", "programme", "theatre", "neighbour",
-  "experiment", "laboratory", "psychology", "research", "statistics", "survey",
-  "agriculture", "pollution", "volunteer", "reference", "registration", "deposit",
-  "furniture", "parking", "passport", "discount", "license", "certificate",
-  "occupation", "nutrition", "protein", "diet", "conference", "seminar",
-] as const;
+/** Own words a day, after the Part 1 round. */
+export const SPELLING_DAILY_LIMIT = 4;
+/** Questions in the day's Part 1 round (makePart1Round). */
+export const PART1_ROUND_SIZE = 8;
+/** Saved progress once the whole day (round and words) is finished: done until tomorrow, whatever falls due later. */
+export const SPELLING_DAY_DONE = PART1_ROUND_SIZE + SPELLING_DAILY_LIMIT;
 
 // ——— Letter diff ———
 
@@ -158,7 +141,9 @@ type DrillSpeaker = "staff" | "caller";
 export type DrillLine = { who: DrillSpeaker; text: string };
 
 export type Part1Drill = {
-  kind: "name" | "street" | "phone" | "date" | "postcode" | "price";
+  kind: "name" | "street" | "phone" | "date" | "postcode" | "price" | "ending";
+  /** "ending": the sentence with its gap ("____"), shown while listening. */
+  question?: string;
   /** The short dialogue, one clip per line. Spelt letters are written "H... A..."
    *  so the voice reads them one by one with a pause (checked with Whisper). */
   lines: DrillLine[];
@@ -174,8 +159,12 @@ const SURNAMES = [
   "Harrington", "Pemberton", "Whitfield", "Castellano", "Fairbairn", "McAllister", "Rothwell",
   "Jefferies", "Thistlewood", "Gallagher", "Brennan", "Carrington", "Dempsey", "Ellingham",
   "Fitzgerald", "Hollingsworth", "Llewellyn", "Mortimer", "Garnham", "Bradbury", "Kemble", "Morrell",
+  "Abernethy", "Blackwell", "Cavanagh", "Donnelly", "Eastwood", "Featherstone", "Goodridge", "Hathaway",
+  "Jennings", "Kirkpatrick", "Lockhart", "Macmillan", "Nettleton", "Osbourne", "Prescott", "Quigley",
+  "Rutherford", "Sheppard", "Templeton", "Underwood", "Vickers", "Wainwright", "Yardley", "Braithwaite",
 ];
-const STREETS = ["Hillcrest", "Marlborough", "Ashby", "Kingsley", "Westfield", "Beaumont", "Thornton", "Greenway", "Pembroke", "Selwyn"];
+const STREETS = ["Hillcrest", "Marlborough", "Ashby", "Kingsley", "Westfield", "Beaumont", "Thornton", "Greenway", "Pembroke", "Selwyn",
+  "Wetherby", "Dunmore", "Rosslyn", "Farringdon", "Bellamy", "Cromwell", "Hartley", "Stanhope", "Millbrook", "Ainsworth"];
 const STREET_TYPES = ["Road", "Street", "Avenue", "Lane", "Close", "Crescent"];
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
@@ -321,7 +310,8 @@ function phoneDrill(): Part1Drill {
 
 function dateDrill(): Part1Drill {
   const month = MONTHS[int(0, 11)]!;
-  const first = int(1, 24);
+  // A week later is still a real date, in February too.
+  const first = int(1, 21);
   const roll = Math.random();
   let day = first;
   const lines: DrillLine[] = [staff("And when would you like to start?"), caller(`On the ${ORDINALS[first]} of ${month}, if possible.`)];
@@ -375,6 +365,78 @@ function priceDrill(): Part1Drill {
   return { kind: "price", lines, answer, accept: [answer, String(pay), `${pay} pounds`], trap: roll < 0.7 };
 }
 
+/**
+ * Listening gaps where the ending decides the mark: -s, -es, -ies, -ves, and some
+ * with none, so an -s is never a safe guess. The answer is in [brackets].
+ */
+const ENDING_SENTENCES = [
+  "You'll need to bring your own [towels].",
+  "The price includes all your [meals].",
+  "We're looking for people to help with the [deliveries].",
+  "Please read the [safety rules] before you start.",
+  "Do you have any [health problems] we should know about?",
+  "The [lockers] are next to the changing room.",
+  "There are two swimming pools and four [tennis courts].",
+  "We sell sandwiches and fresh [juices] in the café.",
+  "You can borrow up to six [books] at a time.",
+  "The flat has two [bathrooms] and a small garden.",
+  "We run cookery [classes] every Thursday evening.",
+  "Take one of the [buses] from outside the station.",
+  "The museum has a fine collection of old [watches].",
+  "Dirty plates and [glasses] go on the trolley.",
+  "Remember to pack some [matches] and a torch.",
+  "There are wooden [benches] all along the river.",
+  "They sell cakes and [sandwiches] at the kiosk.",
+  "Wear a hat, because there are lots of [mosquitoes].",
+  "The farm grows onions and [potatoes].",
+  "The soup is made with fresh [tomatoes].",
+  "Children enjoy feeding the [ponies].",
+  "Most of the [activities] take place outdoors.",
+  "The centre has very good sports [facilities].",
+  "She has worked in three different [countries].",
+  "The library is run by two local [charities].",
+  "Our guide will tell you [stories] about the castle.",
+  "The [strawberries] are ready to pick in June.",
+  "Please put the books back on the [shelves].",
+  "We need someone to sweep up the [leaves].",
+  "The kitchen has plates, forks and [knives].",
+  "The birds feed on seeds and [grasses].",
+  "Your [headphones] are included in the ticket price.",
+  "All [visitors] must sign in at the desk.",
+  "Bring two [photographs] for your membership card.",
+  "I'm afraid [pets] are not allowed in the flat.",
+  "You'll get a discount on [flights] if you book early.",
+  "There's a [car park] behind the hotel.",
+  "You'll need a [helmet] for the climbing session.",
+  "The walk ends at an old [lighthouse].",
+  "Each room has a [fridge] and a kettle.",
+  "Bring a waterproof [jacket] in case it rains.",
+  "There's a picnic [shelter] near the lake.",
+  "The tour starts at the main [entrance].",
+  "You should bring your student [card] with you.",
+  "The office is opposite the [bank].",
+  "You pay a [deposit] when you book.",
+  "The job includes a free [uniform].",
+  "The hotel provides free [transport] to the airport.",
+  "We'll send you all the [information] by post.",
+  "You'll need to bring your own [equipment].",
+  "The rent includes [furniture] but not bills.",
+  "He gave us some useful [advice] about the course.",
+] as const;
+
+function endingDrill(): Part1Drill {
+  const sentence = pick(ENDING_SENTENCES);
+  const answer = /\[(.+)\]/.exec(sentence)![1]!;
+  return {
+    kind: "ending",
+    question: sentence.replace(/\[.+\]/, "____"),
+    lines: [caller(sentence.replace(/[[\]]/g, ""))],
+    answer,
+    accept: [answer],
+    trap: true,
+  };
+}
+
 const MAKERS: Record<Part1Drill["kind"], () => Part1Drill> = {
   name: nameDrill,
   street: streetDrill,
@@ -382,10 +444,27 @@ const MAKERS: Record<Part1Drill["kind"], () => Part1Drill> = {
   date: dateDrill,
   postcode: postcodeDrill,
   price: priceDrill,
+  ending: endingDrill,
 };
 
-export function makePart1Drill(kind?: Part1Drill["kind"]): Part1Drill {
-  return MAKERS[kind ?? pick(["name", "name", "street", "phone", "date", "postcode", "price"] as const)]();
+/** One day's round: 5 spelt names, codes and numbers, 3 word endings, mixed, no answer twice. */
+export function makePart1Round(): Part1Drill[] {
+  const kinds: Part1Drill["kind"][] = [
+    "name", "street", "postcode", "phone",
+    pick(["name", "phone", "date", "price"] as const),
+    "ending", "ending", "ending",
+  ];
+  for (let i = kinds.length - 1; i > 0; i--) {
+    const j = int(0, i);
+    [kinds[i], kinds[j]] = [kinds[j]!, kinds[i]!];
+  }
+  const used = new Set<string>();
+  return kinds.map((kind) => {
+    let drill = MAKERS[kind]();
+    while (used.has(drill.answer)) drill = MAKERS[kind]();
+    used.add(drill.answer);
+    return drill;
+  });
 }
 
 /** The dialogue as text, letters shown "H, A, double R" (after answering). */

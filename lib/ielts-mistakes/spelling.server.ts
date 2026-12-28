@@ -3,12 +3,7 @@ import "server-only";
 import { db } from "@/lib/ielts-mistakes/db.server";
 import { answerKeyFor } from "@/lib/ielts-mistakes/answer-key.server";
 import { buildRedoQuestion } from "@/lib/ielts-mistakes/question-context.server";
-import {
-  SPELLING_COMMON_WORDS,
-  SPELLING_NEW_COMMON_PER_DAY,
-  type SpellingItem,
-  type SpellingSource,
-} from "@/lib/ielts-mistakes/spelling";
+import type { SpellingItem, SpellingSource } from "@/lib/ielts-mistakes/spelling";
 
 const DAY_MS = 86_400_000;
 
@@ -69,9 +64,8 @@ type Seed = {
 
 /**
  * Adds any new words to the user's list (existing words are left alone):
- * Listening words from the Mistake log, near-misses in submitted Listening
- * tests, and the common list, a few new ones a day. Spelling practice is
- * dictation, so Reading mistakes never enter it (old ones are taken out).
+ * Listening words from the Mistake log and near-misses in submitted Listening
+ * tests. Spelling practice is dictation, so Reading mistakes never enter it (old ones are taken out).
  */
 /** When each user's words were last seeded (per server instance): seeding is skipped for a while after. */
 const seededAt = new Map<string, number>();
@@ -94,7 +88,7 @@ async function seedSpellingWordsNow(userId: string): Promise<void> {
   const seeds: Seed[] = [];
 
   // The four reads at once: one round trip instead of four.
-  const [{ data: mistakes }, { data: tests }, { count }, existingMistakeWords] = await Promise.all([
+  const [{ data: mistakes }, { data: tests }, commonWords, existingMistakeWords] = await Promise.all([
     db()
       .from("ielts_mistakes")
       .select("skill,set_id,test_id,question_numbers,target_word,user_answer")
@@ -109,7 +103,7 @@ async function seedSpellingWordsNow(userId: string): Promise<void> {
       .not("answers", "is", null),
     db()
       .from("ielts_spelling_words")
-      .select("id", { count: "exact", head: true })
+      .select("id,word")
       .eq("user_id", userId)
       .eq("source", "common"),
     db().from("ielts_spelling_words").select("id,word").eq("user_id", userId).eq("source", "mistake"),
@@ -149,32 +143,32 @@ async function seedSpellingWordsNow(userId: string): Promise<void> {
     }
   }
 
-  // Common words: a few new ones a day, so they do not all land at once.
-  if ((count ?? 0) < SPELLING_COMMON_WORDS.length) {
-    SPELLING_COMMON_WORDS.forEach((word, i) => {
-      seeds.push({
-        word,
-        source: "common",
-        set_id: null,
-        test_id: null,
-        question_number: null,
-        wrote: null,
-        due_at: new Date(now + Math.floor(i / SPELLING_NEW_COMMON_PER_DAY) * DAY_MS).toISOString(),
-      });
-    });
-  }
-
   if (existingMistakeWords.error) throw existingMistakeWords.error;
+  if (commonWords.error) throw commonWords.error;
   const listeningWords = new Set(seeds.filter((x) => x.source === "mistake").map((x) => x.word.toLowerCase()));
   const staleIds = (existingMistakeWords.data ?? [])
     .filter((r) => !listeningWords.has(String(r.word).toLowerCase()))
     .map((r) => r.id as string);
 
-  // One row per word (the first source wins: mistake, then listening, then common).
+  // One row per word (the first source wins: mistake, then listening).
   const byWord = new Map<string, Seed>();
   for (const s of seeds) {
     const k = s.word.toLowerCase();
     if (!byWord.has(k)) byWord.set(k, s);
+  }
+  // A word of the old general list that the user now got wrong in a test: it becomes their own word.
+  const nowOwn = (commonWords.data ?? []).flatMap((r) => {
+    const seed = byWord.get(String(r.word).toLowerCase());
+    return seed ? [{ id: r.id as string, seed }] : [];
+  });
+  for (const { id, seed } of nowOwn) {
+    const { error } = await db()
+      .from("ielts_spelling_words")
+      .update({ ...seed, box: 0, streak: 0, mastered_at: null })
+      .eq("user_id", userId)
+      .eq("id", id);
+    if (error) throw error;
+    byWord.delete(seed.word.toLowerCase());
   }
   // Takes out Mistake log words no Listening mistake gives (Reading ones), and adds new words: at once.
   const [del, up] = await Promise.all([
@@ -200,9 +194,37 @@ export async function countSpellingDoneSince(userId: string, sinceIso: string): 
     .from("ielts_spelling_words")
     .select("id", { count: "exact", head: true })
     .eq("user_id", userId)
+    .neq("source", "common")
     .gte("last_at", sinceIso);
   if (error) throw error;
   return count ?? 0;
+}
+
+/** The day's progress is kept with the daily-task counters, so every device shows the same. */
+const SPELLING_COUNTER_KEY = "ielts_spelling";
+
+/** Round questions answered on `date` (SPELLING_DAY_DONE = the day is finished). */
+export async function readSpellingProgress(userId: string, date: string): Promise<number> {
+  const { data, error } = await db()
+    .from("daily_task_counters")
+    .select("value")
+    .eq("user_id", userId)
+    .eq("counter_date", date)
+    .eq("counter_key", SPELLING_COUNTER_KEY)
+    .maybeSingle();
+  if (error) throw error;
+  return (data?.value as number | undefined) ?? 0;
+}
+
+/** Only ever goes up. */
+export async function saveSpellingProgress(userId: string, date: string, progress: number): Promise<void> {
+  const { error } = await db().rpc("set_daily_task_counter_max", {
+    p_user_id: userId,
+    p_date: date,
+    p_key: SPELLING_COUNTER_KEY,
+    p_value: progress,
+  });
+  if (error) throw error;
 }
 
 export async function countDueSpelling(userId: string): Promise<number> {
@@ -210,6 +232,7 @@ export async function countDueSpelling(userId: string): Promise<number> {
     .from("ielts_spelling_words")
     .select("id", { count: "exact", head: true })
     .eq("user_id", userId)
+    .neq("source", "common")
     .is("mastered_at", null)
     .lte("due_at", new Date().toISOString());
   if (error) throw error;
@@ -236,14 +259,15 @@ export async function dueSpellingItems(userId: string, limit: number): Promise<{
     .from("ielts_spelling_words")
     .select("id,word,source,set_id,test_id,question_number,wrote,box,streak,last_at", { count: "exact" })
     .eq("user_id", userId)
+    .neq("source", "common")
     .is("mastered_at", null)
     .lte("due_at", nowIso)
     .order("due_at", { ascending: true })
     .limit(200);
   if (error) throw error;
-  // Never practised first (own tests before the common list), so old words cannot fill the day;
+  // Never practised first, so old words cannot fill the day;
   // then reviews, the longest waiting first.
-  const rank = (r: Row) => (r.last_at ? 3 : r.source === "listening" ? 0 : r.source === "mistake" ? 1 : 2);
+  const rank = (r: Row) => (r.last_at ? 2 : r.source === "listening" ? 0 : 1);
   const rows = ((data ?? []) as Row[]).sort((a, b) => rank(a) - rank(b)).slice(0, limit);
 
   const items = await Promise.all(

@@ -1,7 +1,8 @@
 /** Shared mic + MediaRecorder helpers for speaking practice and exam runner. */
 
 import { getIeltsGuestOrAuthHeaders } from "@/lib/ielts-guest-fetch";
-export const DEFAULT_MIC_GAIN = 2;
+/** No boost: the browser already levels the voice, and 2× cut off the loud parts of real recordings. */
+export const DEFAULT_MIC_GAIN = 1;
 
 let micUserMediaGate: Promise<void> = Promise.resolve();
 
@@ -228,12 +229,35 @@ async function wrapMicrophoneWithGain(
   };
 }
 
-/** Mic with Web Audio gain boost (default 2×, persisted in localStorage). */
+/** Mic through a Web Audio gain. */
 export async function acquireBoostedMicrophoneStream(
   gain = DEFAULT_MIC_GAIN,
 ): Promise<BoostedMicSession> {
   const raw = await acquireMicrophoneStream();
   return wrapMicrophoneWithGain(raw, gain);
+}
+
+/**
+ * Resolves once the microphone really sends sound. A Bluetooth headset takes a second or two to
+ * switch to its mic and sends pure silence meanwhile: words said then are lost.
+ */
+export async function waitForMicSound(stream: MediaStream, maxMs = 3000): Promise<void> {
+  const ctx = new AudioContext();
+  const source = ctx.createMediaStreamSource(stream);
+  const analyser = ctx.createAnalyser();
+  source.connect(analyser);
+  const buf = new Float32Array(analyser.fftSize);
+  const until = Date.now() + maxMs;
+  try {
+    for (let live = 0; live < 3 && Date.now() < until; ) {
+      await new Promise((r) => setTimeout(r, 50));
+      analyser.getFloatTimeDomainData(buf);
+      live = buf.some((x) => x !== 0) ? live + 1 : 0;
+    }
+  } finally {
+    source.disconnect();
+    void ctx.close();
+  }
 }
 
 const SPEECH_AUDIO_BITS_PER_SECOND = 32_000;

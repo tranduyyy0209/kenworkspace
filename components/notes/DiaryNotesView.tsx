@@ -8,6 +8,7 @@ import {
     ChevronLeft,
     ChevronRight,
     Loader2,
+    MessageCircle,
     Pencil,
     PenLine,
     Sparkles,
@@ -19,7 +20,10 @@ import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import { authFetch } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
+import { DiaryChatRoom, DiaryChatTopicBar } from "@/components/notes/DiaryChatView";
 import { DiaryMotivationPanel } from "@/components/notes/DiaryMotivationPanel";
+import { addCalendarDaysYmd, appLocalDateYmd } from "@/lib/app-timezone";
+import { chatWords, chatWordsOn, type DiaryChat } from "@/lib/diary-chat/shared";
 import type { RichTextEditorHandle } from "@/components/RichTextEditor";
 import {
     diaryEntryListLabel,
@@ -58,6 +62,8 @@ import {
 const DIARY_FLASHCARD_SELECTION_MAX_LEN = 500;
 /** No typing for this long = finished: the AI picks the mistakes for the Mistake log. */
 const DIARY_MISTAKE_SCAN_IDLE_MS = 2 * 60_000;
+/** A little over the quiet time the server asks for (5 minutes). */
+const DIARY_CHAT_SCAN_IDLE_MS = 5.5 * 60_000;
 
 const RichTextEditor = dynamic(
     () => import("@/components/RichTextEditor").then((m) => m.RichTextEditor),
@@ -176,6 +182,10 @@ function pickNearestDiaryAfterDelete(
     return best.id;
 }
 
+const AUTO_TITLE_MIN_WORDS = 20;
+/** Per visit: each one is a small AI call. */
+const AUTO_TITLE_MAX = 3;
+
 export function DiaryNotesView() {
     const { t, locale } = useI18n();
     const loc = locale === "vi" ? "vi" : "en";
@@ -212,6 +222,11 @@ export function DiaryNotesView() {
     const [mobileEntryOpen, setMobileEntryOpen] = useState(false);
     const [suggestTitleBusy, setSuggestTitleBusy] = useState(false);
     const diaryCounterSyncRef = useRef<number | null>(null);
+    /** What they switched to by hand; otherwise a day with a chat opens on it, any other on the editor. */
+    const [pickedView, setPickedView] = useState<{ id: string; view: "write" | "chat" } | null>(null);
+    const [chats, setChats] = useState<DiaryChat[]>([]);
+    const [chatsLoading, setChatsLoading] = useState(true);
+    const [openChatId, setOpenChatId] = useState<string | null>(null);
 
     const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const skipAutosaveRef = useRef(true);
@@ -247,6 +262,51 @@ export function DiaryNotesView() {
 
     persistStateRef.current = { selectedId, title, body };
 
+    /** Days already written and still named only by their date get a short title by themselves. */
+    const titleTriedRef = useRef(new Set<string>());
+    const titleRecentDays = useCallback(
+        async (list: DiaryEntry[]) => {
+            const today = localDateYmd(new Date());
+            const since = addCalendarDaysYmd(today, -14);
+            const todo = list.filter(
+                (e) =>
+                    e.diaryDate &&
+                    e.diaryDate < today &&
+                    e.diaryDate >= since &&
+                    !titleTriedRef.current.has(e.id) &&
+                    isDefaultDiaryTitle(e.title, e.diaryDate, loc) &&
+                    diaryCheckWordCount(e.body) >= AUTO_TITLE_MIN_WORDS,
+            );
+            for (const e of todo.slice(0, AUTO_TITLE_MAX)) {
+                titleTriedRef.current.add(e.id);
+                try {
+                    const res = await authFetch("/api/diary/suggest-title", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            text: diaryHtmlToCheckText(e.body).slice(0, 6000),
+                            diaryDate: e.diaryDate,
+                            locale: loc,
+                        }),
+                    });
+                    const { title: next } = (await res.json()) as { title?: string };
+                    // Not while they have that day open: the editor saves its own title.
+                    if (!res.ok || !next || persistStateRef.current.selectedId === e.id) return;
+                    const saved = await authFetch(`/api/notes/${e.id}`, {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ title: next }),
+                    });
+                    if (!saved.ok) return;
+                    setEntries((prev) => prev.map((x) => (x.id === e.id ? { ...x, title: next } : x)));
+                } catch {
+                    return;
+                }
+            }
+        },
+        [loc],
+    );
+
     const loadDiary = useCallback(async () => {
         setLoadingList(true);
         setLoadError(false);
@@ -271,6 +331,7 @@ export function DiaryNotesView() {
                     .filter((x): x is DiaryEntry => x != null),
             );
             setEntries(list);
+            void titleRecentDays(list);
             const todayYmd = localDateYmd(new Date());
             const todayEntry = list.find((e) => e.diaryDate === todayYmd);
             setSelectedId((prev) => {
@@ -287,7 +348,7 @@ export function DiaryNotesView() {
         } finally {
             setLoadingList(false);
         }
-    }, [t]);
+    }, [t, titleRecentDays]);
 
     useEffect(() => {
         void loadDiary();
@@ -300,6 +361,28 @@ export function DiaryNotesView() {
         } catch {
             /* ignore */
         }
+    }, []);
+
+    useEffect(() => {
+        let alive = true;
+        authFetch("/api/diary/chat")
+            .then(async (res) => {
+                if (!res.ok) return;
+                const data = (await res.json()) as { chats: DiaryChat[] };
+                if (!alive) return;
+                // Keep a chat started while the list was loading.
+                setChats((prev) => [
+                    ...prev.filter((c) => !data.chats.some((x) => x.id === c.id)),
+                    ...data.chats,
+                ]);
+            })
+            .catch(() => undefined)
+            .finally(() => {
+                if (alive) setChatsLoading(false);
+            });
+        return () => {
+            alive = false;
+        };
     }, []);
 
     const setDiaryListOpenPersisted = useCallback((open: boolean) => {
@@ -747,8 +830,15 @@ export function DiaryNotesView() {
     const monthGroups = groupByMonth(entries, loc);
     const todayYmd = localDateYmd(new Date());
     const streakInfo = useMemo(
-        () => computeDiaryStreak(entries.map((e) => e.diaryDate), todayYmd),
-        [entries, todayYmd],
+        () =>
+            computeDiaryStreak(
+                [
+                    ...entries.map((e) => e.diaryDate),
+                    ...chats.filter((c) => chatWords(c) > 0).map((c) => c.date),
+                ],
+                todayYmd,
+            ),
+        [entries, chats, todayYmd],
     );
     const editorWordCount = useMemo(
         () => (selectedId && isEditorReady ? countDiaryGoalWords(body) : 0),
@@ -768,17 +858,41 @@ export function DiaryNotesView() {
                 : new Set<string>(),
         [selectedId, isEditorReady, body, customPrompt],
     );
-    const weeklyStats = useMemo(
-        () => computeWeeklyDiaryStats(entries, todayYmd),
-        [entries, todayYmd],
-    );
+    const weeklyStats = useMemo(() => {
+        const stats = computeWeeklyDiaryStats(entries, todayYmd);
+        const inChats = chats
+            .filter((c) => stats.dayKeys.includes(c.date))
+            .reduce((n, c) => n + chatWords(c), 0);
+        return { ...stats, totalWords: stats.totalWords + inChats };
+    }, [entries, chats, todayYmd]);
     const yesterdayCompare = useMemo(
         () =>
             compareToYesterday(entries, todayYmd, editorWordCount),
         [entries, todayYmd, editorWordCount],
     );
+    const isToday = selected?.diaryDate === todayYmd;
+    const dayChats = selected ? chats.filter((c) => c.date === selected.diaryDate).reverse() : [];
+    const openChat = dayChats.find((c) => c.id === openChatId) ?? dayChats.at(-1) ?? null;
+    const canChat = isToday || dayChats.length > 0;
+    const chatting =
+        canChat && (pickedView?.id === selected?.id ? pickedView?.view === "chat" : dayChats.length > 0);
+    const switchView = (view: "write" | "chat") => {
+        if (selected) setPickedView({ id: selected.id, view });
+    };
+    const chatStarted = (chat: DiaryChat) => {
+        setChats((prev) => [chat, ...prev]);
+        setOpenChatId(chat.id);
+        if (selected) setPickedView({ id: selected.id, view: "chat" });
+    };
+    // The daily goal counts today's entry and today's chats together.
+    const todayEntry = entries.find((e) => e.diaryDate === todayYmd);
+    const editingToday = isEditorReady && selected?.diaryDate === todayYmd;
+    const todayEntryWords = editingToday
+        ? editorWordCount
+        : countDiaryGoalWords(todayEntry?.body ?? "");
+    const todayWords = todayEntryWords + chatWordsOn(chats, appLocalDateYmd());
     useEffect(() => {
-        if (selected?.diaryDate !== todayYmd || !selectedId || !isEditorReady) {
+        if (todayWords <= 0) {
             return;
         }
         if (diaryCounterSyncRef.current) {
@@ -786,7 +900,7 @@ export function DiaryNotesView() {
         }
         diaryCounterSyncRef.current = window.setTimeout(() => {
             void import("@/components/daily-tasks/daily-tasks-auto-detect").then(
-                ({ syncDiaryWordCounter }) => syncDiaryWordCounter(editorWordCount),
+                ({ syncDiaryWordCounter }) => syncDiaryWordCounter(todayWords),
             );
         }, 1200);
         return () => {
@@ -794,7 +908,7 @@ export function DiaryNotesView() {
                 clearTimeout(diaryCounterSyncRef.current);
             }
         };
-    }, [editorWordCount, selected?.diaryDate, todayYmd, selectedId, isEditorReady]);
+    }, [todayWords]);
 
     // Today's entry, long enough and left alone for a while: its mistakes go to
     // Mistake log (/ielts/mistakes) in the background. The server reads each entry
@@ -809,6 +923,24 @@ export function DiaryNotesView() {
         }, DIARY_MISTAKE_SCAN_IDLE_MS);
         return () => window.clearTimeout(timer);
     }, [reachedDiaryGoal, title, body, selected?.diaryDate, todayYmd]);
+
+    // A chat that has gone quiet: the same, from what they wrote in it.
+    const lastChatWords = chats.reduce(
+        (last, c) => {
+            const m = c.messages.findLast((x) => x.role === "user");
+            return m && m.at > last ? m.at : last;
+        },
+        "",
+    );
+    useEffect(() => {
+        const left = Date.parse(lastChatWords) + DIARY_CHAT_SCAN_IDLE_MS - Date.now();
+        // Older than that: the Mistake log catches up when opened.
+        if (!(left > 0)) return;
+        const timer = window.setTimeout(() => {
+            void authFetch("/api/ielts-mistakes/diary/scan", { method: "POST" }).catch(() => undefined);
+        }, left);
+        return () => window.clearTimeout(timer);
+    }, [lastChatWords]);
 
     const generateCustomPrompt = useCallback(
         async (topic: string) => {
@@ -1025,7 +1157,7 @@ export function DiaryNotesView() {
     };
 
     return (
-        <div className="flex h-[min(100dvh,100vh)] max-h-[min(100dvh,100vh)] min-h-0 flex-col overflow-hidden rounded-none border-0 border-zinc-200 bg-zinc-50 md:h-[calc(100vh-2rem)] md:max-h-[calc(100vh-2rem)] md:rounded-xl md:border md:border-zinc-200 dark:border-zinc-800 dark:bg-zinc-950 md:dark:border-zinc-800">
+        <div className={`${chatting ? "h-[calc(100dvh-7rem)]" : "h-[min(100dvh,100vh)]"} flex max-h-[min(100dvh,100vh)] min-h-0 flex-col overflow-hidden rounded-none border-0 border-zinc-200 bg-zinc-50 md:h-[calc(100vh-4rem)] md:max-h-[calc(100vh-4rem)] md:rounded-xl md:border md:border-zinc-200 dark:border-zinc-800 dark:bg-zinc-950 md:dark:border-zinc-800`}>
             <div className="flex min-h-0 flex-1 flex-col md:flex-row md:overflow-hidden">
                 <aside
                     className={[
@@ -1188,6 +1320,20 @@ export function DiaryNotesView() {
                                                                                     loc,
                                                                                 )}
                                                                             </span>
+                                                                            {chats
+                                                                                .filter((c) => c.date === e.diaryDate)
+                                                                                .map((c) => (
+                                                                                    <span
+                                                                                        key={c.id}
+                                                                                        className="mt-0.5 flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400"
+                                                                                    >
+                                                                                        <MessageCircle
+                                                                                            className="h-3 w-3 shrink-0"
+                                                                                            aria-hidden
+                                                                                        />
+                                                                                        <span className="truncate">{c.topic}</span>
+                                                                                    </span>
+                                                                                ))}
                                                                             {isToday ? (
                                                                                 <span className="mt-0.5 inline-block rounded-full bg-amber-200/80 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-950 dark:bg-amber-800/60 dark:text-amber-50">
                                                                                     {t(
@@ -1278,7 +1424,7 @@ export function DiaryNotesView() {
                                 <DiaryMotivationPanel
                                     key={`diary-motivation-empty-${moodTick}`}
                                     {...motivationPanelProps}
-                                    wordCount={0}
+                                    wordCount={todayWords}
                                 />
                             </div>
                             <p className="hidden max-w-sm text-center text-sm text-zinc-600 md:block dark:text-zinc-400">
@@ -1365,6 +1511,30 @@ export function DiaryNotesView() {
                                         ) : null}
                                     </div>
                                     <div className="flex shrink-0 items-center gap-0.5">
+                                        {canChat ? (
+                                            <div className="mr-1 inline-flex rounded-lg bg-zinc-100 p-0.5 dark:bg-zinc-800">
+                                                {(["write", "chat"] as const).map((x) => {
+                                                    const on = (x === "chat") === chatting;
+                                                    const Icon = x === "chat" ? MessageCircle : PenLine;
+                                                    return (
+                                                        <button
+                                                            key={x}
+                                                            type="button"
+                                                            aria-pressed={on}
+                                                            onClick={() => switchView(x)}
+                                                            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold sm:text-sm ${
+                                                                on
+                                                                    ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-950 dark:text-zinc-50"
+                                                                    : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                                                            }`}
+                                                        >
+                                                            <Icon className="h-3.5 w-3.5" strokeWidth={2} aria-hidden />
+                                                            {t(x === "write" ? "diaryTabWrite" : "diaryTabChat")}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        ) : null}
                                         <button
                                             type="button"
                                             disabled={
@@ -1374,7 +1544,7 @@ export function DiaryNotesView() {
                                                     DIARY_CHECK_MIN_WORDS
                                             }
                                             onClick={() => void runSuggestTitle()}
-                                            className="hidden items-center md:inline-flex gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 sm:text-sm"
+                                            className={`hidden items-center ${chatting ? "" : "md:inline-flex"} gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 sm:text-sm`}
                                             title={t("notesDiarySuggestTitle")}
                                         >
                                             {suggestTitleBusy ? (
@@ -1405,17 +1575,46 @@ export function DiaryNotesView() {
                             </div>
                             <div
                                 ref={diaryEditorRootRef}
-                                className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-3 sm:px-5 sm:py-4"
+                                className={`min-h-0 flex-1 overflow-x-hidden px-3 py-3 sm:px-5 sm:py-4 ${
+                                    chatting ? "flex flex-col overflow-y-hidden" : "overflow-y-auto"
+                                }`}
                             >
-                                <div className="mb-2 hidden w-full min-w-0 shrink-0 md:block">
+                                <div
+                                    className={`mb-2 w-full min-w-0 shrink-0 md:block ${chatting ? "" : "hidden"}`}
+                                >
                                     <DiaryMotivationPanel
                                         key={`diary-motivation-${moodTick}`}
                                         {...motivationPanelProps}
-                                        wordCount={editorWordCount}
+                                        wordCount={
+                                            isToday
+                                                ? todayWords
+                                                : editorWordCount + dayChats.reduce((n, c) => n + chatWords(c), 0)
+                                        }
+                                        prompt={
+                                            !chatting ? undefined : isToday ? (
+                                                <DiaryChatTopicBar
+                                                    onStarted={chatStarted}
+                                                    t={t}
+                                                />
+                                            ) : (
+                                                <></>
+                                            )
+                                        }
                                         compact
                                     />
                                 </div>
-                                {isEditorReady ? (
+                                {chatting ? (
+                                    <DiaryChatRoom
+                                        chat={openChat}
+                                        dayChats={dayChats}
+                                        loading={chatsLoading}
+                                        onStarted={chatStarted}
+                                        onOpen={setOpenChatId}
+                                        onChange={setChats}
+                                        totalWords={todayWords}
+                                        t={t}
+                                    />
+                                ) : isEditorReady ? (
                                     <>
                                         <RichTextEditor
                                             ref={diaryRteRef}

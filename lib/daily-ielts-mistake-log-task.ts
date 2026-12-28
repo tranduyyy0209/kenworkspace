@@ -2,8 +2,8 @@
  * Daily task: Mistake log, counted 0/7 by its Today tiles: Speaking and
  * Writing mistakes put right (up to 5 each), Check words (5 words,
  * a sentence each), the wrong questions and paraphrase cards due today up to the
- * daily limits (5 questions, 10 cards), spelling (the words due, or one Part 1
- * drill round on a day with none), and wrong sentences from the diary (up to 8).
+ * daily limits (5 questions, 10 cards), spelling (one Part 1 round, then up to 4
+ * own words due), and wrong sentences from the diary (up to 8).
  * Counted automatically from /ielts/mistakes; anything over the limit waits for tomorrow.
  */
 export const IELTS_MISTAKE_LOG_DAILY_TASK_ID = "ielts_mistake_log";

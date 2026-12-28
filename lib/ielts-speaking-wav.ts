@@ -8,6 +8,14 @@ const RATE = 16_000;
 const MAX_SECONDS = 75;
 const GAP_SECONDS = 0.4;
 
+/** A quiet microphone is brought up to a normal level; never past full volume. */
+function levelled(samples: Float32Array): Float32Array {
+  let peak = 0;
+  for (const s of samples) peak = Math.max(peak, Math.abs(s));
+  const gain = peak > 0.01 ? Math.min(8, 0.9 / peak) : 1;
+  return gain > 1 ? samples.map((s) => s * gain) : samples;
+}
+
 async function fetchRecording(audioPath: string): Promise<ArrayBuffer> {
   const res = await fetch(`/api/ielts-speaking/audio-url?path=${encodeURIComponent(audioPath)}`);
   const { url } = (await res.json()) as { url?: string };
@@ -36,6 +44,16 @@ function encodeWav(samples: Float32Array): Blob {
   return new Blob([view], { type: "audio/wav" });
 }
 
+/** One recording just made, as a WAV; null when it cannot be read. */
+export async function recordingWav(blob: Blob): Promise<Blob | null> {
+  try {
+    const audio = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await blob.arrayBuffer());
+    return encodeWav(levelled(audio.getChannelData(0)));
+  } catch {
+    return null;
+  }
+}
+
 /** Null when none of the recordings can be read: pronunciation is then only estimated. */
 export async function speakingPartWav(audioPaths: string[]): Promise<Blob | null> {
   if (audioPaths.length === 0 || typeof OfflineAudioContext === "undefined") return null;
@@ -45,7 +63,7 @@ export async function speakingPartWav(audioPaths: string[]): Promise<Blob | null
     audioPaths.map(async (path) => decoder.decodeAudioData(await fetchRecording(path))),
   );
   const clips = decoded.flatMap((d) => {
-    if (d.status === "fulfilled") return [d.value.getChannelData(0)];
+    if (d.status === "fulfilled") return [levelled(d.value.getChannelData(0))];
     console.warn("[speaking] recording not readable", d.reason);
     return [];
   });

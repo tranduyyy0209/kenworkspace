@@ -18,12 +18,9 @@ import { plainTextFromMaybeHtml } from "@/lib/vocab-gate-challenge";
 import { gateRowToChallenge } from "@/lib/vocab-gate-challenge-server";
 import type { VocabGateChallenge } from "@/lib/vocab-gate-challenge";
 import type { VocabItem } from "@/lib/push/send-vocab-reminder";
+import { fetchVocabReviews } from "@/lib/push/vocab-word-reviews";
+import { pickVocabWord } from "@/lib/push/vocab-word-schedule";
 import { fetchVocabDailyProgress } from "@/lib/push/vocab-daily-goal";
-
-function pickWordAtCursor(queue: VocabItem[], cursor: number): VocabItem | null {
-  if (queue.length === 0) return null;
-  return queue[cursor % queue.length]!;
-}
 
 async function loadQueue(db: SupabaseClient, userId: string): Promise<VocabItem[]> {
   const [ieltsWords, flashByUser] = await Promise.all([
@@ -147,9 +144,12 @@ export async function ensureVocabGateForUser(
       };
     }
 
-    const offsets = await fetchVocabPushOffsets(db, [userId]);
+    const [offsets, reviews] = await Promise.all([
+      fetchVocabPushOffsets(db, [userId]),
+      fetchVocabReviews(db, userId),
+    ]);
     const cursor = offsets.get(userId) ?? 0;
-    const item = pickWordAtCursor(queue, cursor);
+    const item = pickVocabWord(queue, cursor, reviews, normalizeWordKey, now, reminderCount);
     if (!item) {
       return {
         shouldShowPopup: false,

@@ -27,6 +27,8 @@ import {
   normalizeWordKey,
   tryLogVocabSent,
 } from "@/lib/push/send-vocab-reminder";
+import { fetchVocabReviews } from "@/lib/push/vocab-word-reviews";
+import { pickVocabWord } from "@/lib/push/vocab-word-schedule";
 import { shouldDropPushSubscription } from "@/lib/push/should-drop-push-subscription";
 import {
   ensureWebPushConfigured,
@@ -36,11 +38,6 @@ import {
 
 async function removeDeadSubscription(db: SupabaseClient, endpoint: string) {
   await db.from("push_subscriptions").delete().eq("endpoint", endpoint);
-}
-
-function pickWordAtCursor(queue: VocabItem[], cursor: number): VocabItem | null {
-  if (queue.length === 0) return null;
-  return queue[cursor % queue.length]!;
 }
 
 function gateDeepLink(siteUrl: string, item: VocabItem): string {
@@ -178,9 +175,12 @@ async function runVocabGateReminderSweep(
   const nowMs = Date.now();
   // Today's goal met → no word pushes until tomorrow (checked once per user, up front).
   const goalMet = new Set<string>();
+  const doneToday = new Map<string, number>();
   await Promise.all(
     subscribedUserIds.map(async (id) => {
-      if ((await fetchVocabDailyProgress(db, id)).met) goalMet.add(id);
+      const progress = await fetchVocabDailyProgress(db, id);
+      doneToday.set(id, progress.count);
+      if (progress.met) goalMet.add(id);
     }),
   );
   const needsNewWord = subscribedUserIds.filter((id) => {
@@ -244,7 +244,8 @@ async function runVocabGateReminderSweep(
 
     const queue = buildSequentialVocabQueue(flashByUser.get(userId) ?? [], ieltsWords);
     const cursor = vocabOffsets.get(userId) ?? 0;
-    const item = pickWordAtCursor(queue, cursor);
+    const reviews = await fetchVocabReviews(db, userId);
+    const item = pickVocabWord(queue, cursor, reviews, normalizeWordKey, now, doneToday.get(userId) ?? 0);
     if (!item) continue;
 
     const shouldSend = await tryLogVocabSent(db, userId, `gate_new_${bucket}`);
