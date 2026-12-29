@@ -1221,6 +1221,7 @@ export const enTranslations = {
     readingBlockTypeMatchingInformation: "Matching information",
     readingBlockTypeMatchingHeadings: "Matching headings",
     readingBlockTypeMatchingFeatures: "Matching features",
+    readingBlockTypeMatchingSentenceEndings: "Matching sentence endings",
     readingPracticeTypeMapLabeling: "Map labelling",
     readingPracticeTypeDiagramLabeling: "Diagram labelling",
     readingPracticeTypeFlowChartCompletion: "Flow chart completion",

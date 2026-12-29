@@ -1211,6 +1211,7 @@ export const viTranslations = {
     readingBlockTypeMatchingInformation: "Nối thông tin",
     readingBlockTypeMatchingHeadings: "Nối heading",
     readingBlockTypeMatchingFeatures: "Nối đặc điểm",
+    readingBlockTypeMatchingSentenceEndings: "Nối nửa câu",
     readingPracticeTypeMapLabeling: "Gắn nhãn bản đồ",
     readingPracticeTypeDiagramLabeling: "Gắn nhãn sơ đồ",
     readingPracticeTypeFlowChartCompletion: "Hoàn thành flow chart",

@@ -685,7 +685,7 @@ function detectAndParse(
         if (/complete the summary/i.test(body)) return parseSummaryFromList(body);
         return parseParagraphMatch(body);
     }
-    if (/complete each sentence with the correct ending/i.test(body)) {
+    if (/complete each sentence with the correct (?:ending|letter)/i.test(body)) {
         return parseMatchEndings(body);
     }
     if (

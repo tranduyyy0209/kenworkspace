@@ -12,7 +12,8 @@ type ReadingBlockTypeKey =
   | "sentenceCompletion"
   | "matchingInformation"
   | "matchingHeadings"
-  | "matchingFeatures";
+  | "matchingFeatures"
+  | "matchingSentenceEndings";
 
 function readingBlockTypeKey(
   block: ReadingQuestionBlock,
@@ -38,7 +39,9 @@ function readingBlockTypeKey(
         ? "matchingHeadings"
         : "matchingInformation";
     case "matchPerson":
-      return "matchingFeatures";
+      return /ending/i.test(block.listLabel ?? "")
+        ? "matchingSentenceEndings"
+        : "matchingFeatures";
     default:
       return null;
   }
