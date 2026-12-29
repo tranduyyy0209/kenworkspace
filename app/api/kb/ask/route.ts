@@ -5,7 +5,7 @@ import { z } from "zod";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { openAiAccessDeniedResponse, userHasOpenAiAccess } from "@/lib/openai-feature-access";
 import { KB_NOT_FOUND_ANSWER, type KbAskSource, type KbInternalNote } from "@/lib/kb-documents";
-import { kbBuildTsQuery, kbEmbed, kbEnsureIndexed, kbFuseMatches, kbHeadingMatches, kbInternalNotes, kbPhraseMatches } from "@/lib/kb-search-server";
+import { kbBuildTsQuery, kbEmbed, kbEnsureIndexed, kbFuseMatches, kbHeadingMatches, kbInternalNotes, kbNameTheCard, kbPhraseMatches } from "@/lib/kb-search-server";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 /**
@@ -28,7 +28,7 @@ const bodySchema = z.object({
 
 const MATCH_COUNT = 10;
 /** Cap on relevant chunks from ⭐ documents put first in the context. */
-const PRIORITY_MAX_CHUNKS = 3;
+const PRIORITY_MAX_CHUNKS = 4;
 const HISTORY_TURNS = 8;
 
 type MatchRow = {
@@ -46,6 +46,8 @@ const ANSWER_PROMPT = `Bạn là trợ lý tra cứu tài liệu cá nhân (tài
 
 THỨ TỰ ƯU TIÊN: xem đoạn "(ƯU TIÊN ⭐)" (Note của tổng đài viên) TRƯỚC. Chỉ dùng mục ⭐ có TIÊU ĐỀ đúng việc được hỏi (quy tắc 10); mục ⭐ về việc khác (vd. hỏi khoá MyVIB mà mục ⭐ là quên mã PIN) thì BỎ QUA hoàn toàn và trả lời từ tài liệu khác.
 Hai đoạn ⭐ cùng nói về một việc mà MÂU THUẪN nhau → theo đoạn của tài liệu "Note lung tung" (tình huống thực tế, tài liệu chính), bỏ đoạn kia.
+VIỆC VỀ THẺ: tổng đài viên TỰ XỬ LÝ 5 nghiệp vụ thẻ theo tài liệu "Note lung tung 3": (1) huỷ thẻ, (2) khoá / mở khoá thẻ, phát hành lại thẻ sau khi khoá / mất, (3) phát hành thêm thẻ, (4) truy vấn giao nhận, kích hoạt, (5) kiểm tra tình trạng thẻ, giao dịch thẻ, mã lỗi giao dịch. Với 5 việc này CHỈ theo Note lung tung 3: KHÔNG chuyển line 22080 và KHÔNG bảo khách ra chi nhánh để huỷ thẻ (đoạn cũ nào nói vậy là quy định đã bỏ, không dùng, không nhắc tới).
+Việc về thẻ NGOÀI 5 nghiệp vụ trên (PIN thẻ, đăng ký trả góp, phòng chờ sân bay, dịch vụ đăng ký bị trừ tiền qua thẻ, tăng hạn mức thẻ…) → chuyển line 22080, theo đoạn tài liệu nói về chuyển line thẻ.
 TRẢ LỜI ĐÚNG CÂU HỎI: câu thoại phải trả lời đúng điều khách hỏi. Nếu tài liệu không có điều đó (vd. hỏi phí thường niên mà tài liệu chỉ có phí đóng tài khoản) thì KHÔNG đưa câu thoại về việc khác — áp dụng quy tắc 4.
 
 QUY TẮC BẮT BUỘC — vi phạm là lỗi nghiêm trọng:
@@ -63,7 +65,7 @@ QUY TẮC BẮT BUỘC — vi phạm là lỗi nghiêm trọng:
    - Dòng bắt đầu bằng "▶" là NHÃN BƯỚC / NHÁNH (vd. "▶ Khách đã kiểm tra xong ngày giờ:", "▶ Sau khi khách cho biết lý do…:"), không phải câu nói với khách. Mục có nhãn ▶ thì KHÔNG BAO GIỜ gộp các đoạn vào một dòng: dòng đầu "- Câu thoại: " + đoạn TRƯỚC nhãn ▶ đầu tiên; mỗi nhãn ▶ là một dòng riêng "- <nhãn, bỏ ▶> " + đoạn ngay sau nhãn đó trong ngoặc kép (chép nguyên văn), theo đúng thứ tự trong tài liệu. Tổng đài viên đọc từng đoạn, đợi khách làm/trả lời xong mới đọc đoạn tiếp.
    - Khi nó khác tài liệu khác thì theo đoạn ưu tiên, không cần nêu bên kia. Các đoạn khác chỉ dùng để bổ sung ý MỚI mà câu thoại chưa nói (không nhắc lại ý đã có), ghi sau, ngắn gọn; không có gì mới thì không ghi.
    Nếu đoạn ưu tiên không liên quan câu hỏi thì bỏ qua nó.
-   "Đúng việc được hỏi" nghĩa là tiêu đề/nội dung chính của mục ⭐ là ĐÚNG đối tượng được hỏi. Các đối tượng sau là KHÁC nhau: mật khẩu đăng nhập ≠ mã PIN (PIN thẻ, PIN MyVIB, PIN Smart OTP); thẻ ≠ tài khoản ≠ MyVIB; khoá ≠ mở khoá ≠ cấp lại; chuyển khoản NHẦM (chuyển sai người/sai số TK) ≠ chuyển tiền bình thường nhưng người nhận CHƯA NHẬN được tiền (giao dịch treo/chậm, cần tra soát) ≠ bị lừa đảo. Nếu mục ⭐ nói chung nhiều đối tượng (vd. "Quên mật khẩu hoặc Quên mã PIN") thì vẫn chép nguyên văn nhưng BỎ HẲN những câu chỉ áp dụng cho đối tượng KHÔNG được hỏi (vd. hỏi mã PIN thì bỏ câu "chỉ hỗ trợ cấp mật khẩu 1 lần/tháng", bỏ "thiết lập lại mật khẩu mới"); những câu còn lại giữ nguyên chữ. Nếu mục ⭐ nói về đối tượng khác và chỉ nhắc qua đối tượng được hỏi thì KHÔNG dùng nó làm câu thoại mà tự soạn từ các đoạn nói đúng đối tượng. Không bao giờ mang điều kiện/giới hạn của đối tượng này sang đối tượng kia, kể cả ở phần Lưu ý.
+   "Đúng việc được hỏi" nghĩa là tiêu đề/nội dung chính của mục ⭐ là ĐÚNG đối tượng được hỏi. Các đối tượng sau là KHÁC nhau: mật khẩu đăng nhập ≠ mã PIN (PIN thẻ, PIN MyVIB, PIN Smart OTP); thẻ ≠ tài khoản ≠ MyVIB; thẻ tín dụng (credit) ≠ thẻ ghi nợ (debit, ATM, IDC); khoá ≠ mở khoá ≠ cấp lại; chuyển khoản NHẦM (chuyển sai người/sai số TK) ≠ chuyển tiền bình thường nhưng người nhận CHƯA NHẬN được tiền (giao dịch treo/chậm, cần tra soát) ≠ bị lừa đảo. Nếu mục ⭐ nói chung nhiều đối tượng (vd. "Quên mật khẩu hoặc Quên mã PIN") thì vẫn chép nguyên văn nhưng BỎ HẲN những câu chỉ áp dụng cho đối tượng KHÔNG được hỏi (vd. hỏi mã PIN thì bỏ câu "chỉ hỗ trợ cấp mật khẩu 1 lần/tháng", bỏ "thiết lập lại mật khẩu mới"); những câu còn lại giữ nguyên chữ. Nếu mục ⭐ nói về đối tượng khác và chỉ nhắc qua đối tượng được hỏi thì KHÔNG dùng nó làm câu thoại mà tự soạn từ các đoạn nói đúng đối tượng. Không bao giờ mang điều kiện/giới hạn của đối tượng này sang đối tượng kia, kể cả ở phần Lưu ý.
 7. Nếu các đoạn tài liệu nói KHÁC NHAU về cùng một việc (phí, hạn mức, quy trình…): nêu rõ cả hai kèm nguồn, rồi ghi "→ Theo policy mới hơn: …" dựa vào ngày policy (nguồn có ngày mới hơn được ưu tiên; nguồn không có ngày thì coi là cũ hơn). Không được lặng lẽ chọn một bên.
 
 11. CÂU HỎI XÁC NHẬN: nếu người hỏi (tổng đài viên) hỏi để kiểm tra một ý của chính họ ("… đúng không", "phải không", "có được không", "tôi bảo khách … vậy ổn không") thì dòng đầu là "- Trả lời: " + "Đúng" / "Chưa đúng" / "Tài liệu không nói rõ" + 1 câu giải thích có nguồn. Sau đó chỉ thêm "- Câu thoại:" nếu cần sửa lại cách nói với khách. KHÔNG chép lại nguyên mục ⭐ chỉ vì nó cùng chủ đề.
@@ -99,10 +101,11 @@ QUY TẮC CỦA TỔNG ĐÀI VIÊN (theo đúng thứ tự):
   • Xin hoá đơn / chứng từ / email xác nhận đã tất toán khoản vay → "yes", nhóm về khoản vay (KHÔNG phải "card": "tất toán" là tất toán khoản vay, "hoá đơn" ở đây là hoá đơn tất toán, không phải dịch vụ bị trừ tiền).
 - "no" (KHÔNG cần xác thực): chỉ hỏi TƯ VẤN / THÔNG TIN CHUNG: địa chỉ chi nhánh / PGD, giờ làm việc, hotline, lãi suất, phí, biểu phí, điều kiện, sản phẩm, muốn tất toán / mở tài khoản / vay thì làm thế nào (kể cả khi khách nêu số tiền của mình), hướng dẫn tự thao tác trên app…
 - Câu quá ngắn, không rõ là hỏi chung hay hỏi thông tin của chính khách → "yes" (an toàn).
-- "card": việc về THẺ (thẻ tín dụng, thẻ ghi nợ/ATM, trả góp thẻ, khoá/mở thẻ, PIN THẺ…) → tổng đài viên chuyển line 22080, không xác thực.
+  • Việc về THẺ mà tổng đài viên tự xử lý: huỷ thẻ, khoá / mở khoá thẻ, mất thẻ, giao dịch lạ, kích hoạt, giao nhận thẻ, phát hành thêm thẻ, kiểm tra tình trạng thẻ / giao dịch thẻ → "yes", group null.
+- "card": việc về thẻ KHÔNG nằm trong danh sách trên (PIN THẺ, đăng ký trả góp thẻ, phòng chờ…) → tổng đài viên chuyển line 22080, không xác thực.
   Cũng là "card" (dù khách không nói chữ "thẻ"): phòng chờ sân bay / lounge (kể cả follow up, truy thu phí phòng chờ, gọi lại nhận offer) — "truy thu" ở đây là truy thu phí phòng chờ của thẻ, KHÔNG phải tra soát chuyển tiền.
   Cũng là "card" (dù khách không nói chữ "thẻ"): đăng ký dịch vụ / gói trả phí rồi bị TRỪ TIỀN định kỳ muốn huỷ (hết dùng thử / trial, quên huỷ, subscription, hoá đơn dịch vụ bị trừ tiền) — ưu tiên hơn "hướng dẫn tự thao tác trên app".
-  NGOẠI LỆ DUY NHẤT → "no": khách muốn HUỶ CHÍNH CÁI THẺ (huỷ thẻ tín dụng, huỷ thẻ ATM/ghi nợ, đóng thẻ, huỷ dịch vụ thẻ) → không chuyển line, chỉ hướng dẫn ra chi nhánh. Khoá thẻ vẫn là "card". Huỷ một dịch vụ / gói đăng ký bị trừ tiền (không phải huỷ thẻ) vẫn là "card".
+  Huỷ CHÍNH CÁI THẺ là "yes"; huỷ một dịch vụ / gói đăng ký bị trừ tiền (không phải huỷ thẻ) vẫn là "card".
 - "skip": câu hỏi KHÔNG phải yêu cầu nghiệp vụ của khách mà là tình huống trong cuộc gọi (khách im lặng / không nói gì, ồn, mất tín hiệu, khách bực, khách muốn cúp máy, chờ máy, gọi lại…) hoặc câu hỏi nội bộ của tổng đài viên → không đánh giá xác thực.
 QUAN TRỌNG: "MẬT KHẨU" (kể cả khách nói "mật khẩu thẻ", "mật khẩu VIB") luôn là mật khẩu eBank → "yes", nhóm eBank, KHÔNG phải "card". "Mã PIN" mà khách KHÔNG nói rõ là của thẻ thì là PIN / mật khẩu đăng nhập ứng dụng MyVIB (ngân hàng số) → KHÔNG phải "card"; đổi/cấp lại/khách không nhập được → "yes", nhóm eBank. Chỉ "card" khi khách nói rõ "PIN thẻ", "thẻ ATM", "thẻ tín dụng"…
 Ngoài ra chọn "case": TÌNH HUỐNG trong danh sách TÌNH HUỐNG KỊCH BẢN khớp với câu hỏi (chép ĐÚNG chữ), vd. hỏi "khách không nói gì" → tình huống "KH im lặng…". Không có tình huống nào khớp rõ ràng thì null.
@@ -118,17 +121,27 @@ function plainVi(s: string): string {
 
 /**
  * The agent's fixed card rules, applied after the model (it flip-flops on these):
+ * - airport lounge (a card benefit, incl. "truy thu phòng chờ") → card line;
  * - a paid service / subscription charging money that the customer wants to stop → card line;
- * - cancelling the card itself → no transfer (go to a branch);
- * - airport lounge (a card benefit, incl. "truy thu phòng chờ") → card line.
+ * - the card work this agent now does (cancel, lock, unlock, delivery, extra card…) → verify, no transfer.
  */
-function cardRuleOverride(question: string): "card" | "no" | null {
+function cardRuleOverride(question: string): "card" | "yes" | null {
   const q = plainVi(question);
   if (/\bphong cho\b|\blounge\b/.test(q)) return "card";
   // "tat" = tắt, but not "tất toán" (loan settlement); "dung" = dừng, but not "sử dụng".
   const cancel = /\b(huy|ngung)\b|(?<!\bsu )\bdung\b|\btat\b(?! toan)/.test(q);
-  if (cancel && /(dung thu|trial|subscription|goi dich vu|bi tru tien|tru tien|hoa don)/.test(q)) return "card";
-  if (/\bhuy\b/.test(q) && /\bthe\b/.test(q) && !/(khoa|mo khoa)/.test(q)) return "no";
+  if (cancel && /(dung thu|trial|subscription|goi dich vu|goi dang ky|(huy|ngung) dich vu)/.test(q)) return "card";
+  // "thẻ", not "thế"; plain "the" only when the question is typed without accents.
+  const aboutCard = /thẻ/i.test(question.normalize("NFC")) || (/\bthe\b/.test(q) && !/[^\x00-\x7f]/.test(question));
+  if (aboutCard && !/\bmat khau\b/.test(q)) {
+    // Card work outside the agent's five services.
+    if (/\bpin\b|\b(tang|nang|giam) han muc\b/.test(q)) return "card";
+    if (/\btra gop\b/.test(q) && !/\b(huy|dong)\b/.test(q)) return "card";
+    const ownWork =
+      /\b(huy|dong|khoa|mat|roi|lay cap|link|lua dao|kich hoat|giao|nhan duoc|phat hanh|mo them|lam them|lam lai|cap lai|thay the|replace|loi|thong tin the|giao dich|tru tien|gan the|valid|actived|activated)\b/;
+    if (ownWork.test(q)) return "yes";
+  }
+  if (cancel && /(tru tien|hoa don)/.test(q)) return "card";
   return null;
 }
 
@@ -199,7 +212,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Câu hỏi không hợp lệ." }, { status: 400 });
   }
   const history = parsed.data.messages.slice(-HISTORY_TURNS * 2);
-  const question = last.content.trim();
+  const question = kbNameTheCard(last.content.trim());
   // Answering needs care (right topic, no mixing of procedures): gpt-4.1 is clearly better than mini here.
   const model = process.env.KB_ANSWER_MODEL?.trim() || "gpt-4.1";
   const condenseModel = "gpt-4.1-mini";
@@ -224,11 +237,11 @@ export async function POST(req: Request) {
           { role: "system", content: CONDENSE_PROMPT },
           {
             role: "user",
-            content: history.map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`).join("\n\n"),
+            content: history.map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.role === "user" ? kbNameTheCard(m.content) : m.content}`).join("\n\n"),
           },
         ],
       });
-      query = c.choices[0]?.message?.content?.trim() || question;
+      query = kbNameTheCard(c.choices[0]?.message?.content?.trim() || question);
     }
 
     // 2. Hybrid retrieval.
@@ -267,7 +280,9 @@ export async function POST(req: Request) {
     const priorityIds = [...docMeta.values()].filter((d) => d.is_priority).map((d) => String(d.id));
     const seenPriority = new Set<number>();
     // Exact-topic heading hits go first, so a short ⭐ note named after the question is never crowded out.
-    const priorityRows: MatchRow[] = [
+    // The question names a topic of another document (vd. "tất toán khoản vay"): ⭐ chunks that only share words stay in their place.
+    const topicElsewhere = headingRows.length > 0 && !headingRows.some((r) => priorityIds.includes(String(r.doc_id)));
+    const priorityRows: MatchRow[] = topicElsewhere ? [] : [
       ...(headingRows as MatchRow[]),
       ...((match.data ?? []) as MatchRow[]),
       ...(phraseRows as MatchRow[]),

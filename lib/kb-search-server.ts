@@ -235,6 +235,23 @@ const STOP_RE = new RegExp(
   "giu",
 );
 
+const NOT_A = "(?<![\\p{L}\\p{N}])(?:không|khong|hông|hong|ko|k|kg|chẳng|chưa)\\s+(?:phải|phai)\\s+(?:(?:là|la)\\s+)?";
+const CARD_WORD = "(?:thẻ|the|card)?\\s*";
+const END = "(?![\\p{L}\\p{N}])(?!\\s+(?:mà|ma)(?![\\p{L}\\p{N}]))";
+const NOT_CREDIT_RE = new RegExp(`${NOT_A}${CARD_WORD}(?:tín\\s+dụng|tin\\s+dung|credit)${END}`, "giu");
+const NOT_DEBIT_RE = new RegExp(`${NOT_A}${CARD_WORD}(?:ghi\\s+nợ|ghi\\s+no|debit|atm|idc)${END}`, "giu");
+
+/**
+ * "không phải thẻ tín dụng" means a debit card (and the other way round). Search has no idea of
+ * "not": it would find the credit-card notes. So the kind of card that is meant is written out.
+ */
+export function kbNameTheCard(text: string): string {
+  return text
+    .normalize("NFC")
+    .replace(NOT_CREDIT_RE, "thẻ ghi nợ (debit)")
+    .replace(NOT_DEBIT_RE, "thẻ tín dụng (credit)");
+}
+
 /**
  * Keyword query for Postgres `to_tsquery('simple', …)`: accent-free content words OR'ed, plus
  * adjacent-word phrases ("mo <-> khoa", "khoa <-> myvib") so chunks about the exact topic rank first.
@@ -317,10 +334,45 @@ export async function kbPhraseMatches(db: SupabaseClient, userId: string, query:
 
 /** Content words of a heading or question ("KB chuyển khoản nhầm" → chuyen, khoan, nham). */
 function kbTopicWords(text: string): Set<string> {
-  const words = new Set(kbQueryParts(text).terms);
+  const words = new Set(kbQueryParts(text.replace(CARD_KIND_RE, " ")).terms);
   words.delete("kb");
   words.delete("khach"); // in nearly every topic heading
   return words;
+}
+
+const CARD_KIND_RE = /(?<![\p{L}])(?:tín\s+dụng|tin\s+dung|ghi\s+nợ|ghi\s+no|credit|debit|idc)(?![\p{L}])/giu;
+const CREDIT_CARD_RE = /(?<![\p{L}])(?:(?:thẻ|the)\s+(?:tín\s+dụng|tin\s+dung)|credit)(?![\p{L}])/iu;
+const DEBIT_CARD_RE = /(?<![\p{L}])(?:ghi\s+nợ|ghi\s+no|debit|idc|(?:thẻ|the)\s+atm)(?![\p{L}])/iu;
+
+/** One names only credit cards and the other only debit cards. */
+function kbOtherCard(a: string, b: string): boolean {
+  const kind = (t: string) => (CREDIT_CARD_RE.test(t) ? 1 : 0) + (DEBIT_CARD_RE.test(t) ? 2 : 0);
+  return kind(a) + kind(b) === 3 && kind(a) !== 0 && kind(b) !== 0;
+}
+
+/** "có retain" and "không retain" are two procedures, but "có" and "không" are filler words to the search. */
+function kbOtherRetain(a: string, b: string): boolean {
+  const kind = (t: string) => {
+    const m = /(?<![a-z0-9])(?:(khong|ko|k|co)\s+retain|retain\s*=?\s*(y|n)(?![a-z0-9]))/.exec(kbUnaccent(t.toLowerCase()));
+    return m ? (m[1] === "co" || m[2] === "y" ? 1 : 2) : 0;
+  };
+  return kind(a) + kind(b) === 3 && kind(a) !== 0 && kind(b) !== 0;
+}
+
+/** How much of a topic the question covers. "thẻ" alone says nothing: half the topics are about cards. */
+function kbCover(topic: Set<string>, q: Set<string>, asked: string[]): { cover: number; hits: number } | null {
+  if (topic.size < 2) return null;
+  const hit = [...topic].filter((w) => q.has(w));
+  if (hit.length < 2 || !hit.some((w) => w !== "the")) return null;
+  // "huỷ thẻ" is not "huỷ giao dịch … trừ tiền thẻ", "chưa nhận thẻ" is not "nhận thẻ mà chưa cập nhật":
+  // a match on few words must have them in the topic's order, and two of them close together.
+  if (hit.length <= 3 && hit.includes("the") && !hit.includes("retain")) {
+    const spots = hit.map((w, i) => (i ? 0 : asked.indexOf(w)));
+    for (let i = 1; i < hit.length; i++) spots[i] = asked.indexOf(hit[i], spots[i - 1] + 1);
+    if (spots.some((s) => s < 0)) return null;
+    if (hit.length === 2 && spots[1] - spots[0] > 2) return null;
+  }
+  return { cover: hit.length / topic.size, hits: hit.length };
 }
 
 /**
@@ -328,42 +380,67 @@ function kbTopicWords(text: string): Set<string> {
  * by the question's words, best first. A short note under an exact-topic heading otherwise loses to
  * long chunks that merely share words with the question ("chuyển nhầm … giao dịch báo thành công"
  * ranked every "chuyển tiền thành công nhưng chưa nhận được" chunk above "KB chuyển khoản nhầm").
+ * In "KB khoá thẻ LOST (mất thẻ, bị lấy cắp)" each part in the brackets is another name of the topic,
+ * and counts when the question has all of its words.
  */
 export async function kbHeadingMatches(
   db: SupabaseClient,
   userId: string,
   query: string,
-  limit = 3,
+  limit = 4,
 ): Promise<KbMatchRow[]> {
   const q = kbTopicWords(query);
   if (q.size < 2) return [];
-  const heads = await db.from("kb_chunks").select("id, heading").eq("user_id", userId);
+  const asked = kbUnaccent(query.replace(CARD_KIND_RE, " ").toLowerCase()).split(/[^a-z0-9]+/).filter(Boolean);
+  const [heads, docs] = await Promise.all([
+    db.from("kb_chunks").select("id, doc_id, heading").eq("user_id", userId),
+    db.from("kb_documents").select("id").eq("user_id", userId).eq("is_priority", true),
+  ]);
   if (heads.error) {
     console.error("[kb] heading search", heads.error);
     return [];
   }
-  const scored: { id: number; cover: number; hits: number }[] = [];
-  for (const r of (heads.data ?? []) as { id: number; heading: string | null }[]) {
+  const priority = new Set(((docs.data ?? []) as { id: string }[]).map((d) => String(d.id)));
+  // ⭐ notes first; "huỷ thẻ" without the kind of card is nearly always a credit card.
+  const scored: { id: number; cover: number; hits: number; first: number }[] = [];
+  for (const r of (heads.data ?? []) as { id: number; doc_id: string; heading: string | null }[]) {
     const top = (r.heading ?? "").split(" › ")[0];
-    // Score the full topic and the topic without its "(…)" qualifiers ("KB quên mã PIN (chưa bị khoá)").
-    let best: { cover: number; hits: number } | null = null;
-    for (const t of [top, top.replace(/\([^)]*\)/g, " ")]) {
-      const topic = kbTopicWords(t);
-      if (topic.size < 2) continue;
-      let hits = 0;
-      for (const w of topic) if (q.has(w)) hits++;
-      const cover = hits / topic.size;
-      if (hits >= 2 && cover >= 0.6 && (!best || cover > best.cover)) best = { cover, hits };
+    if (kbOtherCard(top, query) || kbOtherRetain(top, query)) continue;
+    // The full topic, and the topic without its "(…)" qualifiers ("KB quên mã PIN (chưa bị khoá)").
+    const found = [top, top.replace(/\([^)]*\)/g, " ")]
+      .map((t) => kbCover(kbTopicWords(t), q, asked))
+      .filter((c) => c !== null && (c.cover >= 0.6 || (c.hits >= 4 && c.cover >= 0.5)));
+    for (const [, inside] of top.matchAll(/\(([^)]*)\)/g)) {
+      for (const name of inside.split(/[,;/]/)) {
+        const c = kbCover(kbTopicWords(name), q, asked);
+        if (c?.cover === 1) found.push(c);
+      }
     }
-    if (best) scored.push({ id: r.id, ...best });
+    const best = found.sort((a, b) => b!.cover - a!.cover || b!.hits - a!.hits)[0];
+    // Many shared words count a little: "nâng hạn mức chuyển khoản" is not "chuyển khoản nhầm".
+    if (best) scored.push({ id: r.id, hits: best.hits, cover: best.cover + best.hits * 0.05, first: (priority.has(String(r.doc_id)) ? 2 : 0) + (kbOtherCard(top, "credit") ? 0 : 1) });
   }
   if (!scored.length) return [];
-  scored.sort((a, b) => b.cover - a.cover || b.hits - a.hits || a.id - b.id);
-  const ids = scored.slice(0, limit).map((s) => s.id);
-  const full = await db.from("kb_chunks").select("id, doc_id, chunk_index, heading, content").in("id", ids);
+  scored.sort((a, b) => b.cover - a.cover || b.hits - a.hits || b.first - a.first || a.id - b.id);
+  // A long topic has many chunks: among equally good headings, take those that talk about the question.
+  const near = scored.slice(0, 30);
+  const full = await db.from("kb_chunks").select("id, doc_id, chunk_index, heading, content").in("id", near.map((s) => s.id));
   if (full.error) return [];
   const byId = new Map(((full.data ?? []) as KbMatchRow[]).map((r) => [r.id, r]));
-  return ids.map((id) => byId.get(id)).filter((r): r is KbMatchRow => Boolean(r));
+  const said = new Map([...byId.values()].map((r) => [r.id, new Set(kbUnaccent(r.content.toLowerCase()).split(/[^a-z0-9]+/))]));
+  // A word found in every one of these chunks says nothing about which one to take; a rare one does.
+  const rare = new Map([...q].map((w) => [w, 1 / Math.max(1, [...said.values()].filter((words) => words.has(w)).length)]));
+  const talk = new Map(
+    [...said].map(([id, words]) => [id, [...rare].reduce((sum, [w, weight]) => sum + (words.has(w) ? weight : 0), 0)]),
+  );
+  return near
+    .filter((s) => byId.has(s.id))
+    .sort(
+      (a, b) =>
+        b.cover - a.cover || b.hits - a.hits || b.first - a.first || (talk.get(b.id) ?? 0) - (talk.get(a.id) ?? 0) || a.id - b.id,
+    )
+    .slice(0, limit)
+    .map((s) => byId.get(s.id)!);
 }
 
 /** Reciprocal-rank fusion of the hybrid (semantic+keyword) list and the exact-phrase list. */
