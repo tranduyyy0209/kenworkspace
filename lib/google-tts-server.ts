@@ -5,12 +5,13 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { GOOGLE_TTS_CHUNK_MAX } from "@/lib/google-tts-chunk";
 
-const ALLOWED_LANGS = new Set(["en", "vi", "en-US", "en-GB", "vi-VN"]);
+const ALLOWED_LANGS = new Set(["en", "vi", "en-US", "en-GB", "en-AU", "vi-VN"]);
 
 export function normalizeGoogleTtsLang(lang: string): string {
   const l = lang.trim().toLowerCase();
   if (l.startsWith("vi")) return "vi";
-  if (l.startsWith("en-gb")) return "en";
+  if (l === "en-gb") return "en-GB";
+  if (l === "en-au") return "en-AU";
   return "en";
 }
 

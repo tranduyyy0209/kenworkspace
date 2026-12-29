@@ -12,6 +12,7 @@ import {
 } from "@/lib/ielts-speaking-recorder";
 import { fixedSentence, type SpeakingMistake } from "@/lib/speaking-mistakes/shared";
 import { ModalShell, btnGhost, btnPrimary, btnSecondary } from "@/components/ielts/mistakes/mistake-ui";
+import { countBefore, type DayResults } from "@/components/ielts/mistakes/day-results";
 import { MistakeApiError, useMistakesT } from "@/components/ielts/mistakes/mistakes-i18n";
 import { speakEnglish, stopSpeaking } from "@/components/ielts/mistakes/speak";
 import type { SpokenCheck } from "@/components/ielts/mistakes/use-speaking-mistakes";
@@ -43,7 +44,7 @@ function Sentence({ item, fixed }: { item: SpeakingMistake; fixed: boolean }) {
 
 export function SpeakingMistakeSession({
   items,
-  doneBefore,
+  before,
   onSay,
   onGiveUp,
   onConfirmRight,
@@ -52,8 +53,8 @@ export function SpeakingMistakeSession({
 }: {
   /** Today's sentences, in order. */
   items: SpeakingMistake[];
-  /** Already done today: the count goes on from there. */
-  doneBefore: number;
+  /** Today's earlier answers: the count and the result go on from there. */
+  before: DayResults<SpeakingMistake>;
   onSay: (id: string, clip: Clip, count: boolean) => Promise<SpokenCheck>;
   onGiveUp: (id: string) => Promise<void>;
   onConfirmRight: (id: string) => Promise<void>;
@@ -63,6 +64,7 @@ export function SpeakingMistakeSession({
   const { t, errorText } = useMistakesT();
   // Fixed when the session opens: the list behind it changes with every answer.
   const [queue] = useState(items);
+  const [doneBefore] = useState(() => countBefore(before));
   const [index, setIndex] = useState(0);
   /** The result that counts: null until the first try (or "I don't know"). */
   const [result, setResult] = useState<"right" | "wrong" | null>(null);
@@ -70,8 +72,8 @@ export function SpeakingMistakeSession({
   const [hint, setHint] = useState(false);
   const [mic, setMic] = useState<Mic>("idle");
   const [problem, setProblem] = useState("");
-  const [missed, setMissed] = useState<SpeakingMistake[]>([]);
-  const [rightCount, setRightCount] = useState(0);
+  const [missed, setMissed] = useState<SpeakingMistake[]>(before.missed);
+  const [rightCount, setRightCount] = useState(before.right);
   /** The last recording, to hear what the microphone picked up. */
   const [clipUrl, setClipUrl] = useState("");
   useEffect(() => () => URL.revokeObjectURL(clipUrl), [clipUrl]);

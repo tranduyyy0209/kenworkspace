@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight, Loader2, RotateCcw } from "lucide-react";
 import { toast } from "react-toastify";
 import { authFetch } from "@/lib/auth-context";
-import { REDO_DAILY_LIMIT, nextRedoState } from "@/lib/ielts-mistakes/schedule";
+import { REDO_DAILY_LIMIT } from "@/lib/ielts-mistakes/schedule";
 import type { RedoQuestion } from "@/lib/ielts-mistakes/question-types";
 import { formatMistakeWhere, type IeltsMistake } from "@/lib/ielts-mistakes/types";
+import { countBefore, type DayResults } from "@/components/ielts/mistakes/day-results";
 import { RedoQuestionCard, type RedoResult } from "@/components/ielts/mistakes/RedoQuestionCard";
 import { RedoStudyTools } from "@/components/ielts/mistakes/RedoStudyTools";
 import { CategoryChip, ModalShell, btnGhost, btnPrimary, btnSecondary } from "@/components/ielts/mistakes/mistake-ui";
@@ -15,6 +16,8 @@ import { useMistakesT } from "@/components/ielts/mistakes/mistakes-i18n";
 type Props = {
   /** Mistakes to redo, in order (the page passes today's due list, or one chosen mistake). */
   items: IeltsMistake[];
+  /** Today's earlier answers: the count and the result go on from there. */
+  before: DayResults<IeltsMistake>;
   onRecord: (id: string, correct: boolean | "skip") => Promise<unknown>;
   onClose: () => void;
 };
@@ -22,16 +25,17 @@ type Props = {
 type Loaded =
   { status: "loading" } | { status: "error"; code: string } | { status: "ready"; questions: RedoQuestion[] };
 
-export function RedoSession({ items, onRecord, onClose }: Props) {
+export function RedoSession({ items, before, onRecord, onClose }: Props) {
   // Freeze the list when the session starts: recording a result changes the parent's due list.
-  const { t, due, errorText } = useMistakesT();
+  const { t, errorText } = useMistakesT();
   const [queue] = useState(() => items.slice(0, REDO_DAILY_LIMIT));
   const [index, setIndex] = useState(0);
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
   const [results, setResults] = useState<Record<number, RedoResult>>({});
-  const [override, setOverride] = useState<boolean | null>(null);
+  const [override, setOverride] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [tally, setTally] = useState({ right: 0, wrong: 0 });
+  const [tally, setTally] = useState({ right: before.right, wrong: before.missed.length });
+  const [doneBefore] = useState(() => countBefore(before));
 
   const current = queue[index] ?? null;
 
@@ -40,7 +44,7 @@ export function RedoSession({ items, onRecord, onClose }: Props) {
     let cancelled = false;
     setLoaded({ status: "loading" });
     setResults({});
-    setOverride(null);
+    setOverride(false);
     const q = new URLSearchParams({
       skill: current.skill,
       setId: current.setId ?? "",
@@ -68,12 +72,7 @@ export function RedoSession({ items, onRecord, onClose }: Props) {
   const questions = loaded.status === "ready" ? loaded.questions : [];
   const allAnswered = questions.length > 0 && questions.every((q) => results[q.questionNumber]);
   const autoCorrect = allAnswered && questions.every((q) => results[q.questionNumber]?.correct);
-  const finalCorrect = override ?? autoCorrect;
-
-  const preview = useMemo(
-    () => (current ? nextRedoState(current.redoStage, finalCorrect) : null),
-    [current, finalCorrect],
-  );
+  const finalCorrect = override || autoCorrect;
 
   /** Closing after answering still saves the answer. */
   const close = async () => {
@@ -118,7 +117,7 @@ export function RedoSession({ items, onRecord, onClose }: Props) {
     );
   }
 
-  /** Once answered: why it was wrong last time, and how this try counts. */
+  /** Once answered: why it was wrong last time. */
   const review = allAnswered ? (
     <div className="space-y-3 rounded-xl border border-rose-100 bg-rose-50/60 p-3 dark:border-rose-500/20 dark:bg-rose-500/5">
       <div className="flex flex-wrap items-center gap-2">
@@ -132,31 +131,18 @@ export function RedoSession({ items, onRecord, onClose }: Props) {
           {current.fix}
         </p>
       ) : null}
-      <div className="flex flex-wrap items-center gap-2 border-t border-rose-100 pt-2 text-xs text-zinc-600 dark:border-rose-500/20 dark:text-zinc-300">
-        <span>
-          {finalCorrect ? t("countsAsRight") : t("countsAsWrong")}
-          {preview ? (preview.dueAt ? t("seeAgain", { when: due(preview.dueAt) }) : t("nowMastered")) : ""}
-        </span>
-        {autoCorrect ? (
-          override === false ? (
-            <button type="button" className={btnGhost} onClick={() => setOverride(null)}>
-              <RotateCcw className="h-3 w-3" aria-hidden /> {t("countsAsRight")}
-            </button>
-          ) : (
-            <button type="button" className={btnGhost} onClick={() => setOverride(false)}>
-              {t("iGuessed")}
-            </button>
-          )
-        ) : override === true ? (
-          <button type="button" className={btnGhost} onClick={() => setOverride(null)}>
+      {/* A wrong mark by the app can be put right. */}
+      {!autoCorrect ? (
+        override ? (
+          <button type="button" className={btnGhost} onClick={() => setOverride(false)}>
             <RotateCcw className="h-3 w-3" aria-hidden /> {t("countsAsWrong")}
           </button>
         ) : (
           <button type="button" className={btnSecondary} onClick={() => setOverride(true)}>
             {t("myAnswerIsRight")}
           </button>
-        )}
-      </div>
+        )
+      ) : null}
     </div>
   ) : null;
 
@@ -167,7 +153,7 @@ export function RedoSession({ items, onRecord, onClose }: Props) {
       title={
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span>
-            {t("redoTitle")} · {index + 1}/{queue.length}
+            {t("redoTitle")} · {doneBefore + index + 1}/{doneBefore + queue.length}
           </span>
           <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">{formatMistakeWhere(current)}</span>
         </span>

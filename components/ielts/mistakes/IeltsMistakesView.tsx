@@ -13,13 +13,14 @@ import {
 } from "@/lib/diary-mistakes/shared";
 import { speakingRedoShare, type SpeakingMistake } from "@/lib/speaking-mistakes/shared";
 import { REDO_DAILY_LIMIT, CARD_DAILY_LIMIT, REDO_DONE_STAGE } from "@/lib/ielts-mistakes/schedule";
-import type { IeltsMistake } from "@/lib/ielts-mistakes/types";
+import type { IeltsMistake, IeltsParaphraseCard } from "@/lib/ielts-mistakes/types";
 import { isParaphraseCard, useIeltsMistakes } from "@/components/ielts/mistakes/use-ielts-mistakes";
 import { useDiaryMistakes } from "@/components/ielts/mistakes/use-diary-mistakes";
 import { useSpeakingMistakes } from "@/components/ielts/mistakes/use-speaking-mistakes";
 import { SpeakingMistakeSession } from "@/components/ielts/mistakes/SpeakingMistakeSession";
 import { DiaryMistakeList } from "@/components/ielts/mistakes/DiaryMistakeList";
 import { DiaryMistakeSession } from "@/components/ielts/mistakes/DiaryMistakeSession";
+import { NOTHING_BEFORE, dayResults, type DayResults } from "@/components/ielts/mistakes/day-results";
 import { MistakeRules } from "@/components/ielts/mistakes/MistakeRules";
 import { MistakeList, type MistakeFilter } from "@/components/ielts/mistakes/MistakeList";
 import { CardList } from "@/components/ielts/mistakes/CardList";
@@ -37,11 +38,11 @@ import { requestOpenVocabGatePopup } from "@/lib/vocab-gate-open";
 import { useDailyTasks } from "@/components/daily-tasks/daily-tasks-context";
 
 type Session =
-  | { kind: "redo"; items: IeltsMistake[] }
-  | { kind: "cards" }
+  | { kind: "redo"; items: IeltsMistake[]; before: DayResults<IeltsMistake> }
+  | { kind: "cards"; items: IeltsParaphraseCard[]; before: DayResults<IeltsParaphraseCard> }
   | { kind: "spelling" }
-  | { kind: "diary"; items: DiaryMistake[]; doneBefore: number }
-  | { kind: "speaking"; items: SpeakingMistake[]; doneBefore: number }
+  | { kind: "diary"; items: DiaryMistake[]; before: DayResults<DiaryMistake> }
+  | { kind: "speaking"; items: SpeakingMistake[]; before: DayResults<SpeakingMistake> }
   | { kind: "add" }
   | { kind: "edit"; mistake: IeltsMistake }
   | null;
@@ -165,17 +166,20 @@ export function IeltsMistakesView() {
   // Spelling words due today (seeded from the log and Listening near-misses).
   const [spelling, setSpelling] = useState<{ due: number; doneToday: number } | null>(null);
   // The day's Spelling progress, saved on the server; here it only goes up within a day.
-  const [spellingSaved, setSpellingSaved] = useState({ date: "", n: 0 });
-  const raiseSpelling = useCallback((date: string, n: number) => {
-    setSpellingSaved((p) => (p.date === date && p.n >= n ? p : { date, n }));
+  const [spellingSaved, setSpellingSaved] = useState({ date: "", n: 0, right: 0 });
+  const raiseSpelling = useCallback((date: string, n: number, right: number) => {
+    setSpellingSaved((p) =>
+      p.date === date ? { date, n: Math.max(p.n, n), right: Math.max(p.right, right) } : { date, n, right },
+    );
   }, []);
-  const saveSpelling = (n: number) => {
+  /** `right`: round questions right so far today. */
+  const saveSpelling = (n: number, right = 0) => {
     const date = dailyTaskLocalDate();
-    raiseSpelling(date, n);
+    raiseSpelling(date, n, right);
     void authFetch("/api/ielts-mistakes/spelling", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ progress: n, date }),
+      body: JSON.stringify({ progress: n, right, date }),
       keepalive: true,
     }).catch(() => undefined);
   };
@@ -188,9 +192,9 @@ export function IeltsMistakesView() {
     const date = dailyTaskLocalDate();
     void authFetch(`/api/ielts-mistakes/spelling?count=1&since=${encodeURIComponent(since.toISOString())}&date=${date}`)
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { due?: number; doneToday?: number; progress?: number } | null) => {
+      .then((data: { due?: number; doneToday?: number; progress?: number; right?: number } | null) => {
         if (cancelled || typeof data?.due !== "number") return;
-        raiseSpelling(date, data.progress ?? 0);
+        raiseSpelling(date, data.progress ?? 0, data.right ?? 0);
         setSpelling({ due: data.due, doneToday: data.doneToday ?? 0 });
       })
       .catch(() => undefined);
@@ -244,6 +248,7 @@ export function IeltsMistakesView() {
     const cardsDone = cards.left === 0;
     // Spelling = the Part 1 round, then the own words due.
     const saved = spellingSaved.date === day ? spellingSaved.n : 0;
+    const spellingRight = spellingSaved.date === day ? spellingSaved.right : 0;
     const spellingRound = Math.min(saved, PART1_ROUND_SIZE);
     const spellingDone =
       words != null && (saved >= SPELLING_DAY_DONE || (spellingRound === PART1_ROUND_SIZE && words.left === 0));
@@ -261,6 +266,7 @@ export function IeltsMistakesView() {
       cardsDone,
       spellingDone,
       spellingRound,
+      spellingRight,
       diarySentences,
       diaryDone,
       count,
@@ -405,7 +411,13 @@ export function IeltsMistakesView() {
               unit={t("tileDiaryUnit")}
               complete={sayDone}
               failed={speaking.state === "failed" ? t("sayLoadFailed") : false}
-              onStart={() => setSession({ kind: "speaking", items: say.queue, doneBefore: say.done })}
+              onStart={() =>
+                setSession({
+                  kind: "speaking",
+                  items: say.queue,
+                  before: dayResults(speaking.items, api.now, (m) => m.lastAt, (m) => m.streak > 0),
+                })
+              }
             />
             <TodayTile
               icon={<PenLine className="h-4 w-4" aria-hidden />}
@@ -416,7 +428,11 @@ export function IeltsMistakesView() {
               unit={t("tileDiaryUnit")}
               complete={writingDone}
               onStart={() =>
-                setSession({ kind: "diary", items: dueWriting.slice(0, writing.left), doneBefore: writing.done })
+                setSession({
+                  kind: "diary",
+                  items: dueWriting.slice(0, writing.left),
+                  before: dayResults(writingItems, api.now, (m) => m.lastAt, (m) => m.streak > 0),
+                })
               }
             />
             <TodayTile
@@ -437,7 +453,13 @@ export function IeltsMistakesView() {
               target={today.redo.target}
               unit={t("tileRedoUnit")}
               complete={today.redoDone}
-              onStart={() => setSession({ kind: "redo", items: api.dueRedo.slice(0, today.redo.left) })}
+              onStart={() =>
+                setSession({
+                  kind: "redo",
+                  items: api.dueRedo.slice(0, today.redo.left),
+                  before: dayResults(api.mistakes, api.now, (m) => m.redoLastAt, (m) => m.redoLastCorrect === true),
+                })
+              }
             />
             <TodayTile
               icon={<Layers className="h-4 w-4" aria-hidden />}
@@ -448,7 +470,14 @@ export function IeltsMistakesView() {
               unit={t("tileCardsUnit")}
               complete={today.cardsDone}
               busy={refining ? t("tidyingCards") : false}
-              onStart={() => setSession({ kind: "cards" })}
+              onStart={() =>
+                setSession({
+                  kind: "cards",
+                  items: api.dueCards.slice(0, today.cards.left),
+                  // A card answered wrong goes back to box 0.
+                  before: dayResults(api.cards, api.now, (c) => c.lastReviewedAt, (c) => c.box > 0),
+                })
+              }
             />
             <TodayTile
               icon={<SpellCheck className="h-4 w-4" aria-hidden />}
@@ -473,7 +502,7 @@ export function IeltsMistakesView() {
                 setSession({
                   kind: "diary",
                   items: dueDiary.slice(0, today.diarySentences?.left ?? 0),
-                  doneBefore: today.diarySentences?.done ?? 0,
+                  before: dayResults(diaryItems, api.now, (m) => m.lastAt, (m) => m.streak > 0),
                 })
               }
             />
@@ -512,7 +541,7 @@ export function IeltsMistakesView() {
                   await api.remove(m.id);
                   toast.success(t("deleted"));
                 }}
-                onRedo={(m) => setSession({ kind: "redo", items: [m] })}
+                onRedo={(m) => setSession({ kind: "redo", items: [m], before: NOTHING_BEFORE })}
               />
             ) : activeTab === "rules" ? (
               <MistakeRules
@@ -537,11 +566,12 @@ export function IeltsMistakesView() {
       )}
 
       {session?.kind === "redo" ? (
-        <RedoSession items={session.items} onRecord={api.recordRedo} onClose={closeSession} />
+        <RedoSession items={session.items} before={session.before} onRecord={api.recordRedo} onClose={closeSession} />
       ) : null}
       {session?.kind === "cards" ? (
         <CardSession
-          cards={api.dueCards.slice(0, today.cards.left)}
+          cards={session.items}
+          before={session.before}
           allCards={api.cards.filter(isParaphraseCard)}
           onCardsUpdated={api.mergeCards}
           onReview={(id, review) => api.patchCard(id, { review })}
@@ -553,8 +583,11 @@ export function IeltsMistakesView() {
       {session?.kind === "spelling" ? (
         <SpellingSession
           answered={today.spellingRound}
+          rightBefore={today.spellingRight}
           wordsLeft={today.words?.left ?? 0}
-          onAnswered={(n) => saveSpelling(n === PART1_ROUND_SIZE && !today.words?.left ? SPELLING_DAY_DONE : n)}
+          onAnswered={(n, right) =>
+            saveSpelling(n === PART1_ROUND_SIZE && !today.words?.left ? SPELLING_DAY_DONE : n, right)
+          }
           onWordsDone={() => saveSpelling(SPELLING_DAY_DONE)}
           onClose={closeSession}
         />
@@ -562,7 +595,7 @@ export function IeltsMistakesView() {
       {session?.kind === "diary" ? (
         <DiaryMistakeSession
           items={session.items}
-          doneBefore={session.doneBefore}
+          before={session.before}
           onRecord={diary.record}
           onJudge={diary.judge}
           onClose={closeSession}
@@ -571,7 +604,7 @@ export function IeltsMistakesView() {
       {session?.kind === "speaking" ? (
         <SpeakingMistakeSession
           items={session.items}
-          doneBefore={session.doneBefore}
+          before={session.before}
           onSay={speaking.say}
           onGiveUp={speaking.giveUp}
           onConfirmRight={speaking.confirmRight}

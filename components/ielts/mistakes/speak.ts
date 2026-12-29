@@ -22,19 +22,23 @@ function bestBrowserVoice(): SpeechSynthesisVoice | null {
   return [...voices].sort((a, b) => score(b) - score(a))[0] ?? null;
 }
 
-/** Google voice clips already fetched: text → object URL. */
+/** Accents of the free Google voice, each a different speaker ("en" is American). */
+export type GoogleAccent = "en" | "en-GB" | "en-AU";
+
+/** Google voice clips already fetched: accent and text → object URL. */
 const googleCache = new Map<string, Promise<string>>();
 let googleAudio: HTMLAudioElement | null = null;
 
 /** The free Google voice for `text`, as an object URL (cached). */
-export function googleSpeechUrl(text: string): Promise<string> {
-  let hit = googleCache.get(text);
+export function googleSpeechUrl(text: string, accent: GoogleAccent = "en"): Promise<string> {
+  const key = `${accent}|${text}`;
+  let hit = googleCache.get(key);
   if (!hit) {
-    hit = fetch(`/api/google-tts?lang=en&text=${encodeURIComponent(text)}`)
+    hit = fetch(`/api/google-tts?lang=${accent}&text=${encodeURIComponent(text)}`)
       .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
       .then((b) => URL.createObjectURL(b));
-    hit.catch(() => googleCache.delete(text));
-    googleCache.set(text, hit);
+    hit.catch(() => googleCache.delete(key));
+    googleCache.set(key, hit);
   }
   return hit;
 }

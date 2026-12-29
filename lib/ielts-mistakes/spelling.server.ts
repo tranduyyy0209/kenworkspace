@@ -200,31 +200,57 @@ export async function countSpellingDoneSince(userId: string, sinceIso: string): 
   return count ?? 0;
 }
 
-/** The day's progress is kept with the daily-task counters, so every device shows the same. */
-const SPELLING_COUNTER_KEY = "ielts_spelling";
-
-/** Round questions answered on `date` (SPELLING_DAY_DONE = the day is finished). */
-export async function readSpellingProgress(userId: string, date: string): Promise<number> {
+/** The words answered since `sinceIso`: how many right, and the ones spelt wrong. */
+export async function spellingResultsSince(
+  userId: string,
+  sinceIso: string,
+): Promise<{ right: number; missed: string[] }> {
   const { data, error } = await db()
-    .from("daily_task_counters")
-    .select("value")
+    .from("ielts_spelling_words")
+    .select("word,streak")
     .eq("user_id", userId)
-    .eq("counter_date", date)
-    .eq("counter_key", SPELLING_COUNTER_KEY)
-    .maybeSingle();
+    .neq("source", "common")
+    .gte("last_at", sinceIso)
+    .order("last_at", { ascending: true });
   if (error) throw error;
-  return (data?.value as number | undefined) ?? 0;
+  const rows = (data ?? []) as { word: string; streak: number }[];
+  const missed = rows.filter((r) => r.streak === 0).map((r) => r.word);
+  return { right: rows.length - missed.length, missed };
 }
 
-/** Only ever goes up. */
-export async function saveSpellingProgress(userId: string, date: string, progress: number): Promise<void> {
-  const { error } = await db().rpc("set_daily_task_counter_max", {
-    p_user_id: userId,
-    p_date: date,
-    p_key: SPELLING_COUNTER_KEY,
-    p_value: progress,
-  });
+/** The day's progress is kept with the daily-task counters, so every device shows the same. */
+const SPELLING_COUNTER_KEY = "ielts_spelling";
+/** How many of the round questions answered were right. */
+const SPELLING_RIGHT_KEY = "ielts_spelling_right";
+
+/** Round questions answered on `date` (SPELLING_DAY_DONE = the day is finished), and how many were right. */
+export async function readSpellingProgress(userId: string, date: string): Promise<{ progress: number; right: number }> {
+  const { data, error } = await db()
+    .from("daily_task_counters")
+    .select("counter_key,value")
+    .eq("user_id", userId)
+    .eq("counter_date", date)
+    .in("counter_key", [SPELLING_COUNTER_KEY, SPELLING_RIGHT_KEY]);
   if (error) throw error;
+  const rows = (data ?? []) as { counter_key: string; value: number }[];
+  const read = (key: string) => rows.find((r) => r.counter_key === key)?.value ?? 0;
+  return { progress: read(SPELLING_COUNTER_KEY), right: read(SPELLING_RIGHT_KEY) };
+}
+
+/** Both only ever go up. */
+export async function saveSpellingProgress(
+  userId: string,
+  date: string,
+  progress: number,
+  right: number,
+): Promise<void> {
+  const raise = (key: string, value: number) =>
+    db().rpc("set_daily_task_counter_max", { p_user_id: userId, p_date: date, p_key: key, p_value: value });
+  const saved = await Promise.all([
+    raise(SPELLING_COUNTER_KEY, progress),
+    ...(right > 0 ? [raise(SPELLING_RIGHT_KEY, right)] : []),
+  ]);
+  for (const { error } of saved) if (error) throw error;
 }
 
 export async function countDueSpelling(userId: string): Promise<number> {

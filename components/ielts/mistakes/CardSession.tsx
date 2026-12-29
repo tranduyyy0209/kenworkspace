@@ -17,11 +17,14 @@ import {
   btnSecondary,
   labelClass,
 } from "@/components/ielts/mistakes/mistake-ui";
+import { countBefore, type DayResults } from "@/components/ielts/mistakes/day-results";
 import { useMistakesT } from "@/components/ielts/mistakes/mistakes-i18n";
 
 type Props = {
   /** Due cards, in review order (paraphrase cards only). */
   cards: IeltsParaphraseCard[];
+  /** Today's earlier answers: the count and the result go on from there. */
+  before: DayResults<IeltsParaphraseCard>;
   /** Every paraphrase card: wrong answers come from here when a card has no distractors yet. */
   allCards: IeltsParaphraseCard[];
   onReview: (id: string, review: "remember" | "forget") => Promise<unknown>;
@@ -110,7 +113,7 @@ function buildOptions(card: IeltsParaphraseCard, all: IeltsParaphraseCard[], qui
   return shuffle([right, ...wrong]);
 }
 
-export function CardSession({ cards, allCards, onReview, onEdit, onDelete, onCardsUpdated, onClose }: Props) {
+export function CardSession({ cards, before, allCards, onReview, onEdit, onDelete, onCardsUpdated, onClose }: Props) {
   const { t, errorText } = useMistakesT();
   const [queue, setQueue] = useState(() => cards.slice(0, CARD_DAILY_LIMIT));
   const [index, setIndex] = useState(0);
@@ -121,8 +124,9 @@ export function CardSession({ cards, allCards, onReview, onEdit, onDelete, onCar
   /** The sentences before and after the marked one. */
   const [showAround, setShowAround] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [tally, setTally] = useState({ right: 0, wrong: 0 });
-  const [missed, setMissed] = useState<IeltsParaphraseCard[]>([]);
+  const [tally, setTally] = useState({ right: before.right, wrong: before.missed.length });
+  const [doneBefore] = useState(() => countBefore(before));
+  const [missed, setMissed] = useState<IeltsParaphraseCard[]>(before.missed);
   const [editing, setEditing] = useState<{ front: string; back: string; meaning: string } | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   /** The question is fixed per card once shown, so nothing changes under the cursor. */
@@ -329,7 +333,7 @@ export function CardSession({ cards, allCards, onReview, onEdit, onDelete, onCar
   ) : null;
 
   return (
-    <ModalShell title={`${t("cardSessionTitle")} · ${index + 1}/${queue.length}`} onClose={onClose} footer={footer}>
+    <ModalShell title={`${t("cardSessionTitle")} · ${doneBefore + index + 1}/${doneBefore + queue.length}`} onClose={onClose} footer={footer}>
       {editing ? (
         <div className="space-y-3">
           <div>

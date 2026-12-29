@@ -1,3 +1,4 @@
+import type { OptionNote } from "@/lib/ielts-mistakes/option-notes";
 import type { SentenceContext } from "@/lib/ielts-mistakes/sentence-context";
 import type { CardQuiz } from "@/lib/ielts-mistakes/card-quiz";
 import type { PassageFocus } from "@/lib/ielts-mistakes/passage-focus";
@@ -31,6 +32,8 @@ export type RedoQuestion = {
   focus?: PassageFocus | null;
   /** Listening: candidate audio URLs (first that loads wins) and the clip around the answer. */
   audio: { urls: string[]; startSec: number; endSec: number | null; approx: boolean } | null;
+  /** Why the other answers are wrong; empty or missing when not written for this question. */
+  optionNotes?: OptionNote[];
   /** The full test page, opened at this part. */
   openHref: string;
 };

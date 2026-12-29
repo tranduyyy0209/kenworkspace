@@ -1,64 +1,69 @@
 "use client";
 
 import { fetchKokoroTtsUrl, kokoroTtsSupported, probeLocalKokoro } from "@/lib/kokoro-tts-client";
-import { googleSpeechUrl } from "@/components/ielts/mistakes/speak";
+import { googleSpeechUrl, type GoogleAccent } from "@/components/ielts/mistakes/speak";
 
-/**
- * One spoken piece and the silence after it. `letterPauseMs`: a spelt name or
- * number read in one go (Kokoro says letters clearly only in a row), with every
- * short pause inside it stretched to this length, as slow as the recordings.
- */
-export type DialogueSegment = { text: string; voice: string; pauseAfterMs: number; letterPauseMs?: number };
+/** One spoken piece, its speaker in each voice maker, and the silence after it. */
+export type DialogueSegment = { text: string; accent: GoogleAccent; kokoroVoice: string; pauseAfterMs: number };
+export type DialogueAudio = { url: string; duration: number };
 
 const SAMPLE_RATE = 24_000;
-/** Below this level a sample counts as silence (clip edges are trimmed). */
-const SILENCE = 0.006;
-/** Kept either side of the speech when trimming, so words do not clip. */
-const EDGE_SEC = 0.04;
+/** One loudness step. */
+const FRAME = 120;
+/** Quieter than this share of a clip's loudest part is silence. */
+const SILENCE = 0.02;
+/** From this share on, the ear counts it as part of the letter: pauses run between these points. */
+const AUDIBLE = 0.05;
+/** Kept around the speech, so a soft start or end (F, S, T) is not cut. */
+const LEAD = Math.round(0.03 * SAMPLE_RATE);
+const TAIL = Math.round(0.07 * SAMPLE_RATE);
+const FADE_IN = Math.round(0.008 * SAMPLE_RATE);
+const FADE_OUT = Math.round(0.03 * SAMPLE_RATE);
+/** Silence before the first word: wireless headphones swallow the start of a sound. */
+const LEAD_IN = Math.round(0.35 * SAMPLE_RATE);
+/** Every clip is brought to about this loudness, so no letter is fainter than the next. */
+const LOUDNESS = 0.2;
 
-async function clipUrl(text: string, voice: string, rate: number): Promise<string> {
-  if (kokoroTtsSupported() && (await probeLocalKokoro())) {
-    try {
-      return await fetchKokoroTtsUrl(text, voice, rate);
-    } catch {
-      /* fall through to the free Google voice */
-    }
+/**
+ * Every piece from the same voice maker, or voice and pace would change in the middle
+ * of a dialogue. Google first: Kokoro slurs letters read alone (E, R, T).
+ */
+async function clipUrls(segments: DialogueSegment[]): Promise<string[]> {
+  const google = (s: DialogueSegment) =>
+    googleSpeechUrl(s.text, s.accent).catch(() => googleSpeechUrl(s.text, s.accent));
+  try {
+    return await Promise.all(segments.map(google));
+  } catch (e) {
+    if (!kokoroTtsSupported() || !(await probeLocalKokoro())) throw e;
+    return Promise.all(segments.map((s) => fetchKokoroTtsUrl(s.text, s.kokoroVoice)));
   }
-  return googleSpeechUrl(text);
 }
 
-function trimSilence(data: Float32Array): Float32Array {
-  let start = 0;
-  let end = data.length - 1;
-  while (start < end && Math.abs(data[start]!) < SILENCE) start++;
-  while (end > start && Math.abs(data[end]!) < SILENCE) end--;
-  const pad = Math.round(EDGE_SEC * SAMPLE_RATE);
-  return data.subarray(Math.max(0, start - pad), Math.min(data.length, end + pad + 1));
-}
+type Clip = { data: Float32Array; audibleStart: number; audibleEnd: number };
 
-/** Pauses inside a clip of at least this long are the gaps between letters. */
-const MIN_GAP_SEC = 0.09;
-
-function stretchPauses(data: Float32Array, pauseMs: number): Float32Array {
-  const minGap = Math.round(MIN_GAP_SEC * SAMPLE_RATE);
-  const target = Math.round((pauseMs / 1000) * SAMPLE_RATE);
-  const pieces: Float32Array[] = [];
-  let i = 0;
-  while (i < data.length) {
-    const quiet = Math.abs(data[i]!) < SILENCE;
-    let j = i;
-    while (j < data.length && (Math.abs(data[j]!) < SILENCE) === quiet) j++;
-    const inner = i > 0 && j < data.length;
-    pieces.push(quiet && inner && j - i >= minGap && j - i < target ? new Float32Array(target) : data.subarray(i, j));
-    i = j;
+/** The speech alone: silent edges off, soft edges, even loudness; and where it is heard. */
+function cleanClip(raw: Float32Array): Clip {
+  const loud: number[] = [];
+  for (let at = 0; at < raw.length; at += FRAME) {
+    const frame = raw.subarray(at, at + FRAME);
+    loud.push(Math.sqrt(frame.reduce((sum, x) => sum + x * x, 0) / frame.length));
   }
-  const out = new Float32Array(pieces.reduce((n, p) => n + p.length, 0));
-  let at = 0;
-  for (const p of pieces) {
-    out.set(p, at);
-    at += p.length;
+  const peak = loud.reduce((m, x) => Math.max(m, x), 0);
+  if (!peak) throw new Error("silent_clip");
+  const span = (share: number) => {
+    const heard = (x: number) => x >= peak * share;
+    return [loud.findIndex(heard) * FRAME, (loud.findLastIndex(heard) + 1) * FRAME] as const;
+  };
+  const [first, last] = span(SILENCE);
+  const [audibleStart, audibleEnd] = span(AUDIBLE);
+  const from = Math.max(0, first - LEAD);
+  const data = raw.slice(from, Math.min(raw.length, last + TAIL));
+  const top = data.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+  const gain = Math.min(LOUDNESS / peak, 0.97 / top);
+  for (let i = 0; i < data.length; i++) {
+    data[i]! *= gain * Math.min(1, i / FADE_IN, (data.length - 1 - i) / FADE_OUT);
   }
-  return out;
+  return { data, audibleStart: audibleStart - from, audibleEnd: audibleEnd - from };
 }
 
 function encodeWav(samples: Float32Array): Blob {
@@ -85,39 +90,37 @@ function encodeWav(samples: Float32Array): Blob {
   return new Blob([buf], { type: "audio/wav" });
 }
 
-const built = new Map<string, Promise<{ url: string; duration: number }>>();
+const built = new Map<string, Promise<DialogueAudio>>();
 
 /**
- * The whole dialogue as one audio file (so it can be sought): every piece made
- * by Kokoro (else the Google voice), its silent edges trimmed, joined with the
- * given pauses. Pieces are asked for all at once; the server makes them in order.
+ * The whole dialogue as one audio file (so it can be sought): the cleaned pieces
+ * joined with the given pauses.
  */
-export function buildDialogueAudio(
-  segments: DialogueSegment[],
-  rate: number,
-): Promise<{ url: string; duration: number }> {
-  const key = `${rate}|${segments.map((s) => `${s.voice}:${s.text}:${s.pauseAfterMs}:${s.letterPauseMs ?? 0}`).join("|")}`;
+export function buildDialogueAudio(segments: DialogueSegment[]): Promise<DialogueAudio> {
+  const key = segments.map((s) => `${s.accent}:${s.kokoroVoice}:${s.text}:${s.pauseAfterMs}`).join("|");
   const hit = built.get(key);
   if (hit) return hit;
   const job = (async () => {
+    const urls = await clipUrls(segments);
     const ctx = new OfflineAudioContext(1, SAMPLE_RATE, SAMPLE_RATE);
-    const decoded = await Promise.all(
-      segments.map(async (s) => {
-        const url = await clipUrl(s.text, s.voice, rate);
-        const bytes = await (await fetch(url)).arrayBuffer();
-        const audio = await ctx.decodeAudioData(bytes);
-        const trimmed = trimSilence(audio.getChannelData(0));
-        return s.letterPauseMs ? stretchPauses(trimmed, s.letterPauseMs) : trimmed;
+    const clips = await Promise.all(
+      urls.map(async (url) => {
+        const audio = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
+        return cleanClip(audio.getChannelData(0));
       }),
     );
-    const pauses = segments.map((s) => Math.round((s.pauseAfterMs / 1000) * SAMPLE_RATE));
-    const total = decoded.reduce((n, d, i) => n + d.length + (i < decoded.length - 1 ? pauses[i]! : 0), 0);
-    const out = new Float32Array(total);
-    let at = 0;
-    decoded.forEach((d, i) => {
-      out.set(d, at);
-      at += d.length + (i < decoded.length - 1 ? pauses[i]! : 0);
+    const starts: number[] = [];
+    let heardUntil = 0;
+    clips.forEach((clip, i) => {
+      const pause = i ? Math.round((segments[i - 1]!.pauseAfterMs / 1000) * SAMPLE_RATE) : LEAD_IN;
+      const start = Math.max(0, heardUntil + pause - clip.audibleStart);
+      starts.push(start);
+      heardUntil = start + clip.audibleEnd;
     });
+    const total = clips.reduce((n, clip, i) => Math.max(n, starts[i]! + clip.data.length), 0);
+    const out = new Float32Array(total);
+    // Added, not set: a fading end may reach into the soft start of the next piece.
+    clips.forEach((clip, i) => clip.data.forEach((x, k) => (out[starts[i]! + k]! += x)));
     return { url: URL.createObjectURL(encodeWav(out)), duration: total / SAMPLE_RATE };
   })();
   job.catch(() => built.delete(key));

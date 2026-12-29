@@ -11,6 +11,7 @@ import {
   type DiaryMistake,
 } from "@/lib/diary-mistakes/shared";
 import { AutoTextarea, ModalShell, btnPrimary, btnSecondary } from "@/components/ielts/mistakes/mistake-ui";
+import { countBefore, type DayResults } from "@/components/ielts/mistakes/day-results";
 import { useMistakesT } from "@/components/ielts/mistakes/mistakes-i18n";
 
 /**
@@ -43,15 +44,15 @@ function DiarySentence({ item, fixed }: { item: DiaryMistake; fixed: string }) {
 
 export function DiaryMistakeSession({
   items,
-  doneBefore,
+  before,
   onRecord,
   onJudge,
   onClose,
 }: {
   /** Today's sentences, in order. */
   items: DiaryMistake[];
-  /** Sentences already done today: the count goes on from there. */
-  doneBefore: number;
+  /** Today's earlier answers: the count and the result go on from there. */
+  before: DayResults<DiaryMistake>;
   onRecord: (id: string, correct: boolean, answer?: string) => Promise<void>;
   /** Asks the AI about a wording that is not one of the known answers. */
   onJudge: (id: string, answer: string) => Promise<{ correct: boolean; why: string }>;
@@ -60,6 +61,7 @@ export function DiaryMistakeSession({
   const { t, errorText } = useMistakesT();
   // Fixed when the session opens: the list behind it changes with every answer.
   const [queue] = useState(items);
+  const [doneBefore] = useState(() => countBefore(before));
   const [index, setIndex] = useState(0);
   const [step, setStep] = useState<Step>("ask");
   /** 0 none · 1 what is wrong · 2 the first letters too. */
@@ -74,8 +76,8 @@ export function DiaryMistakeSession({
   /** The AI could not be reached: the answer was only compared with the known ones. */
   const [unchecked, setUnchecked] = useState(false);
   const [retypeOff, setRetypeOff] = useState(false);
-  const [missed, setMissed] = useState<DiaryMistake[]>([]);
-  const [rightCount, setRightCount] = useState(0);
+  const [missed, setMissed] = useState<DiaryMistake[]>(before.missed);
+  const [rightCount, setRightCount] = useState(before.right);
   const inputRef = useRef<HTMLDivElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const item = queue[index] ?? null;

@@ -109,13 +109,16 @@ export function HighlightableSegment({ id, children, as = "span", className = ""
         const b = bps[i + 1];
         if (a >= b)
             continue;
-        const sub = plainText.slice(a, b);
-        if (!sub)
+        const whole = plainText.slice(a, b);
+        if (!whole)
             continue;
+        const h = highlightCovering(a, b, segmentHighlights);
+        // Spaces at its ends stay outside a highlight: its box would swallow them and join two words.
+        const sub = h && whole.trim() ? whole.trim() : whole;
+        const from = whole.indexOf(sub);
         let inner: ReactNode = sub;
         if (intervalInsideItalic(a, b, italics))
             inner = <em className="italic">{sub}</em>;
-        const h = highlightCovering(a, b, segmentHighlights);
         if (evidence && evidence.start <= a && b <= evidence.end) {
             // Under a highlight only the line stays, so both can be seen.
             inner = (<mark ref={a === evidence.start ? evidence.ref : undefined} className={h
@@ -153,7 +156,7 @@ export function HighlightableSegment({ id, children, as = "span", className = ""
             </Tooltip>);
             }
         }
-        parts.push(<Fragment key={`${a}-${b}`}>{inner}</Fragment>);
+        parts.push(<Fragment key={`${a}-${b}`}>{whole.slice(0, from)}{inner}{whole.slice(from + sub.length)}</Fragment>);
     }
     return (<Tag data-segment-id={id} className={baseClass}>
       {parts}

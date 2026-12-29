@@ -144,8 +144,8 @@ export type Part1Drill = {
   kind: "name" | "street" | "phone" | "date" | "postcode" | "price" | "ending";
   /** "ending": the sentence with its gap ("____"), shown while listening. */
   question?: string;
-  /** The short dialogue, one clip per line. Spelt letters are written "H... A..."
-   *  so the voice reads them one by one with a pause (checked with Whisper). */
+  /** The short dialogue, one clip per line. Spelt letters are written "H... A...":
+   *  each part between the dots is read on its own, with an even pause. */
   lines: DrillLine[];
   /** The answer as it should be written. */
   answer: string;
@@ -182,7 +182,7 @@ const CONFUSABLE: Record<string, string> = { M: "N", N: "M", B: "P", P: "B", D: 
 const NATO: Record<string, string> = {
   A: "Alpha", B: "Bravo", C: "Charlie", D: "Delta", E: "Echo", F: "Foxtrot", G: "Golf", H: "Hotel",
   J: "Juliet", K: "Kilo", L: "Lima", M: "Mike", N: "November", P: "Papa", R: "Romeo", S: "Sierra",
-  T: "Tango", W: "Whiskey", Y: "Yankee",
+  T: "Tango", V: "Victor", W: "Whiskey", Y: "Yankee",
 };
 
 const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
@@ -226,6 +226,26 @@ function phoneNumber(): string {
   return digits;
 }
 
+const PLACES = ["first", "second", "third", "fourth"];
+
+/**
+ * The staff member mishears one letter and says which one, so the correction is
+ * clear. Null when no easily named letter (the first four, the last) can be misheard.
+ */
+function misheardLetter(letters: string): DrillLine[] | null {
+  const options = [...letters].flatMap((real, i) => {
+    const place = i === letters.length - 1 ? "last" : PLACES[i];
+    const wrong = CONFUSABLE[real];
+    return place && wrong ? [{ real, wrong, place }] : [];
+  });
+  if (!options.length) return null;
+  const { real, wrong, place } = pick(options);
+  return [
+    staff(`Is the ${place} letter ${wrong}, for ${NATO[wrong]}?`),
+    caller(`No, it's ${real}, for ${NATO[real]}.`),
+  ];
+}
+
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 const staff = (text: string): DrillLine => ({ who: "staff", text });
 const caller = (text: string): DrillLine => ({ who: "caller", text });
@@ -236,22 +256,18 @@ function nameDrill(): Part1Drill {
   const lines: DrillLine[] = [staff("Could I have your surname, please?")];
   let trap = true;
   const roll = Math.random();
-  const confusableAt = tokens.findIndex((t, i) => i > 0 && CONFUSABLE[t]);
+  const misheard = misheardLetter(surname.toUpperCase());
   if (roll < 0.25) {
     // Gives an old name first.
     const old = pick(SURNAMES.filter((x) => x !== surname));
     lines.push(caller(`Yes, it's ${old}. Oh, sorry, that's my maiden name. It's ${surname} now.`));
     lines.push(staff("And how do you spell that?"));
     lines.push(caller(spell(tokens)));
-  } else if (roll < 0.5 && confusableAt > 0) {
-    // Mishears a letter, corrected with the alphabet word.
-    const real = tokens[confusableAt]!;
-    const wrong = CONFUSABLE[real]!;
+  } else if (roll < 0.5 && misheard) {
     lines.push(caller(`It's ${surname}.`));
     lines.push(staff("Could you spell that for me?"));
     lines.push(caller(spell(tokens)));
-    lines.push(staff(`Was that ${wrong} for ${NATO[wrong] ?? wrong}?`));
-    lines.push(caller(`No, ${real}, ${NATO[real] ? `${real} for ${NATO[real]}` : `as in ${real}`}.`));
+    lines.push(...misheard);
   } else if (roll < 0.7 && tokens.some((t) => t.startsWith("double"))) {
     const dbl = tokens.find((t) => t.startsWith("double"))!.slice(-1);
     lines.push(caller(`It's ${surname}.`));
@@ -335,16 +351,10 @@ function postcodeDrill(): Part1Drill {
   const code = `${pick([...L])}${pick([...L])}${int(1, 19)} ${int(1, 9)}${pick([...L])}${pick([...L])}`;
   const chars = code.replace(/\s/g, "").split("");
   const said = chars.map((c) => (/\d/.test(c) ? DIGIT_WORD[Number(c)]! : c)).join("... ");
-  const lines: DrillLine[] = [staff("And the postcode?"), caller(`It's ${said}.`)];
-  const letters = chars.map((c, i) => [c, i] as const).filter(([c]) => CONFUSABLE[c] && NATO[c]);
-  const trap = letters.length > 0 && chance(0.6);
-  if (trap) {
-    const [real] = pick(letters);
-    const wrong = CONFUSABLE[real]!;
-    lines.push(staff(`Was that ${wrong} for ${NATO[wrong] ?? wrong}?`));
-    lines.push(caller(`No, ${real} for ${NATO[real]}.`));
-  }
-  return { kind: "postcode", lines, answer: code, accept: [code], trap };
+  const lines: DrillLine[] = [staff("And the postcode?"), caller(`${said}.`)];
+  const misheard = chance(0.6) ? misheardLetter(chars.filter((c) => /[A-Z]/.test(c)).join("")) : null;
+  if (misheard) lines.push(...misheard);
+  return { kind: "postcode", lines, answer: code, accept: [code], trap: misheard !== null };
 }
 
 function priceDrill(): Part1Drill {

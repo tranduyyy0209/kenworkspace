@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireUser, apiError } from "@/lib/ielts-mistakes/db.server";
+import { optionNotesFor } from "@/lib/ielts-mistakes/option-notes";
 import { buildRedoQuestion } from "@/lib/ielts-mistakes/question-context.server";
 
 export const runtime = "nodejs";
@@ -48,7 +49,9 @@ export async function GET(req: Request) {
     if (questions.length === 0) {
       return apiError("no_answer_key", 404);
     }
-    return NextResponse.json({ questions });
+    return NextResponse.json({
+      questions: questions.map((q) => ({ ...q, optionNotes: optionNotesFor(q) })),
+    });
   } catch (e) {
     console.error("[ielts-mistakes] question", e);
     return apiError("question_load_failed", 500);

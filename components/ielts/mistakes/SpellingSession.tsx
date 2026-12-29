@@ -15,9 +15,10 @@ import {
   type SpellingTrap,
 } from "@/lib/ielts-mistakes/spelling";
 import { dialogueVoices, speakEnglish, stopSpeaking } from "@/components/ielts/mistakes/speak";
-import { buildDialogueAudio, type DialogueSegment } from "@/components/ielts/mistakes/dialogue-audio";
+import { buildDialogueAudio, type DialogueAudio, type DialogueSegment } from "@/components/ielts/mistakes/dialogue-audio";
 import { ClipAudioPlayer } from "@/components/ielts/mistakes/ClipAudioPlayer";
 import { ModalShell, btnPrimary, inputClass } from "@/components/ielts/mistakes/mistake-ui";
+import { countBefore, type DayResults } from "@/components/ielts/mistakes/day-results";
 import { useMistakesT } from "@/components/ielts/mistakes/mistakes-i18n";
 
 /**
@@ -26,6 +27,7 @@ import { useMistakesT } from "@/components/ielts/mistakes/mistakes-i18n";
  */
 export function SpellingSession({
   answered,
+  rightBefore,
   wordsLeft,
   onAnswered,
   onWordsDone,
@@ -33,8 +35,11 @@ export function SpellingSession({
 }: {
   /** Round questions already answered today: the round goes on from there, or straight to the words. */
   answered: number;
+  /** How many of those were right. */
+  rightBefore: number;
   wordsLeft: number;
-  onAnswered: (n: number) => void;
+  /** Questions answered, and how many of them right, today. */
+  onAnswered: (n: number, right: number) => void;
   onWordsDone: () => void;
   onClose: () => void;
 }) {
@@ -48,6 +53,7 @@ export function SpellingSession({
       ) : (
         <DrillRound
           start={answered}
+          startRight={rightBefore}
           onAnswered={onAnswered}
           onNext={wordsLeft > 0 ? () => setStep("words") : null}
           onClose={onClose}
@@ -102,15 +108,25 @@ function WordsRound({
   const [text, setText] = useState("");
   const [result, setResult] = useState<boolean | null>(null);
   const [wrong, setWrong] = useState<string[]>([]);
+  /** Words answered earlier today: the count and the result go on from there. */
+  const [doneBefore, setDoneBefore] = useState(0);
   const item = items?.[index] ?? null;
+  const total = doneBefore + (items?.length ?? 0);
   const inputRef = useFocusOnChange(item?.id);
 
   useEffect(() => {
     let cancelled = false;
-    void authFetch(`/api/ielts-mistakes/spelling?limit=${limit}`)
+    const since = new Date();
+    since.setHours(0, 0, 0, 0);
+    void authFetch(`/api/ielts-mistakes/spelling?limit=${limit}&since=${encodeURIComponent(since.toISOString())}`)
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
-      .then((data: { items: SpellingItem[] }) => {
-        if (!cancelled) setItems(data.items);
+      .then((data: { items: SpellingItem[]; before?: DayResults<string> }) => {
+        if (cancelled) return;
+        if (data.before) {
+          setDoneBefore(countBefore(data.before));
+          setWrong(data.before.missed);
+        }
+        setItems(data.items);
       })
       .catch(() => {
         if (!cancelled) setFailed(true);
@@ -137,8 +153,8 @@ function WordsRound({
     return (
       <div className="py-6 text-center">
         <p className="text-lg font-bold text-zinc-900 dark:text-zinc-50">
-          {items.length
-            ? t("spellingScore", { right: items.length - wrong.length, total: items.length })
+          {total
+            ? t("spellingScore", { right: total - wrong.length, total })
             : t("spellingNoneDue")}
         </p>
         {wrong.length ? (
@@ -146,7 +162,7 @@ function WordsRound({
             {t("spellingNeedsWork")}
             <span className="font-semibold">{wrong.join(", ")}</span>
           </p>
-        ) : items.length ? (
+        ) : total ? (
           <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">{t("spellingPerfect")}</p>
         ) : null}
         <p className="mx-auto mt-3 max-w-sm text-xs text-zinc-500 dark:text-zinc-400">{t("spellingSrsHint")}</p>
@@ -183,8 +199,8 @@ function WordsRound({
   return (
     <div className="space-y-4">
       <RoundHeader
-        index={index}
-        total={items.length}
+        index={doneBefore + index}
+        total={total}
         label={item.label}
       />
 
@@ -290,19 +306,19 @@ function fmtTime(sec: number): string {
 
 /**
  * The drill's dialogue as one seekable clip: play / pause, a seek bar, −/+ 5 s
- * and the speed. Plays by itself once ready; a new speed remakes it.
+ * and the speed. Plays by itself once ready.
  */
 function DialoguePlayer({
   build,
   speed,
   onSpeed,
 }: {
-  build: () => Promise<{ url: string; duration: number }>;
+  build: () => Promise<DialogueAudio>;
   speed: number;
   onSpeed: (v: number) => void;
 }) {
   const audioRef = useRef<HTMLAudioElement>(null);
-  const [src, setSrc] = useState<{ url: string; duration: number } | null>(null);
+  const [src, setSrc] = useState<DialogueAudio | null>(null);
   const [failed, setFailed] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
@@ -327,7 +343,14 @@ function DialoguePlayer({
     return () => {
       cancelled = true;
     };
-  }, [speed]);
+  }, []);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!src || !audio) return;
+    audio.defaultPlaybackRate = speed;
+    audio.playbackRate = speed;
+  }, [src, speed]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -435,11 +458,12 @@ function DialoguePlayer({
     </div>
   );
 }
-const SPEECH_SPEED_KEY = "ielts-spelling-speed";
+/** "-2": speeds saved for the earlier, faster voice no longer fit. */
+const SPEECH_SPEED_KEY = "ielts-spelling-speed-2";
 
 /** The voice speed chosen in the dropdown, kept between visits. */
 function useSpeechSpeed(): [number, (v: number) => void] {
-  const [speed, setSpeed] = useState(0.9);
+  const [speed, setSpeed] = useState(1);
   useEffect(() => {
     const saved = Number(window.localStorage.getItem(SPEECH_SPEED_KEY));
     if ((SPEECH_SPEEDS as readonly number[]).includes(saved)) setSpeed(saved);
@@ -686,46 +710,50 @@ function DiffView({ word, wrote }: { word: string; wrote: string }) {
   );
 }
 
-/** Pause between spelt letters / digit groups, and between turns (at speed 1). */
-const LETTER_PAUSE_MS = 500;
-const TURN_PAUSE_MS = 650;
+/** Pauses between spelt letters, between the groups of a phone number, between turns. */
+const LETTER_PAUSE_MS = 420;
+const GROUP_PAUSE_MS = 600;
+const TURN_PAUSE_MS = 850;
 
 /**
- * The drill as pieces to join, each turn in its speaker's voice. A spelt name,
- * postcode or number ("H... A... double R...") is read in one go and its pauses
- * stretched, so letters are clear and as slow as in the recordings.
+ * The drill as pieces to join, each turn in its speaker's voice. Every spelt letter
+ * is its own piece: read in one go, the voice runs letters together unevenly.
  */
-function drillSegments(drill: Part1Drill, speed: number): DialogueSegment[] {
+function drillSegments(drill: Part1Drill): DialogueSegment[] {
   const { main, other } = dialogueVoices();
-  const slow = (ms: number) => Math.round(ms / speed);
-  return drill.lines.map((line, li) => ({
-    text: line.text,
-    voice: line.who === "caller" ? main : other,
-    pauseAfterMs: li < drill.lines.length - 1 ? slow(TURN_PAUSE_MS) : 0,
-    ...(line.text.split("... ").length >= 3 ? { letterPauseMs: slow(LETTER_PAUSE_MS) } : {}),
-  }));
+  return drill.lines.flatMap((line) => {
+    const parts = line.text.split("... ");
+    const pause = drill.kind === "phone" ? GROUP_PAUSE_MS : LETTER_PAUSE_MS;
+    return parts.map((part, i) => ({
+      text: /[.?!]$/.test(part) ? part : `${part}.`,
+      accent: line.who === "caller" ? ("en-GB" as const) : ("en-AU" as const),
+      kokoroVoice: line.who === "caller" ? main : other,
+      pauseAfterMs: i < parts.length - 1 ? pause : TURN_PAUSE_MS,
+    }));
+  });
 }
 
 function DrillRound({
   start,
+  startRight,
   onAnswered,
   onNext,
   onClose,
 }: {
   /** Answered earlier today. */
   start: number;
-  onAnswered: (n: number) => void;
+  startRight: number;
+  onAnswered: (n: number, right: number) => void;
   /** Goes on to today's words; null when there are none. */
   onNext: (() => void) | null;
   onClose: () => void;
 }) {
   const { t } = useMistakesT();
   const [drills] = useState<Part1Drill[]>(makePart1Round);
-  const [first] = useState(start);
-  const [index, setIndex] = useState(first);
+  const [index, setIndex] = useState(start);
   const [text, setText] = useState("");
   const [result, setResult] = useState<boolean | null>(null);
-  const [right, setRight] = useState(0);
+  const [right, setRight] = useState(startRight);
   const drill = drills[index] ?? null;
   const inputRef = useFocusOnChange(`${index}-${drills.length}-${drills[0]?.answer}`);
 
@@ -733,15 +761,15 @@ function DrillRound({
   // Make the next drill's audio while this one is being answered.
   const upcoming = drills[index + 1];
   useEffect(() => {
-    if (upcoming) void buildDialogueAudio(drillSegments(upcoming, speed), speed).catch(() => undefined);
-  }, [upcoming, speed]);
+    if (upcoming) void buildDialogueAudio(drillSegments(upcoming)).catch(() => undefined);
+  }, [upcoming]);
 
 
   if (!drill) {
     return (
       <div className="py-6 text-center">
         <p className="text-lg font-bold text-zinc-900 dark:text-zinc-50">
-          {t("spellingScore", { right, total: drills.length - first })}
+          {t("spellingScore", { right, total: drills.length })}
         </p>
         <div className="mt-5 flex justify-center gap-2">
           <button type="button" className={btnPrimary} onClick={onNext ?? onClose}>
@@ -756,8 +784,9 @@ function DrillRound({
     if (result !== null || !text.trim()) return;
     const ok = part1Correct(drill, text);
     setResult(ok);
-    onAnswered(index + 1);
-    if (ok) setRight((r) => r + 1);
+    const rightNow = right + (ok ? 1 : 0);
+    setRight(rightNow);
+    onAnswered(index + 1, rightNow);
   };
   const next = () => {
     setText("");
@@ -773,7 +802,7 @@ function DrillRound({
           <QuestionWithGap question={drill.question} answer={result !== null ? drill.answer : null} />
         </p>
       ) : null}
-      <DialoguePlayer key={`${index}-${drill.answer}`} build={() => buildDialogueAudio(drillSegments(drill, speed), speed)} speed={speed} onSpeed={setSpeed} />
+      <DialoguePlayer key={`${index}-${drill.answer}`} build={() => buildDialogueAudio(drillSegments(drill))} speed={speed} onSpeed={setSpeed} />
       <AnswerRow
         inputRef={inputRef}
         value={text}

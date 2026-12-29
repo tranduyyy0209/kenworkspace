@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { Check, ChevronDown, ExternalLink, X } from "lucide-react";
 import { TFNG, YNNG, formatExpected, gradeRedoAnswer, optionLetters, redoAnswerKind } from "@/lib/ielts-mistakes/grade";
 import type { PassageFocus } from "@/lib/ielts-mistakes/passage-focus";
+import type { OptionNote } from "@/lib/ielts-mistakes/option-notes";
 import type { RedoQuestion } from "@/lib/ielts-mistakes/question-types";
 import { HighlightableSegment } from "@/components/ielts/HighlightContext";
 import { ClipAudioPlayer } from "@/components/ielts/mistakes/ClipAudioPlayer";
@@ -227,6 +228,58 @@ function ChoiceButton({
   );
 }
 
+/** After answering: which other answers are distractors, and why each one is wrong. */
+function OptionNotes({
+  notes,
+  picked,
+  unmentioned,
+}: {
+  notes: OptionNote[];
+  picked: string[];
+  /** Options the text says nothing about for this question. */
+  unmentioned: string[];
+}) {
+  const { t } = useMistakesT();
+  const isPicked = (n: OptionNote) => picked.includes(n.option);
+  const sorted = [...notes].sort((a, b) => Number(isPicked(b)) - Number(isPicked(a)));
+  const letter = "shrink-0 text-sm font-bold text-zinc-700 dark:text-zinc-200";
+  return (
+    <div className="mt-3 rounded-lg border border-zinc-200 px-3 py-2.5 dark:border-zinc-700">
+      <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">{t("otherOptions")}</p>
+      <ul className="mt-2 space-y-2.5">
+        {sorted.map((n) => (
+          <li key={n.option}>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className={letter}>{n.option}</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                  n.tempting
+                    ? "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200"
+                    : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
+                }`}
+              >
+                {t(n.tempting ? "optionTempting" : "optionRuledOut")}
+              </span>
+              {isPicked(n) ? (
+                <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-200">
+                  {t("optionYours")}
+                </span>
+              ) : null}
+            </div>
+            <p className="mt-0.5 text-[13px] leading-relaxed text-zinc-700 dark:text-zinc-200">{n.note}</p>
+          </li>
+        ))}
+        {unmentioned.length ? (
+          <li className="flex flex-wrap items-center gap-1.5">
+            <span className={letter}>{unmentioned.join(", ")}</span>
+            <span className="text-[13px] text-zinc-500 dark:text-zinc-400">{t("optionsNotMentioned")}</span>
+          </li>
+        ) : null}
+      </ul>
+    </div>
+  );
+}
+
 /** Reading, on a large screen: the passage on the left, the question on the right, each scrolling by itself. */
 const COLUMN = "lg:max-h-[calc(92dvh-9.5rem)] lg:min-w-0";
 
@@ -285,6 +338,14 @@ export function RedoQuestionCard({
   };
 
   const choices = kind === "tfng" ? [...TFNG] : kind === "yng" ? [...YNNG] : kind === "letters" ? letters : [];
+
+  const notes = question.optionNotes ?? [];
+  const unmentioned =
+    kind === "letters"
+      ? letters.filter(
+          (l) => !notes.some((n) => n.option === l) && !expectedLetters.some((e) => e.toUpperCase() === l.toUpperCase()),
+        )
+      : [];
 
   const textLabel =
     question.skill === "reading"
@@ -458,6 +519,10 @@ export function RedoQuestionCard({
                 </p>
               ) : null}
             </div>
+          ) : null}
+
+          {result && notes.length > 0 ? (
+            <OptionNotes notes={notes} picked={picked} unmentioned={unmentioned} />
           ) : null}
         </div>
         {after}
