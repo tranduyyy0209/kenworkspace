@@ -2,18 +2,16 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { toast } from "react-toastify";
-import { ArrowUp, Loader2, RotateCcw, Shuffle, Sparkles, SpellCheck, Trash2 } from "lucide-react";
+import { ArrowUp, Loader2, RotateCcw, Shuffle, Sparkles, Trash2 } from "lucide-react";
 import { authFetch } from "@/lib/auth-context";
 import {
-  DIARY_CHAT_REVIEW_MIN_WORDS,
   DIARY_CHAT_TEXT_MAX,
   DIARY_CHAT_TOPIC_MAX,
-  chatWords,
   type DiaryChat,
+  type DiaryChatFix,
   type DiaryChatMessage,
 } from "@/lib/diary-chat/shared";
 import { DIARY_CHAT_TOPICS, pickChatPrompt } from "@/lib/diary-chat/topics";
-import { DIARY_WORD_GOAL } from "@/lib/diary-stats";
 import { DIARY_TOOLBAR_BTN, DIARY_TOOLBAR_ICON_BTN } from "@/lib/diary-toolbar";
 import type { TranslationKey } from "@/lib/i18n";
 
@@ -24,16 +22,18 @@ type RoomProps = {
   dayChats: DiaryChat[];
   onOpen: (id: string | null) => void;
   onChange: (update: (prev: DiaryChat[]) => DiaryChat[]) => void;
-  /** Today's words, diary entry and chats together. */
-  totalWords: number;
+  /** Done was pressed and the chat is being read: nothing may change in it. */
+  locked: boolean;
+  /** A message is on its way (true), then answered or failed (false). */
+  onWaiting: (on: boolean) => void;
   t: T;
 };
 
-type Reply = { chat?: DiaryChat; error?: string };
+type Reply = { chat?: DiaryChat; fixes?: DiaryChatFix[]; error?: string };
 
-async function post(path: string, body: object): Promise<Reply> {
+export async function postDiary(path: string, body: object): Promise<Reply> {
   try {
-    const res = await authFetch(`/api/diary/chat${path}`, {
+    const res = await authFetch(`/api/diary/${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -45,7 +45,7 @@ async function post(path: string, body: object): Promise<Reply> {
   }
 }
 
-function showError(code: string, t: T) {
+export function showDiaryError(code: string, t: T) {
   toast.error(
     t(code === "budget" ? "diaryChatErrorBudget" : code === "conflict" ? "diaryChatErrorConflict" : "diaryChatError"),
   );
@@ -53,9 +53,9 @@ function showError(code: string, t: T) {
 
 /** A new chat about a topic, or opened by their own first message (`text`); null (and a toast) when it failed. */
 export async function startDiaryChat(body: { topic: string } | { text: string }, t: T): Promise<DiaryChat | null> {
-  const { chat, error } = await post("", body);
+  const { chat, error } = await postDiary("chat", body);
   if (chat) return chat;
-  showError(error ?? "ai", t);
+  showDiaryError(error ?? "ai", t);
   return null;
 }
 
@@ -271,24 +271,43 @@ function Composer({
   );
 }
 
+/** What was found by Done. */
+export function DiaryFixes({ fixes, t }: { fixes: DiaryChatFix[]; t: T }) {
+  return (
+    <div className="my-2 flex w-full flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 dark:border-emerald-900/60 dark:bg-emerald-950/30">
+      {fixes.length === 0 ? (
+        <p className="text-sm text-emerald-900 dark:text-emerald-100">{t("diaryChatNoFixes")}</p>
+      ) : (
+        fixes.map((f, i) => (
+          <div key={i} className="text-sm leading-relaxed">
+            <p>
+              <span className="text-red-700 line-through decoration-red-400 dark:text-red-300">{f.wrote}</span>
+              <span className="mx-1.5 text-zinc-400">→</span>
+              <span className="font-semibold text-emerald-800 dark:text-emerald-200">{f.better}</span>
+            </p>
+            {f.why ? <p className="mt-0.5 text-zinc-600 dark:text-zinc-400">{f.why}</p> : null}
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
 // ─── One chat ────────────────────────────────────────────────────────────────
 
-function ChatRoom({ chat, dayChats, onOpen, onChange, totalWords, t }: RoomProps & { chat: DiaryChat }) {
+function ChatRoom({ chat, dayChats, onOpen, onChange, locked, onWaiting, t }: RoomProps & { chat: DiaryChat }) {
   const [text, setText] = useState("");
   /** Sent, not confirmed by the server yet. */
   const [pending, setPending] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
-  const [checking, setChecking] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const boxRef = useRef<HTMLTextAreaElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
 
-  const words = chatWords(chat);
   const review = chat.review;
-  const reviewed = review?.count === chat.messages.length;
   const noReply = !waiting && chat.messages.at(-1)?.role === "user";
-  const busy = waiting || checking || deleting;
+  const busy = waiting || locked || deleting;
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
@@ -304,29 +323,22 @@ function ChatRoom({ chat, dayChats, onOpen, onChange, totalWords, t }: RoomProps
       setPending(message);
     }
     setWaiting(true);
-    const { chat: next, error } = await post(`/${chat.id}`, message ? { text: message } : {});
+    onWaiting(true);
+    const { chat: next, error } = await postDiary(`chat/${chat.id}`, message ? { text: message } : {});
     setWaiting(false);
+    onWaiting(false);
     setPending(null);
     if (next) put(next);
     else if (message) setText((cur) => cur || message);
-    if (error) showError(error, t);
+    if (error) showDiaryError(error, t);
     boxRef.current?.focus();
-  }
-
-  async function check() {
-    if (busy) return;
-    setChecking(true);
-    const { chat: next, error } = await post(`/${chat.id}/review`, {});
-    setChecking(false);
-    if (next) put(next);
-    else showError(error ?? "ai", t);
   }
 
   async function remove() {
     setDeleting(true);
     const res = await authFetch(`/api/diary/chat/${chat.id}`, { method: "DELETE" }).catch(() => null);
     setDeleting(false);
-    if (!res?.ok) return showError("network", t);
+    if (!res?.ok) return showDiaryError("network", t);
     onOpen(null);
     onChange((prev) => prev.filter((c) => c.id !== chat.id));
   }
@@ -342,28 +354,6 @@ function ChatRoom({ chat, dayChats, onOpen, onChange, totalWords, t }: RoomProps
       {m.text}
     </div>
   );
-
-  const reviewCard = review ? (
-    <div
-      key="review"
-      className="my-2 flex w-full flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 dark:border-emerald-900/60 dark:bg-emerald-950/30"
-    >
-      {review.fixes.length === 0 ? (
-        <p className="text-sm text-emerald-900 dark:text-emerald-100">{t("diaryChatNoFixes")}</p>
-      ) : (
-        review.fixes.map((f, i) => (
-          <div key={i} className="text-sm leading-relaxed">
-            <p>
-              <span className="text-red-700 line-through decoration-red-400 dark:text-red-300">{f.wrote}</span>
-              <span className="mx-1.5 text-zinc-400">→</span>
-              <span className="font-semibold text-emerald-800 dark:text-emerald-200">{f.better}</span>
-            </p>
-            {f.why ? <p className="mt-0.5 text-zinc-600 dark:text-zinc-400">{f.why}</p> : null}
-          </div>
-        ))
-      )}
-    </div>
-  ) : null;
 
   return (
     <div className={`${FRAME} flex-1`}>
@@ -392,21 +382,6 @@ function ChatRoom({ chat, dayChats, onOpen, onChange, totalWords, t }: RoomProps
             {chat.topic}
           </h2>
         )}
-        <button
-          type="button"
-          onClick={() => void check()}
-          disabled={busy || reviewed || words < DIARY_CHAT_REVIEW_MIN_WORDS}
-          title={t("diaryChatCheck")}
-          aria-label={t("diaryChatCheck")}
-          className={`${DIARY_TOOLBAR_BTN} disabled:opacity-40 ${
-            totalWords >= DIARY_WORD_GOAL && !reviewed
-              ? "bg-emerald-600 text-white hover:bg-emerald-700"
-              : "border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
-          }`}
-        >
-          {checking ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <SpellCheck className="h-3.5 w-3.5" aria-hidden />}
-          <span className="hidden sm:inline">{t("diaryChatCheck")}</span>
-        </button>
         {confirmDelete ? (
           <>
             <button
@@ -444,7 +419,7 @@ function ChatRoom({ chat, dayChats, onOpen, onChange, totalWords, t }: RoomProps
           {chat.messages.flatMap((m, i) => [
             bubble(m, String(i)),
             // The fixes stay where the chat was checked.
-            ...(review && review.count === i + 1 ? [reviewCard] : []),
+            ...(review && review.count === i + 1 ? [<DiaryFixes key="review" fixes={review.fixes} t={t} />] : []),
           ])}
           {pending ? bubble({ role: "user", text: pending }, "pending", true) : null}
           {waiting ? <TypingDots /> : null}

@@ -17,6 +17,8 @@ export const DIARY_CHAT_TEXT_MAX = 1500;
 export const DIARY_CHAT_MAX_MESSAGES = 200;
 /** Fewer words than this: nothing worth checking yet. */
 export const DIARY_CHAT_REVIEW_MIN_WORDS = 20;
+/** The longest written page sent to be checked. */
+export const DIARY_PAGE_TEXT_MAX = 12_000;
 
 /** English words only: Vietnamese words with accents, numbers alone and emoji do not count. */
 export function countChatWords(text: string): number {

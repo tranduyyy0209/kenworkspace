@@ -5,13 +5,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import {
     CalendarDays,
+    Check,
     ChevronLeft,
     ChevronRight,
     Loader2,
     MessageCircle,
     Pencil,
     PenLine,
-    Sparkles,
     Trash2,
 } from "lucide-react";
 import { AddFlashcardModal } from "@/components/ielts";
@@ -20,10 +20,23 @@ import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import { authFetch } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
-import { DiaryChatRoom, DiaryChatTopicBar } from "@/components/notes/DiaryChatView";
+import {
+    DiaryChatRoom,
+    DiaryChatTopicBar,
+    DiaryFixes,
+    postDiary,
+    showDiaryError,
+} from "@/components/notes/DiaryChatView";
 import { DiaryMotivationPanel } from "@/components/notes/DiaryMotivationPanel";
 import { addCalendarDaysYmd, appLocalDateYmd } from "@/lib/app-timezone";
-import { chatWords, chatWordsOn, type DiaryChat } from "@/lib/diary-chat/shared";
+import {
+    DIARY_CHAT_REVIEW_MIN_WORDS,
+    DIARY_PAGE_TEXT_MAX,
+    chatWords,
+    chatWordsOn,
+    type DiaryChat,
+} from "@/lib/diary-chat/shared";
+import { getDiaryPageReviews, saveDiaryPageReview, type DiaryPageReview } from "@/lib/diary-page-review";
 import type { RichTextEditorHandle } from "@/components/RichTextEditor";
 import {
     diaryEntryListLabel,
@@ -48,7 +61,6 @@ import {
     countDiaryGoalWords,
 } from "@/lib/diary-stats";
 import {
-    DIARY_CHECK_MIN_WORDS,
     diaryCheckWordCount,
     diaryHtmlToCheckText,
 } from "@/lib/diary-check-text";
@@ -182,6 +194,27 @@ function pickNearestDiaryAfterDelete(
     return best.id;
 }
 
+/** What they wrote that day, on the page and in its chats. */
+function dayText(body: string, chats: DiaryChat[]): string {
+    const said = chats.flatMap((c) => c.messages.filter((m) => m.role === "user").map((m) => m.text));
+    return [diaryHtmlToCheckText(body), ...said].filter(Boolean).join("\n");
+}
+
+/** A two-word title from the AI; null when it failed. */
+async function askTitle(text: string, diaryDate: string, locale: "en" | "vi"): Promise<string | null> {
+    try {
+        const res = await authFetch("/api/diary/suggest-title", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: text.slice(0, 6000), diaryDate, locale }),
+        });
+        const { title } = (await res.json()) as { title?: string };
+        return res.ok && title ? title : null;
+    } catch {
+        return null;
+    }
+}
+
 const AUTO_TITLE_MIN_WORDS = 20;
 /** Per visit: each one is a small AI call. */
 const AUTO_TITLE_MAX = 3;
@@ -220,7 +253,12 @@ export function DiaryNotesView() {
     const [diaryListOpen, setDiaryListOpen] = useState(true);
     /** Phone only (< md): the list and the open entry take turns filling the screen (opens on the list). */
     const [mobileEntryOpen, setMobileEntryOpen] = useState(false);
-    const [suggestTitleBusy, setSuggestTitleBusy] = useState(false);
+    /** Done was pressed: the title and the English check are on their way. */
+    const [finishing, setFinishing] = useState(false);
+    const [pageReviews, setPageReviews] = useState<DiaryPageReview[]>([]);
+    const pageFixesRef = useRef<HTMLDivElement | null>(null);
+    /** Chat messages still waiting for a reply. */
+    const [chatsWaiting, setChatsWaiting] = useState(0);
     const diaryCounterSyncRef = useRef<number | null>(null);
     /** What they switched to by hand; otherwise a day with a chat opens on it, any other on the editor. */
     const [pickedView, setPickedView] = useState<{ id: string; view: "write" | "chat" } | null>(null);
@@ -263,35 +301,26 @@ export function DiaryNotesView() {
     persistStateRef.current = { selectedId, title, body };
 
     /** Days already written and still named only by their date get a short title by themselves. */
-    const titleTriedRef = useRef(new Set<string>());
+    const titledRef = useRef(false);
     const titleRecentDays = useCallback(
-        async (list: DiaryEntry[]) => {
+        async (list: DiaryEntry[], allChats: DiaryChat[]) => {
             const today = localDateYmd(new Date());
             const since = addCalendarDaysYmd(today, -14);
+            const chatsOf = (e: DiaryEntry) => allChats.filter((c) => c.date === e.diaryDate);
             const todo = list.filter(
                 (e) =>
                     e.diaryDate &&
                     e.diaryDate < today &&
                     e.diaryDate >= since &&
-                    !titleTriedRef.current.has(e.id) &&
                     isDefaultDiaryTitle(e.title, e.diaryDate, loc) &&
-                    diaryCheckWordCount(e.body) >= AUTO_TITLE_MIN_WORDS,
+                    diaryCheckWordCount(e.body) + chatsOf(e).reduce((n, c) => n + chatWords(c), 0) >=
+                        AUTO_TITLE_MIN_WORDS,
             );
             for (const e of todo.slice(0, AUTO_TITLE_MAX)) {
-                titleTriedRef.current.add(e.id);
                 try {
-                    const res = await authFetch("/api/diary/suggest-title", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                            text: diaryHtmlToCheckText(e.body).slice(0, 6000),
-                            diaryDate: e.diaryDate,
-                            locale: loc,
-                        }),
-                    });
-                    const { title: next } = (await res.json()) as { title?: string };
+                    const next = await askTitle(dayText(e.body, chatsOf(e)), e.diaryDate!, loc);
                     // Not while they have that day open: the editor saves its own title.
-                    if (!res.ok || !next || persistStateRef.current.selectedId === e.id) return;
+                    if (!next || persistStateRef.current.selectedId === e.id) return;
                     const saved = await authFetch(`/api/notes/${e.id}`, {
                         method: "PATCH",
                         headers: { "Content-Type": "application/json" },
@@ -331,7 +360,6 @@ export function DiaryNotesView() {
                     .filter((x): x is DiaryEntry => x != null),
             );
             setEntries(list);
-            void titleRecentDays(list);
             const todayYmd = localDateYmd(new Date());
             const todayEntry = list.find((e) => e.diaryDate === todayYmd);
             setSelectedId((prev) => {
@@ -348,7 +376,7 @@ export function DiaryNotesView() {
         } finally {
             setLoadingList(false);
         }
-    }, [t, titleRecentDays]);
+    }, [t]);
 
     useEffect(() => {
         void loadDiary();
@@ -383,6 +411,17 @@ export function DiaryNotesView() {
         return () => {
             alive = false;
         };
+    }, []);
+
+    // Once per visit, when both the pages and the chats are here.
+    useEffect(() => {
+        if (loadingList || chatsLoading || titledRef.current) return;
+        titledRef.current = true;
+        void titleRecentDays(entries, chats);
+    }, [loadingList, chatsLoading, entries, chats, titleRecentDays]);
+
+    useEffect(() => {
+        setPageReviews(getDiaryPageReviews());
     }, []);
 
     const setDiaryListOpenPersisted = useCallback((open: boolean) => {
@@ -1082,60 +1121,57 @@ export function DiaryNotesView() {
         [body, selected?.diaryDate, todayYmd, selectedId, writeToday],
     );
 
-    const runSuggestTitle = useCallback(async () => {
-        if (!selectedId || !isEditorReady || !selected?.diaryDate) return;
-        const plain = diaryHtmlToCheckText(body);
-        if (diaryCheckWordCount(body) < DIARY_CHECK_MIN_WORDS) {
-            toast.info(
-                t("notesDiarySuggestTitleTooShort").replace(
-                    "{n}",
-                    String(DIARY_CHECK_MIN_WORDS),
-                ),
-            );
-            return;
-        }
-        setSuggestTitleBusy(true);
-        try {
-            const res = await authFetch("/api/diary/suggest-title", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    text: plain,
-                    diaryDate: selected.diaryDate,
-                    locale: loc,
-                }),
-            });
-            const data = (await res.json()) as { title?: string; error?: string };
-            if (!res.ok) {
-                toast.error(
-                    typeof data.error === "string"
-                        ? data.error
-                        : t("notesDiarySuggestTitleFailed"),
-                );
-                return;
-            }
-            const next = (data.title ?? "").trim();
-            if (!next) {
-                toast.error(t("notesDiarySuggestTitleFailed"));
-                return;
-            }
-            setTitle(next);
-            await saveNote(selectedId, next, body);
-            toast.success(t("notesDiarySuggestTitleOk"));
-        } catch {
-            toast.error(t("notesDiarySuggestTitleFailed"));
-        } finally {
-            setSuggestTitleBusy(false);
-        }
-    }, [
-        body,
-        isEditorReady,
-        loc,
-        saveNote,
-        selected?.diaryDate,
-        selectedId,
-        t,
-    ]);
+    const dayWords = isToday
+        ? todayWords
+        : editorWordCount + dayChats.reduce((n, c) => n + chatWords(c), 0);
+    // What Done still has to do for the day shown: a title (never over their own), then
+    // the English of the page and of each chat, only where something is new.
+    const pageText = isEditorReady ? diaryHtmlToCheckText(body).slice(0, DIARY_PAGE_TEXT_MAX) : "";
+    const pageReview = pageReviews.find((r) => r.id === selectedId) ?? null;
+    const needsTitle = isDefaultDiaryTitle(title, selected?.diaryDate ?? null, loc);
+    const pageToCheck = editorWordCount >= DIARY_CHAT_REVIEW_MIN_WORDS && pageReview?.text !== pageText;
+    const chatsToCheck = dayChats.filter(
+        (c) => chatWords(c) >= DIARY_CHAT_REVIEW_MIN_WORDS && c.review?.count !== c.messages.length,
+    );
+    const enoughWords = isEditorReady && dayWords >= DIARY_WORD_GOAL;
+    const dayDone = enoughWords && !needsTitle && !pageToCheck && chatsToCheck.length === 0;
+
+    const finishDay = async () => {
+        if (!selectedId || !selected?.diaryDate || !enoughWords || dayDone || finishing || chatsWaiting > 0) return;
+        const noteId = selectedId;
+        const diaryDate = selected.diaryDate;
+        setFinishing(true);
+        const doTitle = async () => {
+            const next = await askTitle(dayText(body, dayChats), diaryDate, loc);
+            if (!next) return "ai";
+            await finishListRename(noteId, next);
+        };
+        const checkPage = async () => {
+            const { fixes, error } = await postDiary("review", { text: pageText });
+            if (!fixes) return error ?? "ai";
+            setPageReviews(saveDiaryPageReview({ id: noteId, text: pageText, fixes }));
+        };
+        const checkChat = async (id: string) => {
+            const { chat, error } = await postDiary(`chat/${id}/review`, {});
+            if (!chat) return error ?? "ai";
+            setChats((prev) => prev.map((c) => (c.id === chat.id ? chat : c)));
+        };
+        const errors = (
+            await Promise.all([
+                needsTitle ? doTitle() : undefined,
+                pageToCheck ? checkPage() : undefined,
+                ...chatsToCheck.map((c) => checkChat(c.id)),
+            ])
+        ).filter((e) => e !== undefined);
+        setFinishing(false);
+        // What worked stays; pressing Done again only does the rest.
+        if (errors.length) showDiaryError(errors.find((e) => e === "budget") ?? errors[0]!, t);
+        if (selectedIdRef.current !== noteId) return;
+        // Show the side that was checked.
+        if (chatting && pageToCheck && chatsToCheck.length === 0) switchView("write");
+        if (!chatting && !pageToCheck && chatsToCheck.length > 0) switchView("chat");
+        window.setTimeout(() => pageFixesRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 100);
+    };
 
     const motivationPanelProps = {
         streak: streakInfo.streak,
@@ -1537,29 +1573,23 @@ export function DiaryNotesView() {
                                         ) : null}
                                         <button
                                             type="button"
-                                            disabled={
-                                                suggestTitleBusy ||
-                                                !isEditorReady ||
-                                                diaryCheckWordCount(body) <
-                                                    DIARY_CHECK_MIN_WORDS
-                                            }
-                                            onClick={() => void runSuggestTitle()}
-                                            className={`hidden items-center ${chatting ? "" : "md:inline-flex"} gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 sm:text-sm`}
-                                            title={t("notesDiarySuggestTitle")}
+                                            disabled={!enoughWords || dayDone || finishing || chatsWaiting > 0}
+                                            onClick={() => void finishDay()}
+                                            title={`${dayWords}/${DIARY_WORD_GOAL}`}
+                                            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold disabled:cursor-not-allowed sm:text-sm ${
+                                                dayDone
+                                                    ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                                                    : enoughWords
+                                                      ? "bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60"
+                                                      : "bg-zinc-100 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-500"
+                                            }`}
                                         >
-                                            {suggestTitleBusy ? (
-                                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                            {finishing ? (
+                                                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
                                             ) : (
-                                                <Sparkles
-                                                    className="h-3.5 w-3.5 text-violet-500"
-                                                    strokeWidth={2}
-                                                />
+                                                <Check className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden />
                                             )}
-                                            <span className="hidden sm:inline">
-                                                {suggestTitleBusy
-                                                    ? t("notesDiarySuggestTitleBusy")
-                                                    : t("notesDiarySuggestTitle")}
-                                            </span>
+                                            {t("diaryDone")}
                                         </button>
                                         <button
                                             type="button"
@@ -1585,11 +1615,7 @@ export function DiaryNotesView() {
                                     <DiaryMotivationPanel
                                         key={`diary-motivation-${moodTick}`}
                                         {...motivationPanelProps}
-                                        wordCount={
-                                            isToday
-                                                ? todayWords
-                                                : editorWordCount + dayChats.reduce((n, c) => n + chatWords(c), 0)
-                                        }
+                                        wordCount={dayWords}
                                         prompt={
                                             !chatting ? undefined : isToday ? (
                                                 <DiaryChatTopicBar
@@ -1611,7 +1637,8 @@ export function DiaryNotesView() {
                                         onStarted={chatStarted}
                                         onOpen={setOpenChatId}
                                         onChange={setChats}
-                                        totalWords={todayWords}
+                                        locked={finishing}
+                                        onWaiting={(on) => setChatsWaiting((n) => n + (on ? 1 : -1))}
                                         t={t}
                                     />
                                 ) : isEditorReady ? (
@@ -1630,6 +1657,11 @@ export function DiaryNotesView() {
                                             spellCheck
                                             spellCheckLang="en"
                                         />
+                                        {pageReview ? (
+                                            <div ref={pageFixesRef}>
+                                                <DiaryFixes fixes={pageReview.fixes} t={t} />
+                                            </div>
+                                        ) : null}
                                     </>
                                 ) : (
                                     <div
